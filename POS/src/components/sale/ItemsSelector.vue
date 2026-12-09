@@ -61,8 +61,8 @@
 
 		<!-- Search Bar with Barcode Scanner and View Controls -->
 		<div class="px-1.5 sm:px-3 py-1.5 sm:py-2 bg-white border-b border-gray-200">
-			<div class="flex items-center gap-1 sm:gap-2">
-				<div class="flex-1 relative min-w-0">
+			<div class="flex items-center gap-1 sm:gap-2 max-sm:!flex-wrap">
+				<div class="flex-1 relative min-w-0 max-sm:!basis-full">
 					<!-- Search Icon -->
 					<div
 						class="absolute inset-y-0 start-0 ps-2 sm:ps-3 flex items-center pointer-events-none"
@@ -453,26 +453,6 @@
 							'group relative bg-white border border-gray-200 rounded-lg p-1.5 sm:p-2.5 touch-manipulation transition-[border-color,box-shadow] duration-100 cursor-pointer hover:border-blue-400 hover:shadow-md',
 						]"
 					>
-						<!-- Stock Badge - Tap to select, long press to view warehouse availability -->
-						<div
-							v-if="(item.is_stock_item || item.is_bundle) && !item.has_variants"
-							@pointerdown="onLongPressStart(item)"
-							@pointerup="onLongPressEnd"
-							@pointercancel="clearLongPress"
-							@pointerleave="clearLongPress"
-							:class="[
-								'absolute -top-1.5 -end-1.5 sm:-top-2 sm:-end-2 rounded-md shadow-lg z-10',
-								'px-2 sm:px-2.5 py-1 sm:py-1 text-[10px] sm:text-xs font-bold',
-								'border-2 border-white cursor-pointer select-none',
-								'hover:scale-110 hover:shadow-xl transition-all duration-200',
-								getStockStatus(item.actual_qty ?? item.stock_qty ?? 0).color,
-								getStockStatus(item.actual_qty ?? item.stock_qty ?? 0).textColor,
-							]"
-							:title="__('Check availability in other warehouses')"
-						>
-							{{ Math.floor(item.actual_qty ?? item.stock_qty ?? 0) }}
-						</div>
-
 						<!-- Item Image -->
 						<div
 							class="relative aspect-square bg-gray-100 rounded-md mb-1.5 sm:mb-2 overflow-hidden"
@@ -572,17 +552,40 @@
 							>
 								{{ Object.values(item.attributes).join(" / ") }}
 							</p>
-							<p class="text-[9px] sm:text-[10px] text-gray-500 leading-tight">
-								<span class="font-semibold text-blue-600">{{
-									formatCurrency(item.rate || item.price_list_rate || 0)
-								}}</span>
-								<span class="text-gray-400"
-									>/
-									{{
-										item.sales_uom || item.uom || item.stock_uom || __("Nos", null, "UOM")
-									}}</span
+							<div class="flex items-center justify-between gap-1">
+								<p class="text-[9px] sm:text-[10px] text-gray-500 leading-tight">
+									<span class="font-semibold text-blue-600">{{
+										formatCurrency(item.rate || item.price_list_rate || 0)
+									}}</span>
+									<span class="text-gray-400"
+										>/
+										{{
+											item.sales_uom || item.uom || item.stock_uom || __("Nos", null, "UOM")
+										}}</span
+									>
+								</p>
+								<!-- Stock Badge - Tap to select, long press to view warehouse availability -->
+								<div
+									v-if="(item.is_stock_item || item.is_bundle) && !item.has_variants"
+									@pointerdown="onLongPressStart(item)"
+									@pointerup="onLongPressEnd"
+									@pointercancel="clearLongPress"
+									@pointerleave="clearLongPress"
+									:class="[
+										'absolute -top-1.5 -end-1.5 sm:-top-2 sm:-end-2 rounded-md shadow-lg z-10',
+										// Phones: sit beside the price, never over the item name
+										'max-sm:static max-sm:flex-none max-sm:shadow-none',
+										'px-2 sm:px-2.5 py-1 sm:py-1 text-[10px] sm:text-xs font-bold',
+										'border-2 border-white cursor-pointer select-none',
+										'hover:scale-110 hover:shadow-xl transition-all duration-200',
+										getStockStatus(item.actual_qty ?? item.stock_qty ?? 0).color,
+										getStockStatus(item.actual_qty ?? item.stock_qty ?? 0).textColor,
+									]"
+									:title="__('Check availability in other warehouses')"
 								>
-							</p>
+									{{ Math.floor(item.actual_qty ?? item.stock_qty ?? 0) }}
+								</div>
+							</div>
 						</div>
 						<!-- Alt+N shortcut badge (only when search is active and index < 5) -->
 						<div
@@ -638,12 +641,12 @@
 							])
 						}}
 					</div>
-					<div class="flex items-center gap-1 order-1 sm:order-2">
+					<div class="flex items-center gap-1 order-1 sm:order-2 max-sm:w-full">
 						<button
 							@click="goToPage(1)"
 							:disabled="currentPage === 1"
 							:class="[
-								'px-2 sm:px-3 py-1.5 max-sm:min-h-[40px] max-sm:min-w-[32px] text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
+								'max-sm:hidden px-2 sm:px-3 py-1.5 text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
 								currentPage === 1
 									? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
 									: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 active:bg-gray-100',
@@ -657,17 +660,16 @@
 							@click="previousPage"
 							:disabled="currentPage === 1"
 							:class="[
-								'px-2 sm:px-3 py-1.5 max-sm:min-h-[40px] max-sm:min-w-[32px] text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
+								'max-sm:flex-1 px-2 sm:px-3 py-1.5 max-sm:min-h-[44px] max-sm:text-sm text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
 								currentPage === 1
 									? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
 									: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 active:bg-gray-100',
 							]"
 							:aria-label="__('Go to previous page')"
 						>
-							<span class="hidden xs:inline">{{ __("Previous") }}</span>
-							<span class="xs:hidden">&lsaquo;</span>
+							<span>{{ __("Previous") }}</span>
 						</button>
-						<div class="flex items-center gap-0.5 sm:gap-1">
+						<div class="flex items-center gap-0.5 sm:gap-1 max-sm:hidden">
 							<button
 								v-for="page in getPaginationRange()"
 								:key="page"
@@ -683,25 +685,25 @@
 								{{ page }}
 							</button>
 						</div>
+						<span class="sm:hidden flex-none px-2 text-sm font-semibold text-gray-700">{{ __("Page {0} of {1}", [currentPage, totalPages]) }}</span>
 						<button
 							@click="nextPage"
 							:disabled="currentPage === totalPages"
 							:class="[
-								'px-2 sm:px-3 py-1.5 max-sm:min-h-[40px] max-sm:min-w-[32px] text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
+								'max-sm:flex-1 px-2 sm:px-3 py-1.5 max-sm:min-h-[44px] max-sm:text-sm text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
 								currentPage === totalPages
 									? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
 									: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 active:bg-gray-100',
 							]"
 							:aria-label="__('Go to next page')"
 						>
-							<span class="hidden xs:inline">{{ __("Next") }}</span>
-							<span class="xs:hidden">&rsaquo;</span>
+							<span>{{ __("Next") }}</span>
 						</button>
 						<button
 							@click="goToPage(totalPages)"
 							:disabled="currentPage === totalPages"
 							:class="[
-								'px-2 sm:px-3 py-1.5 max-sm:min-h-[40px] max-sm:min-w-[32px] text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
+								'max-sm:hidden px-2 sm:px-3 py-1.5 text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
 								currentPage === totalPages
 									? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
 									: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 active:bg-gray-100',
@@ -950,12 +952,12 @@
 							])
 						}}
 					</div>
-					<div class="flex items-center gap-1 order-1 sm:order-2">
+					<div class="flex items-center gap-1 order-1 sm:order-2 max-sm:w-full">
 						<button
 							@click="goToPage(1)"
 							:disabled="currentPage === 1"
 							:class="[
-								'px-2 sm:px-3 py-1.5 max-sm:min-h-[40px] max-sm:min-w-[32px] text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
+								'max-sm:hidden px-2 sm:px-3 py-1.5 text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
 								currentPage === 1
 									? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
 									: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 active:bg-gray-100',
@@ -969,17 +971,16 @@
 							@click="previousPage"
 							:disabled="currentPage === 1"
 							:class="[
-								'px-2 sm:px-3 py-1.5 max-sm:min-h-[40px] max-sm:min-w-[32px] text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
+								'max-sm:flex-1 px-2 sm:px-3 py-1.5 max-sm:min-h-[44px] max-sm:text-sm text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
 								currentPage === 1
 									? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
 									: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 active:bg-gray-100',
 							]"
 							:aria-label="__('Go to previous page')"
 						>
-							<span class="hidden xs:inline">{{ __("Previous") }}</span>
-							<span class="xs:hidden">&lsaquo;</span>
+							<span>{{ __("Previous") }}</span>
 						</button>
-						<div class="flex items-center gap-0.5 sm:gap-1">
+						<div class="flex items-center gap-0.5 sm:gap-1 max-sm:hidden">
 							<button
 								v-for="page in getPaginationRange()"
 								:key="page"
@@ -995,25 +996,25 @@
 								{{ page }}
 							</button>
 						</div>
+						<span class="sm:hidden flex-none px-2 text-sm font-semibold text-gray-700">{{ __("Page {0} of {1}", [currentPage, totalPages]) }}</span>
 						<button
 							@click="nextPage"
 							:disabled="currentPage === totalPages"
 							:class="[
-								'px-2 sm:px-3 py-1.5 max-sm:min-h-[40px] max-sm:min-w-[32px] text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
+								'max-sm:flex-1 px-2 sm:px-3 py-1.5 max-sm:min-h-[44px] max-sm:text-sm text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
 								currentPage === totalPages
 									? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
 									: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 active:bg-gray-100',
 							]"
 							:aria-label="__('Go to next page')"
 						>
-							<span class="hidden xs:inline">{{ __("Next") }}</span>
-							<span class="xs:hidden">&rsaquo;</span>
+							<span>{{ __("Next") }}</span>
 						</button>
 						<button
 							@click="goToPage(totalPages)"
 							:disabled="currentPage === totalPages"
 							:class="[
-								'px-2 sm:px-3 py-1.5 max-sm:min-h-[40px] max-sm:min-w-[32px] text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
+								'max-sm:hidden px-2 sm:px-3 py-1.5 text-[10px] sm:text-xs font-medium rounded-lg border transition-[background-color] duration-75 touch-manipulation',
 								currentPage === totalPages
 									? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
 									: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 active:bg-gray-100',
