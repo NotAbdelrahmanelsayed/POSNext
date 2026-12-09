@@ -469,10 +469,23 @@
 						</div>
 					</keep-alive>
 
-					<!-- Mobile Floating Cart Button -->
+					<!-- Phone: one-tap cash sale bar under the items -->
+					<MobileQuickSaleBar
+						v-if="isPhoneLayout"
+						v-show="uiStore.mobileActiveTab === 'items' && cartStore.itemCount > 0"
+						:items="cartStore.invoiceItems"
+						:grand-total="cartStore.grandTotal"
+						:currency="shiftStore.profileCurrency"
+						:busy="quickSaleBusy || cartStore.isSubmitting"
+						@pay-cash="handleQuickCashSale"
+						@open-cart="uiStore.setMobileTab('cart')"
+					/>
+
+					<!-- Mobile Floating Cart Button (tablet width; phones use the bar above) -->
 					<button
 						v-if="
 							!uiStore.isDesktop &&
+							!isPhoneLayout &&
 							uiStore.mobileActiveTab === 'items' &&
 							cartStore.itemCount > 0
 						"
@@ -1146,6 +1159,7 @@ import ItemsSelector from "@/components/sale/ItemsSelector.vue";
 import OffersDialog from "@/components/sale/OffersDialog.vue";
 import OfflineInvoicesDialog from "@/components/sale/OfflineInvoicesDialog.vue";
 import PaymentDialog from "@/components/sale/PaymentDialog.vue";
+import MobileQuickSaleBar from "@/components/sale/MobileQuickSaleBar.vue";
 import ProductManagement from "@/components/sale/ProductManagement.vue";
 import PromotionManagement from "@/components/sale/PromotionManagement.vue";
 import ReturnInvoiceDialog from "@/components/sale/ReturnInvoiceDialog.vue";
@@ -1196,6 +1210,12 @@ import { usePOSUIStore } from "@/stores/posUI";
 import { useBootstrapStore } from "@/stores/bootstrap";
 import { logger } from "@/utils/logger";
 import { shouldValidateItemStock } from "@/utils/stockValidator";
+import {
+	buildQuickCashPayment,
+	isPhoneWidth,
+	pickCashMethod,
+	quickSaleBlocker,
+} from "@/utils/quickCashSale";
 
 // Initialize stores
 const cartStore = usePOSCartStore();
@@ -2226,6 +2246,75 @@ function handleProceedToPayment() {
 	}
 
 	uiStore.showPaymentDialog = true;
+}
+
+// Phone one-tap cash sale («ادفع نقدًا»). It only builds the payment the
+// PaymentDialog would emit for an exact cash payment and hands it to the same
+// handlePaymentCompleted, so online submit, offline queue, credit checks and
+// discount caps stay in one place. Anything unusual opens the normal dialog.
+const isPhoneLayout = computed(() => isPhoneWidth(uiStore.windowWidth));
+const quickSaleBusy = ref(false);
+const quickSaleMethods = { profile: null, methods: [] };
+
+async function loadQuickSaleMethods() {
+	const profile = shiftStore.profileName;
+	if (quickSaleMethods.profile === profile && quickSaleMethods.methods.length) {
+		return quickSaleMethods.methods;
+	}
+	let methods = [];
+	if (offlineStore.isOffline) {
+		methods = (await offlineWorker.getCachedPaymentMethods(profile)) || [];
+	} else {
+		const result = await call("pos_next.api.pos_profile.get_payment_methods", {
+			pos_profile: profile,
+		});
+		methods = result?.message || result || [];
+	}
+	if (Array.isArray(methods) && methods.length) {
+		quickSaleMethods.profile = profile;
+		quickSaleMethods.methods = methods;
+	}
+	return Array.isArray(methods) ? methods : [];
+}
+
+async function handleQuickCashSale() {
+	if (quickSaleBusy.value || cartStore.isSubmitting) return;
+
+	const customerValue = cartStore.customer?.name || cartStore.customer;
+	if (!customerValue && !shiftStore.profileCustomer) {
+		// Same customer prompt as the cart's checkout button.
+		handleProceedToPayment();
+		return;
+	}
+
+	quickSaleBusy.value = true;
+	try {
+		let cashMethod = null;
+		try {
+			cashMethod = pickCashMethod(await loadQuickSaleMethods());
+		} catch (error) {
+			log.warn("Quick cash sale: could not load payment methods", error);
+		}
+
+		const blocker = quickSaleBlocker({
+			itemCount: cartStore.itemCount,
+			grandTotal: cartStore.grandTotal,
+			targetDoctype: cartStore.targetDoctype,
+			salesPersonsRequired: posSettingsStore.enableSalesPersons,
+			isOffline: offlineStore.isOffline,
+			isSubmitting: cartStore.isSubmitting,
+			cashMethod,
+		});
+		if (blocker === "empty" || blocker === "busy") return;
+		if (blocker) {
+			handleProceedToPayment();
+			return;
+		}
+
+		await handlePaymentCompleted(buildQuickCashPayment(cashMethod, cartStore.grandTotal));
+	} finally {
+		quickSaleBusy.value = false;
+	}
 }
 
 async function handleDeleteFailedInvoice() {
