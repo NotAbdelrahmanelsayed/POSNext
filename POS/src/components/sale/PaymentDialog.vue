@@ -2062,6 +2062,7 @@ import { usePaymentNumpad } from "@/composables/usePaymentNumpad";
 import { useResponsivePayment } from "@/composables/useResponsivePayment";
 import { useQuickAmounts } from "@/composables/useQuickAmounts";
 import { pickDefaultPaymentMethod } from "@/utils/quickCashSale";
+import { resolveNonCashQuickFill } from "@/utils/nonCashQuickFill";
 
 const log = logger.create("PaymentDialog");
 const settingsStore = usePOSSettingsStore();
@@ -2151,6 +2152,15 @@ const props = defineProps({
 	titleSuffix: {
 		type: String,
 		default: "",
+	},
+	/**
+	 * When true (opened from phone «دفع آخر»), tapping a non-cash method with
+	 * nothing paid yet fills the full remaining amount on that method so
+	 * «إتمام الدفع» is the next and last tap (without auto-submitting).
+	 */
+	oneTapNonCash: {
+		type: Boolean,
+		default: false,
 	},
 });
 
@@ -3216,6 +3226,23 @@ watch(show, (newVal) => {
 function selectPaymentMethod(method) {
 	lastSelectedMethod.value = method;
 	log.debug("[PaymentDialog] Selected payment method:", method.mode_of_payment);
+
+	const quickFill = resolveNonCashQuickFill({
+		enabled: props.oneTapNonCash,
+		method,
+		remainingAmount: remainingAmount.value,
+		totalPaid: totalPaid.value,
+		paymentEntries: paymentEntries.value,
+		isWallet: isWalletPaymentMethod(method.mode_of_payment),
+		selectedReceivableAccount: selectedReceivableAccount.value,
+	});
+	if (quickFill) {
+		paymentEntries.value = paymentEntries.value.filter(
+			(e) => roundCurrency(e?.amount || 0) > 0
+		);
+		mobileCustomAmount.value = "";
+		addCustomPayment(method, quickFill.amount);
+	}
 }
 
 // "Pay on Receivable Account": choose the account that holds the unpaid balance (the
