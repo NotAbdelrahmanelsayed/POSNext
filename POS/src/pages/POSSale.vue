@@ -424,6 +424,8 @@
 								ref="invoiceCartRef"
 								:items="cartStore.invoiceItems"
 								:customer="cartStore.customer"
+								:default-customer="cartStore.defaultCustomer"
+								:profile-customer="shiftStore.profileCustomer"
 								:subtotal="cartStore.subtotal"
 								:tax-amount="cartStore.totalTax"
 								:discount-amount="cartStore.totalDiscount"
@@ -1216,8 +1218,8 @@ import {
 	isPhoneWidth,
 	pickCashMethod,
 	quickSaleBlocker,
-	profileDefaultCustomer,
 } from "@/utils/quickCashSale";
+import { customerAfterClear } from "@/utils/defaultCustomer";
 import { tabAfterSale } from "@/utils/phoneLayout";
 
 // Initialize stores
@@ -2218,7 +2220,12 @@ function handleCustomerSelected(selectedCustomer) {
 			uiStore.showPaymentDialog = true;
 		}
 	} else {
-		cartStore.setCustomer(null);
+		const nextCustomer = customerAfterClear(
+			cartStore.defaultCustomer,
+			shiftStore.profileCustomer,
+			customerSearchStore.allCustomers,
+		);
+		cartStore.setCustomer(nextCustomer);
 	}
 }
 
@@ -2237,10 +2244,32 @@ function handleEditCustomer(customer) {
 // Start every cart with the profile's default customer so paying never asks for one.
 // setDefaultCustomer() resolves the real name; this covers offline and failed lookups.
 watch(
-	() => [shiftStore.profileCustomer, cartStore.customer],
-	([profileCustomer, cartCustomer]) => {
-		const fallback = profileDefaultCustomer(cartCustomer, profileCustomer);
-		if (fallback) cartStore.setCustomer(fallback);
+	() => [
+		shiftStore.profileCustomer,
+		cartStore.customer,
+		cartStore.defaultCustomer,
+		customerSearchStore.allCustomers,
+	],
+	([profileCustomer, cartCustomer, defaultCust, allCustomers]) => {
+		if (!cartCustomer) {
+			const fallback = customerAfterClear(defaultCust, profileCustomer, allCustomers);
+			if (fallback) cartStore.setCustomer(fallback);
+			return;
+		}
+		// Offline upgrade: replace raw profile ID fallback once cached customers load.
+		if (
+			!defaultCust &&
+			profileCustomer &&
+			cartCustomer?.name === profileCustomer &&
+			cartCustomer?.customer_name === profileCustomer &&
+			Array.isArray(allCustomers) &&
+			allCustomers.length > 0
+		) {
+			const resolved = customerAfterClear(null, profileCustomer, allCustomers);
+			if (resolved && resolved.customer_name !== cartCustomer.customer_name) {
+				cartStore.setCustomer(resolved);
+			}
+		}
 	},
 	{ immediate: true },
 );

@@ -67,11 +67,69 @@
 		<div class="px-2.5 py-2 border-b border-gray-200 bg-gray-50">
 			<!-- Inline Customer Search/Selection -->
 			<div ref="customerSearchContainer" class="relative">
-				<div v-if="customer">
+				<div v-if="customer && !isSearchingCustomer">
 					<!-- Two Cards Layout: Customer Card + Document Type Card -->
 					<div class="flex items-stretch gap-2">
-						<!-- Customer Card -->
+						<!-- Default (Walk-in / No Customer Chosen) Card -->
+						<button
+							v-if="isDefaultActive"
+							type="button"
+							@click="openCustomerSearch"
+							class="relative flex-1 flex items-center justify-between gap-2 bg-white hover:bg-blue-50/40 active:bg-blue-50 border border-dashed border-gray-300 hover:border-blue-300 rounded-xl px-2.5 py-2 min-h-[44px] shadow-sm min-w-0 text-start transition-colors touch-manipulation cursor-pointer"
+							:title="__('Choose customer')"
+							:aria-label="__('Choose customer')"
+						>
+							<div class="flex items-center gap-2 min-w-0 flex-1">
+								<div
+									class="w-8 h-8 bg-gray-100 text-gray-400 rounded-full flex items-center justify-center flex-shrink-0"
+								>
+									<svg
+										class="w-4 h-4"
+										fill="none"
+										stroke="currentColor"
+										viewBox="0 0 24 24"
+									>
+										<path
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											stroke-width="2"
+											d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+										/>
+									</svg>
+								</div>
+								<div class="min-w-0 flex-1">
+									<p
+										class="text-xs font-medium text-gray-500 truncate leading-tight"
+									>
+										{{ customer.customer_name || customer.name }}
+									</p>
+								</div>
+							</div>
+							<span
+								class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-600 text-xs font-semibold flex-shrink-0"
+							>
+								<svg
+									class="w-3.5 h-3.5"
+									fill="none"
+									stroke="currentColor"
+									viewBox="0 0 24 24"
+									stroke-width="2"
+								>
+									<path
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"
+									/>
+								</svg>
+								<span>{{ __("Choose customer") }}</span>
+							</span>
+							<!-- F8 shortcut hint on card -->
+							<kbd class="absolute bottom-0.5 start-1.5 text-[9px] font-mono bg-gray-800/50 text-white rounded px-1 py-0.5 leading-none pointer-events-none select-none hidden sm:inline">F8</kbd>
+						</button>
+
+						<!-- Chosen Customer Card -->
 						<div
+							v-else
 							class="relative flex-1 flex items-center gap-1.5 bg-white border border-gray-200 rounded-xl p-1.5 shadow-sm min-w-0"
 						>
 							<!-- Customer Avatar & Info — clickable to open account statement -->
@@ -282,7 +340,7 @@
 								@blur="handleSearchBlur"
 								type="text"
 								:placeholder="__('Search or add customer...')"
-								class="w-full h-10 ps-9 pe-3 md:pe-10 text-xs border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent shadow-sm transition-shadow"
+								class="w-full h-11 ps-9 pe-3 md:pe-10 text-xs border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent shadow-sm transition-shadow"
 								:disabled="!customersLoaded"
 								@keydown="handleKeydown"
 								autocomplete="off"
@@ -315,7 +373,7 @@
 						<button
 							type="button"
 							@click="createNewCustomer"
-							class="flex items-center justify-center w-10 h-10 bg-green-500 hover:bg-green-600 active:bg-green-700 rounded-xl text-white transition-colors shadow-sm hover:shadow touch-manipulation flex-shrink-0"
+							class="flex items-center justify-center w-11 h-11 bg-green-500 hover:bg-green-600 active:bg-green-700 rounded-xl text-white transition-colors shadow-sm hover:shadow touch-manipulation flex-shrink-0"
 							:title="__('Create new customer')"
 							:aria-label="__('Create new customer')"
 						>
@@ -1725,6 +1783,7 @@ import { FeatherIcon } from "frappe-ui"
 const log = logger.create("InvoiceCart")
 import { createResource } from "frappe-ui"
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue"
+import { isDefaultCustomer } from "@/utils/defaultCustomer"
 import EditItemDialog from "./EditItemDialog.vue"
 
 /**
@@ -1767,6 +1826,14 @@ const props = defineProps({
 		default: () => [],
 	},
 	customer: Object,
+	defaultCustomer: {
+		type: [Object, String],
+		default: null,
+	},
+	profileCustomer: {
+		type: String,
+		default: null,
+	},
 	subtotal: {
 		type: Number,
 		default: 0,
@@ -1865,8 +1932,12 @@ const {
 const customerSearch = ref("") // Current search query
 const customerSearchContainer = ref(null) // Ref to search container for click-outside detection
 const customerSearchFocused = ref(false) // Track if search input is focused
+const isSearchingCustomer = ref(false) // True when user tapped "Choose customer" to open search
 const customerSearchInputRef = ref(null) // Ref to the native search input element
 const customerResultsListRef = ref(null) // Ref to the scrollable results list (keyboard nav scroll)
+const isDefaultActive = computed(() =>
+	isDefaultCustomer(props.customer, props.defaultCustomer, props.profileCustomer),
+)
 // Use Pinia store for allCustomers (shared with CustomerDialog, synced on customer creation)
 const allCustomers = computed(() => customerSearchStore.allCustomers)
 const customersLoaded = computed(
@@ -1944,6 +2015,7 @@ const giftCardsResource = createResource({
 watch(
 	() => props.customer,
 	(newCustomer) => {
+		isSearchingCustomer.value = false
 		if (newCustomer && props.posProfile && !isOffline()) {
 			giftCardsResource.reload()
 		} else {
@@ -2222,6 +2294,7 @@ function handleKeydown(event) {
 	if (event.key === "Escape") {
 		customerSearch.value = ""
 		customerSearchFocused.value = false
+		isSearchingCustomer.value = false
 		// Restore a customer that was temporarily deselected to reveal the input
 		if (previousCustomer.value && !props.customer) {
 			emit("select-customer", previousCustomer.value)
@@ -2265,6 +2338,19 @@ function clearCustomerSearch() {
 }
 
 /**
+ * Open the inline customer search input without clearing the active customer.
+ */
+async function openCustomerSearch() {
+	isSearchingCustomer.value = true
+	await nextTick()
+	const searchInput =
+		customerSearchInputRef.value || document.getElementById("cart-customer-search")
+	if (searchInput) {
+		searchInput.focus()
+	}
+}
+
+/**
  * Select a customer from search results.
  * Emits select-customer event and resets search state.
  * Tracks customer selection for frequency-based suggestions.
@@ -2277,29 +2363,19 @@ function selectCustomer(cust) {
 	customerSearch.value = ""
 	selectedIndex.value = -1
 	customerSearchFocused.value = false
+	isSearchingCustomer.value = false
 	previousCustomer.value = null
 }
 
 /**
- * Remove the selected customer.
- * Clears the customer and focuses the search input.
+ * Remove the chosen customer and return to the default walk-in customer.
  */
 async function removeCustomer() {
 	previousCustomer.value = null
-	await clearCustomer()
-}
-
-/**
- * Clear the currently selected customer.
- * Emits select-customer with null to deselect.
- */
-async function clearCustomer() {
+	isSearchingCustomer.value = false
+	customerSearch.value = ""
+	customerSearchFocused.value = false
 	emit("select-customer", null)
-	await nextTick()
-	const searchInput = document.getElementById("cart-customer-search")
-	if (searchInput) {
-		searchInput.focus()
-	}
 }
 
 /**
@@ -2311,6 +2387,7 @@ function createNewCustomer() {
 	// Close dropdown immediately
 	customerSearch.value = ""
 	customerSearchFocused.value = false
+	isSearchingCustomer.value = false
 	// Emit event to open customer creation dialog
 	emit("create-customer", searchValue)
 }
@@ -2571,6 +2648,8 @@ function handleOutsideClick(event) {
 		!customerSearchContainer.value.contains(target)
 	) {
 		customerSearch.value = ""
+		customerSearchFocused.value = false
+		isSearchingCustomer.value = false
 
 		// Restore previous customer if set and no customer selected
 		if (previousCustomer.value && !props.customer) {
@@ -2621,12 +2700,7 @@ onBeforeUnmount(() => {
 
 defineExpose({
 	focusCustomerSearch() {
-		if (props.customer) {
-			// Customer already selected — clear it and reveal the search input
-			clearCustomer()
-		} else {
-			customerSearchInputRef.value?.focus()
-		}
+		openCustomerSearch()
 	},
 })
 </script>
