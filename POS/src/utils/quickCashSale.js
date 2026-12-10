@@ -86,3 +86,36 @@ export function buildQuickCashPayment(cashMethod, grandTotal) {
 		is_credit_sale: false,
 	}
 }
+
+/**
+ * The method the payment dialog selects first: the drawer cash method when the
+ * profile has one, otherwise the profile default, otherwise the first method.
+ * A wallet that is the profile default must not win over cash.
+ */
+export function pickDefaultPaymentMethod(methods) {
+	if (!Array.isArray(methods) || !methods.length) return null
+	return pickCashMethod(methods) || methods.find((m) => Number(m.default) === 1) || methods[0]
+}
+
+/**
+ * Items with stock first, the rest after, each group keeping its order.
+ * Client-side only: it reorders the page already loaded, never the server query.
+ */
+export function inStockFirst(items) {
+	if (!Array.isArray(items)) return []
+	const qty = (item) => Number(item?.actual_qty ?? item?.stock_qty ?? 0)
+	const inStock = []
+	const rest = []
+	for (const item of items) (qty(item) > 0 ? inStock : rest).push(item)
+	return rest.length && inStock.length ? [...inStock, ...rest] : items
+}
+
+/**
+ * The cart customer to use when none is chosen: the profile's default customer,
+ * or null when the profile has none (the caller then asks for a customer).
+ */
+export function profileDefaultCustomer(cartCustomer, profileCustomer) {
+	if (cartCustomer?.name || (typeof cartCustomer === "string" && cartCustomer)) return null
+	if (!profileCustomer) return null
+	return { name: profileCustomer, customer_name: profileCustomer }
+}
