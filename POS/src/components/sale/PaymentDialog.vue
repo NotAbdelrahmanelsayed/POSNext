@@ -792,9 +792,12 @@
 								</div>
 							</div>
 							<!-- Subtotal -->
-							<div class="flex items-center justify-between text-sm">
+							<div
+								v-if="shouldShowSubtotal(subtotal, grandTotal)"
+								class="flex items-center justify-between text-sm"
+							>
 								<span class="text-gray-600 text-start">{{ __("Subtotal") }}</span>
-								<span class="font-medium text-gray-900 text-end">{{
+								<span class="font-medium text-gray-900 text-end whitespace-nowrap">{{
 									formatCurrency(subtotal)
 								}}</span>
 							</div>
@@ -804,7 +807,7 @@
 								class="flex items-center justify-between text-sm"
 							>
 								<span class="text-gray-600 text-start">{{ __("Tax") }}</span>
-								<span class="font-medium text-gray-900 text-end">{{
+								<span class="font-medium text-gray-900 text-end whitespace-nowrap">{{
 									formatCurrency(taxAmount)
 								}}</span>
 							</div>
@@ -814,7 +817,7 @@
 								class="flex items-center justify-between text-sm"
 							>
 								<span class="text-gray-600 text-start">{{ __("Discount") }}</span>
-								<span class="font-medium text-red-600 text-end"
+								<span class="font-medium text-red-600 text-end whitespace-nowrap"
 									>-{{ formatCurrency(discountAmount) }}</span
 								>
 							</div>
@@ -831,7 +834,7 @@
 								>
 								<span
 									:class="[
-										'font-bold text-gray-900 text-end',
+										'font-bold text-gray-900 text-end whitespace-nowrap',
 										dynamicTextSize.grandTotal,
 									]"
 									>{{ formatCurrency(grandTotal) }}</span
@@ -856,7 +859,7 @@
 									</div>
 									<div
 										:class="[
-											'font-bold text-blue-600',
+											'font-bold text-blue-600 whitespace-nowrap',
 											dynamicTextSize.amount,
 										]"
 									>
@@ -881,7 +884,7 @@
 									</div>
 									<div
 										:class="[
-											'font-bold text-orange-600',
+											'font-bold text-orange-600 whitespace-nowrap',
 											dynamicTextSize.amount,
 										]"
 									>
@@ -903,7 +906,7 @@
 									</div>
 									<div
 										:class="[
-											'font-bold text-purple-600',
+											'font-bold text-purple-600 whitespace-nowrap',
 											dynamicTextSize.amount,
 										]"
 									>
@@ -924,7 +927,7 @@
 									</div>
 									<div
 										:class="[
-											'font-bold text-green-600',
+											'font-bold text-green-600 whitespace-nowrap',
 											dynamicTextSize.amount,
 										]"
 									>
@@ -945,7 +948,7 @@
 										{{ __("Overpayment") }}
 									</div>
 									<div
-										:class="['font-bold text-red-600', dynamicTextSize.amount]"
+										:class="['font-bold text-red-600 whitespace-nowrap', dynamicTextSize.amount]"
 									>
 										{{ formatCurrency(changeAmount) }}
 									</div>
@@ -1084,13 +1087,13 @@
 								v-if="paymentEntries.length > 0"
 								@click="clearAll"
 								:class="[
-									'text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors',
-									isSmallMobile ? 'p-1' : 'p-1.5',
+									'inline-flex items-center gap-1 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors font-medium',
+									isSmallMobile ? 'px-1.5 py-1 text-[11px]' : 'px-2 py-1 text-xs',
 								]"
 								:title="__('Clear all payments')"
 							>
 								<svg
-									:class="isSmallMobile ? 'w-4 h-4' : 'w-5 h-5'"
+									:class="isSmallMobile ? 'w-3.5 h-3.5' : 'w-4 h-4'"
 									fill="none"
 									stroke="currentColor"
 									viewBox="0 0 24 24"
@@ -1102,6 +1105,7 @@
 										d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
 									/>
 								</svg>
+								<span>{{ __("Clear") }}</span>
 							</button>
 						</div>
 						<div v-if="loadingPaymentMethods" class="flex items-center gap-2">
@@ -1151,11 +1155,47 @@
 										: 'border-gray-200 bg-white hover:border-blue-400 hover:bg-blue-50 text-gray-700',
 								]"
 							>
-								<span :class="isSmallMobile ? 'text-xs' : 'text-sm lg:text-lg'">{{
-									isWalletPaymentMethod(method.mode_of_payment)
-										? "🎁"
-										: getPaymentIcon(method.type)
-								}}</span>
+								<svg
+									v-if="
+										!isWalletPaymentMethod(method.mode_of_payment) &&
+										getPaymentIconKind(method) === 'cash'
+									"
+									:class="
+										isSmallMobile
+											? 'w-3.5 h-3.5 flex-shrink-0'
+											: 'w-4 h-4 flex-shrink-0'
+									"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									viewBox="0 0 24 24"
+									aria-hidden="true"
+								>
+									<path
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z"
+									/>
+								</svg>
+								<svg
+									v-else
+									:class="
+										isSmallMobile
+											? 'w-3.5 h-3.5 flex-shrink-0'
+											: 'w-4 h-4 flex-shrink-0'
+									"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									viewBox="0 0 24 24"
+									aria-hidden="true"
+								>
+									<path
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z"
+									/>
+								</svg>
 								<span class="truncate max-w-[80px] lg:max-w-none">{{
 									__(method.mode_of_payment)
 								}}</span>
@@ -1222,9 +1262,24 @@
 										: 'border-emerald-300 bg-emerald-50 hover:border-emerald-500 hover:bg-emerald-100 text-emerald-700',
 								]"
 							>
-								<span :class="isSmallMobile ? 'text-xs' : 'text-sm lg:text-lg'"
-									>💳</span
+								<svg
+									:class="
+										isSmallMobile
+											? 'w-3.5 h-3.5 flex-shrink-0'
+											: 'w-4 h-4 flex-shrink-0'
+									"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									viewBox="0 0 24 24"
+									aria-hidden="true"
 								>
+									<path
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z"
+									/>
+								</svg>
 								<span class="truncate">{{ __("Credit Balance") }}</span>
 								<span
 									v-if="getMethodTotal('Customer Credit') > 0"
@@ -1259,9 +1314,24 @@
 											: 'border-gray-200 bg-white hover:border-blue-400 hover:bg-blue-50 text-gray-700',
 									]"
 								>
-									<span :class="isSmallMobile ? 'text-xs' : 'text-sm lg:text-lg'"
-										>🧾</span
+									<svg
+										:class="
+											isSmallMobile
+												? 'w-3.5 h-3.5 flex-shrink-0'
+												: 'w-4 h-4 flex-shrink-0'
+										"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+										viewBox="0 0 24 24"
+										aria-hidden="true"
 									>
+										<path
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+										/>
+									</svg>
 									<span class="truncate max-w-[80px] lg:max-w-none">{{
 										__(acc.account_name || acc.name)
 									}}</span>
@@ -2018,7 +2088,7 @@
 						<h3 class="text-sm font-semibold text-gray-900">
 							{{ overpayConfirmTitle }}
 						</h3>
-						<p class="text-sm text-gray-500 mt-1 leading-relaxed">
+						<p dir="rtl" class="text-sm text-gray-500 mt-1 leading-relaxed">
 							{{ overpayConfirmMessage }}
 						</p>
 					</div>
@@ -2050,7 +2120,7 @@ import {
 	getCurrencySymbol,
 	roundCurrency,
 } from "@/utils/currency";
-import { getPaymentIcon } from "@/utils/payment";
+import { getPaymentIconKind, shouldShowSubtotal } from "@/utils/payment";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { logger } from "@/utils/logger";
 import { Dialog, createResource, call } from "frappe-ui";

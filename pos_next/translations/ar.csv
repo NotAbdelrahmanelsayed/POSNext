@@ -1840,3 +1840,6 @@ Points applied: {0}. Please pay remaining {1} with {2},تم خصم النقاط:
 "POS Branch","فرع نقطة البيع",""
 "Held","المعلّقة",""
 "Search by name or barcode","ابحث بالاسم أو الباركود",""
+"Large Overpayment","مبلغ كبير",""
+"Change due would be {0}. Continue?","الباقي للعميل سيكون {0}. هل تريد المتابعة؟",""
+"Continue","متابعة",""
