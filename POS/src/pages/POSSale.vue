@@ -1215,6 +1215,7 @@ import {
 	isPhoneWidth,
 	pickCashMethod,
 	quickSaleBlocker,
+	profileDefaultCustomer,
 } from "@/utils/quickCashSale";
 
 // Initialize stores
@@ -2230,6 +2231,17 @@ function handleEditCustomer(customer) {
 	uiStore.setInitialCustomerName("");
 	uiStore.showCreateCustomerDialog = true;
 }
+
+// Start every cart with the profile's default customer so paying never asks for one.
+// setDefaultCustomer() resolves the real name; this covers offline and failed lookups.
+watch(
+	() => [shiftStore.profileCustomer, cartStore.customer],
+	([profileCustomer, cartCustomer]) => {
+		const fallback = profileDefaultCustomer(cartCustomer, profileCustomer);
+		if (fallback) cartStore.setCustomer(fallback);
+	},
+	{ immediate: true },
+);
 
 function handleProceedToPayment() {
 	if (cartStore.isEmpty) {

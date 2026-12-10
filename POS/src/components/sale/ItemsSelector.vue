@@ -1059,6 +1059,8 @@ import {
 	addPassiveListener,
 	runWhenIdle,
 } from "@/utils/lowEndOptimizations";
+import { inStockFirst, isPhoneWidth } from "@/utils/quickCashSale";
+import { usePOSUIStore } from "@/stores/posUI";
 import { performanceConfig } from "@/utils/performanceConfig";
 import { shouldValidateItemStock } from "@/utils/stockValidator";
 
@@ -1084,6 +1086,7 @@ const { isAnyDialogOpen } = useDialogState();
 
 // Use Pinia store
 const itemStore = useItemSearchStore();
+const uiStore = usePOSUIStore();
 const {
 	filteredItems,
 	searchTerm,
@@ -1162,6 +1165,10 @@ const lastFilterSignature = ref("");
 // so filteredItems already contains only the current page's items.
 const displayedItems = computed(() => {
 	if (!filteredItems.value) return [];
+	// Phones: in-stock items first, unless the user chose a sort order.
+	if (isPhoneWidth(uiStore.windowWidth) && !sortBy.value) {
+		return inStockFirst(filteredItems.value);
+	}
 	return filteredItems.value;
 });
 

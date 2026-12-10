@@ -2061,6 +2061,7 @@ import { useLongPress } from "@/composables/useLongPress";
 import { usePaymentNumpad } from "@/composables/usePaymentNumpad";
 import { useResponsivePayment } from "@/composables/useResponsivePayment";
 import { useQuickAmounts } from "@/composables/useQuickAmounts";
+import { pickDefaultPaymentMethod } from "@/utils/quickCashSale";
 
 const log = logger.create("PaymentDialog");
 const settingsStore = usePOSSettingsStore();
@@ -2423,8 +2424,7 @@ const paymentMethodsResource = createResource({
 		paymentMethods.value = data?.message || data || [];
 		// Set first method as last selected for quick amounts
 		if (paymentMethods.value.length > 0) {
-			const defaultMethod = paymentMethods.value.find((m) => m.default);
-			lastSelectedMethod.value = defaultMethod || paymentMethods.value[0];
+			lastSelectedMethod.value = pickDefaultPaymentMethod(paymentMethods.value);
 		}
 		// Identify wallet payment methods
 		identifyWalletPaymentMethods();
@@ -2793,8 +2793,7 @@ async function loadPaymentMethods() {
 			if (cached && cached.length > 0) {
 				paymentMethods.value = cached;
 				if (paymentMethods.value.length > 0) {
-					const defaultMethod = paymentMethods.value.find((m) => m.default);
-					lastSelectedMethod.value = defaultMethod || paymentMethods.value[0];
+					lastSelectedMethod.value = pickDefaultPaymentMethod(paymentMethods.value);
 				}
 			}
 		} else {
@@ -3171,8 +3170,7 @@ watch(show, (newVal) => {
 
 		// Set default payment method if already loaded
 		if (paymentMethods.value.length > 0 && !lastSelectedMethod.value) {
-			const defaultMethod = paymentMethods.value.find((m) => m.default);
-			lastSelectedMethod.value = defaultMethod || paymentMethods.value[0];
+			lastSelectedMethod.value = pickDefaultPaymentMethod(paymentMethods.value);
 		}
 
 		// Pre-populate mobile input and focus first quick-amount button on desktop

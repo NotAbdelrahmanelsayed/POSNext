@@ -4,6 +4,9 @@ import {
 	isPhoneWidth,
 	pickCashMethod,
 	quickSaleBlocker,
+	pickDefaultPaymentMethod,
+	inStockFirst,
+	profileDefaultCustomer,
 } from "@/utils/quickCashSale"
 
 const CASH = {
@@ -115,5 +118,44 @@ describe("buildQuickCashPayment", () => {
 		expect(data.is_credit_sale).toBe(false)
 		expect(data.receivable_account).toBeNull()
 		expect(data.write_off_amount).toBe(0)
+	})
+})
+
+describe("pickDefaultPaymentMethod", () => {
+	it("prefers drawer cash over a wallet that is the profile default", () => {
+		expect(pickDefaultPaymentMethod([VODAFONE, CASH])).toBe(CASH)
+	})
+	it("falls back to the profile default, then the first method", () => {
+		const a = { mode_of_payment: "A", default: 0, account_type: "Bank" }
+		const b = { mode_of_payment: "B", default: 1, account_type: "Bank" }
+		expect(pickDefaultPaymentMethod([a, b])).toBe(b)
+		expect(pickDefaultPaymentMethod([a])).toBe(a)
+		expect(pickDefaultPaymentMethod([])).toBeNull()
+	})
+})
+
+describe("inStockFirst", () => {
+	it("puts in-stock items first and keeps each group's order", () => {
+		const items = [
+			{ item_code: "a", actual_qty: 0 },
+			{ item_code: "b", actual_qty: 3 },
+			{ item_code: "c", stock_qty: -1 },
+			{ item_code: "d", actual_qty: 1 },
+		]
+		expect(inStockFirst(items).map((i) => i.item_code)).toEqual(["b", "d", "a", "c"])
+	})
+	it("returns the same array when nothing needs to move", () => {
+		const items = [{ actual_qty: 1 }, { actual_qty: 2 }]
+		expect(inStockFirst(items)).toBe(items)
+		expect(inStockFirst(null)).toEqual([])
+	})
+})
+
+describe("profileDefaultCustomer", () => {
+	it("uses the profile customer only when the cart has none", () => {
+		expect(profileDefaultCustomer(null, "Walk-in")).toEqual({ name: "Walk-in", customer_name: "Walk-in" })
+		expect(profileDefaultCustomer({ name: "X" }, "Walk-in")).toBeNull()
+		expect(profileDefaultCustomer("X", "Walk-in")).toBeNull()
+		expect(profileDefaultCustomer(null, null)).toBeNull()
 	})
 })
