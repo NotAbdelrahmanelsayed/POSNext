@@ -34,7 +34,7 @@
 							</button>
 						</div>
 					</div>
-					<button @click="hideToast" class="flex-shrink-0">
+					<button @click="hideToast" class="flex-shrink-0 w-11 h-11 sm:w-auto sm:h-auto -m-2.5 sm:m-0 flex items-center justify-center">
 						<FeatherIcon name="x" :class="['w-4 h-4', toastStyles.closeColor]" />
 					</button>
 				</div>
