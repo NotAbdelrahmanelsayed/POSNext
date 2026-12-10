@@ -4,49 +4,49 @@
 		:options="{ title: __('POS Shift History'), size: '7xl' }"
 	>
 		<template #body-content>
-			<div class="flex flex-col gap-6">
+			<div class="flex flex-col gap-5 min-w-0 max-w-full overflow-x-hidden">
 				<!-- Quick Summary Cards — totals come from the server (#11 fix) -->
-				<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+				<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
 					<div class="bg-blue-50 border border-blue-100 rounded-xl p-4 flex flex-col justify-between shadow-sm">
-						<span class="text-xs font-semibold text-blue-600 uppercase tracking-wider">{{ __('Total Sales') }}</span>
+						<span class="text-xs font-semibold text-blue-600">{{ __('Total Sales') }}</span>
 						<span class="text-2xl font-bold text-blue-900 mt-1">{{ formatCurrency(serverTotals.total_sales) }}</span>
 					</div>
 					<div class="bg-indigo-50 border border-indigo-100 rounded-xl p-4 flex flex-col justify-between shadow-sm">
-						<span class="text-xs font-semibold text-indigo-600 uppercase tracking-wider">{{ __('Total Shifts') }}</span>
+						<span class="text-xs font-semibold text-indigo-600">{{ __('Total Shifts') }}</span>
 						<span class="text-2xl font-bold text-indigo-900 mt-1">{{ serverTotals.total_shifts }}</span>
 					</div>
 					<div :class="['rounded-xl p-4 flex flex-col justify-between shadow-sm border', serverTotals.total_cash_diff >= 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-rose-50 border-rose-100']">
-						<span :class="['text-xs font-semibold uppercase tracking-wider', serverTotals.total_cash_diff >= 0 ? 'text-emerald-600' : 'text-rose-600']">{{ __('Net Cash Diff') }}</span>
+						<span :class="['text-xs font-semibold', serverTotals.total_cash_diff >= 0 ? 'text-emerald-600' : 'text-rose-600']">{{ __('Net Cash Diff') }}</span>
 						<span :class="['text-2xl font-bold mt-1', serverTotals.total_cash_diff >= 0 ? 'text-emerald-900' : 'text-rose-900']">{{ formatCurrency(serverTotals.total_cash_diff) }}</span>
 					</div>
 				</div>
 
 				<!-- Filters Section -->
-				<div class="flex flex-col sm:flex-row items-end gap-3 bg-gray-50/50 p-4 rounded-xl border border-gray-100">
+				<div class="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 bg-gray-50/50 p-3 sm:p-4 rounded-xl border border-gray-100">
 					<div class="w-full sm:w-44">
-						<label class="block text-[10px] font-bold text-gray-400 uppercase mb-1 ml-1">{{ __('From Date') }}</label>
+						<label class="block text-xs font-bold text-gray-500 mb-1 ms-1">{{ __('From Date') }}</label>
 						<Input
 							type="date"
 							v-model="filters.from_date"
-							class="shadow-sm"
+							class="shadow-sm min-h-[44px] sm:min-h-0 [&_input]:min-h-[44px] sm:[&_input]:min-h-0"
 							@change="loadShifts"
 						/>
 					</div>
 					<div class="w-full sm:w-44">
-						<label class="block text-[10px] font-bold text-gray-400 uppercase mb-1 ml-1">{{ __('To Date') }}</label>
+						<label class="block text-xs font-bold text-gray-500 mb-1 ms-1">{{ __('To Date') }}</label>
 						<Input
 							type="date"
 							v-model="filters.to_date"
-							class="shadow-sm"
+							class="shadow-sm min-h-[44px] sm:min-h-0 [&_input]:min-h-[44px] sm:[&_input]:min-h-0"
 							@change="loadShifts"
 						/>
 					</div>
-					<div class="flex-1"></div>
-					<div class="flex items-center gap-2">
+					<div class="hidden sm:block sm:flex-1"></div>
+					<div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
 						<Button
 							variant="subtle"
 							theme="gray"
-							class="shadow-sm font-bold"
+							class="shadow-sm font-bold min-h-[44px] sm:min-h-0"
 							@click="setQuickFilter('7days')"
 						>
 							{{ __('7D') }}
@@ -54,7 +54,7 @@
 						<Button
 							variant="subtle"
 							theme="gray"
-							class="shadow-sm font-bold"
+							class="shadow-sm font-bold min-h-[44px] sm:min-h-0"
 							@click="setQuickFilter('1month')"
 						>
 							{{ __('1M') }}
@@ -62,7 +62,7 @@
 						<Button
 							variant="solid"
 							theme="blue"
-							class="shadow-md"
+							class="shadow-md min-h-[44px] sm:min-h-0"
 							@click="loadShifts"
 							:loading="shiftsResource.loading"
 						>
@@ -76,7 +76,7 @@
 						<Button
 							variant="subtle"
 							theme="gray"
-							class="shadow-sm border border-gray-100"
+							class="shadow-sm border border-gray-100 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
 							@click="exportToCSV"
 							:disabled="shifts.length === 0"
 						>
@@ -93,29 +93,36 @@
 				<div class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
 					<div v-if="shiftsResource.loading" class="flex flex-col items-center justify-center py-20">
 						<div class="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
-						<p class="mt-4 text-sm font-semibold text-gray-500 tracking-wide uppercase">{{ __('Loading your history...') }}</p>
+						<p class="mt-4 text-sm font-semibold text-gray-500">{{ __('Loading your history...') }}</p>
 					</div>
 
-					<div v-else-if="shifts.length === 0" class="flex flex-col items-center justify-center py-20 opacity-50">
+					<div v-else-if="loadError" class="flex flex-col items-center justify-center py-16 px-4 text-center">
+						<svg class="h-12 w-12 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+						</svg>
+						<p class="mt-4 text-sm font-semibold text-gray-700">{{ loadError }}</p>
+					</div>
+
+					<div v-else-if="shifts.length === 0" class="flex flex-col items-center justify-center py-20 opacity-50 px-4 text-center">
 						<svg class="h-16 w-16 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
 						</svg>
-						<p class="mt-4 text-sm font-semibold text-gray-500 uppercase tracking-widest">{{ __('No shifts found for this range') }}</p>
+						<p class="mt-4 text-sm font-semibold text-gray-500">{{ __('No shifts found for this range') }}</p>
 					</div>
 
 					<div v-else class="overflow-x-auto max-h-[50vh]">
-						<table class="w-full text-left text-sm whitespace-nowrap border-collapse">
+						<table class="w-full text-start text-sm whitespace-nowrap border-collapse">
 							<thead class="bg-gray-50 border-b border-gray-100 top-0 sticky z-10">
 								<tr>
-									<th class="px-5 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-widest">{{ __('Shift Date') }}</th>
-									<th class="px-5 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-widest">{{ __('POS Profile') }}</th>
-									<th class="px-5 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-widest">{{ __('Cashier') }}</th>
-									<th class="px-5 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-widest text-center">{{ __('Times (Open - Close)') }}</th>
-									<th class="px-5 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-widest text-right">{{ __('Opening') }}</th>
-									<th class="px-5 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-widest text-right">{{ __('Closing') }}</th>
-									<th class="px-5 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-widest text-right">{{ __('Sales') }}</th>
-									<th class="px-5 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-widest text-right">{{ __('Cash Diff') }}</th>
-									<th class="px-5 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-widest text-right">{{ __('Actions') }}</th>
+									<th class="px-5 py-3 text-xs font-bold text-gray-500">{{ __('Shift Date') }}</th>
+									<th class="px-5 py-3 text-xs font-bold text-gray-500">{{ __('POS Profile') }}</th>
+									<th class="px-5 py-3 text-xs font-bold text-gray-500">{{ __('Cashier') }}</th>
+									<th class="px-5 py-3 text-xs font-bold text-gray-500 text-center">{{ __('Times (Open - Close)') }}</th>
+									<th class="px-5 py-3 text-xs font-bold text-gray-500 text-end">{{ __('Opening') }}</th>
+									<th class="px-5 py-3 text-xs font-bold text-gray-500 text-end">{{ __('Closing') }}</th>
+									<th class="px-5 py-3 text-xs font-bold text-gray-500 text-end">{{ __('Sales') }}</th>
+									<th class="px-5 py-3 text-xs font-bold text-gray-500 text-end">{{ __('Cash Diff') }}</th>
+									<th class="px-5 py-3 text-xs font-bold text-gray-500 text-end">{{ __('Actions') }}</th>
 								</tr>
 							</thead>
 							<tbody class="divide-y divide-gray-50 bg-white">
@@ -128,7 +135,7 @@
 										{{ formatDate(shift.date) }}
 									</td>
 									<td class="px-5 py-4">
-										<span class="px-2 py-1 bg-gray-100 text-gray-700 text-[11px] font-semibold rounded-md uppercase tracking-wide">
+										<span class="px-2 py-1 bg-gray-100 text-gray-700 text-[11px] font-semibold rounded-md">
 											{{ shift.pos_profile }}
 										</span>
 									</td>
@@ -138,15 +145,15 @@
 									<td class="px-5 py-4 text-center">
 										<div class="flex items-center justify-center gap-2">
 											<span class="text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">{{ formatTime(shift.open_time) }}</span>
-											<svg class="w-3 h-3 text-gray-300" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+											<svg class="w-3 h-3 text-gray-300 rtl:rotate-180" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
 											<span v-if="shift.close_time" class="text-[11px] font-semibold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">{{ formatTime(shift.close_time) }}</span>
-											<span v-else class="text-[11px] font-semibold text-green-600 bg-green-50 px-1.5 py-0.5 rounded italic uppercase tracking-tighter">{{ __('Running') }}</span>
+											<span v-else class="text-[11px] font-semibold text-green-600 bg-green-50 px-1.5 py-0.5 rounded">{{ __('Running') }}</span>
 										</div>
 									</td>
-									<td class="px-5 py-4 text-right tabular-nums font-medium text-gray-600">{{ formatCurrency(shift.opening_amount) }}</td>
-									<td class="px-5 py-4 text-right tabular-nums font-medium text-gray-600">{{ formatCurrency(shift.closing_amount) }}</td>
-									<td class="px-5 py-4 text-right tabular-nums font-bold text-gray-900">{{ formatCurrency(shift.sales_total) }}</td>
-									<td class="px-5 py-4 text-right">
+									<td class="px-5 py-4 text-end tabular-nums font-medium text-gray-600">{{ formatCurrency(shift.opening_amount) }}</td>
+									<td class="px-5 py-4 text-end tabular-nums font-medium text-gray-600">{{ formatCurrency(shift.closing_amount) }}</td>
+									<td class="px-5 py-4 text-end tabular-nums font-bold text-gray-900">{{ formatCurrency(shift.sales_total) }}</td>
+									<td class="px-5 py-4 text-end">
 										<span :class="['inline-flex items-center gap-1 font-bold tabular-nums', getCashDiffColor(shift.difference)]">
 											<svg v-if="shift.difference > 0" class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z" clip-rule="evenodd"/></svg>
 											<svg v-else-if="shift.difference < 0" class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
@@ -154,7 +161,7 @@
 										</span>
 									</td>
 									<!-- FIX #17: actions column — user can open either Opening or Closing shift -->
-									<td class="px-3 py-4 text-right">
+									<td class="px-3 py-4 text-end">
 										<div class="flex items-center justify-end gap-1">
 											<button
 												@click.stop="openShiftDoc(shift, 'opening')"
@@ -229,7 +236,7 @@
 			</div>
 		</template>
 		<template #actions>
-			<Button variant="subtle" @click="show = false" class="font-bold uppercase tracking-widest text-xs px-6">
+			<Button variant="subtle" @click="show = false" class="font-bold text-xs px-6 min-h-[44px] sm:min-h-0">
 				{{ __('Close History') }}
 			</Button>
 		</template>
@@ -237,12 +244,10 @@
 </template>
 
 <script setup>
-import { useToast } from "@/composables/useToast"
 import { DEFAULT_CURRENCY, DEFAULT_LOCALE, formatCurrency as formatCurrencyUtil } from "@/utils/currency"
+import { getShiftHistoryErrorKey } from "@/utils/shiftHistoryError"
 import { Button, Dialog, Input, createResource } from "frappe-ui"
 import { ref, watch, reactive, onMounted, computed } from "vue"
-
-const { showError } = useToast()
 
 const props = defineProps({
 	modelValue: Boolean,
@@ -257,6 +262,7 @@ const emit = defineEmits(["update:modelValue"])
 
 const show = ref(props.modelValue)
 const shifts = ref([])
+const loadError = ref("")
 
 // Pagination
 const PAGE_SIZE   = 5
@@ -468,6 +474,7 @@ const shiftsResource = createResource({
 	},
 	auto: false,
 	onSuccess(response) {
+		loadError.value = ""
 		if (response && typeof response === 'object' && !Array.isArray(response) && response.rows) {
 			shifts.value = response.rows || []
 			serverTotals.value = {
@@ -486,7 +493,8 @@ const shiftsResource = createResource({
 	},
 	onError(error) {
 		console.error("Error loading shifts:", error)
-		showError(__("Failed to load shift history"))
+		shifts.value = []
+		loadError.value = __(getShiftHistoryErrorKey(error))
 	},
 })
 
@@ -503,6 +511,7 @@ watch(
 	(val) => {
 		show.value = val
 		if (val) {
+			loadError.value = ""
 			shiftsResource.reload()
 		}
 	},
@@ -515,6 +524,7 @@ watch(show, (val) => {
 // loadShifts always returns to page 1 (filter changed)
 function loadShifts() {
 	currentPage.value = 1
+	loadError.value = ""
 	shiftsResource.reload()
 }
 
