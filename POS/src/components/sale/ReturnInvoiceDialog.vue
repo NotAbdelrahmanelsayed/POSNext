@@ -124,14 +124,16 @@
 								{{ __("Recent Sales") }}
 							</span>
 						</div>
-						<button
+						<div
 							v-for="invoice in displayedInvoiceList"
 							:key="invoice.name"
-							type="button"
+							role="button"
+							tabindex="0"
 							@click="openReturnModal(invoice)"
+							@keydown.enter.self="openReturnModal(invoice)"
 							class="w-full text-start bg-white border border-gray-200 rounded-lg px-3 py-2.5 min-h-[44px] hover:border-blue-400 hover:bg-blue-50/30 active:bg-blue-50 cursor-pointer transition-all"
 						>
-							<div class="flex items-center justify-between gap-3">
+							<div class="flex items-center justify-between gap-2 sm:gap-3">
 								<!-- Invoice Info (Start Side) -->
 								<div class="flex-1 min-w-0">
 									<div class="flex items-center gap-2 flex-wrap">
@@ -154,17 +156,43 @@
 										>
 									</p>
 								</div>
-								<!-- Amount & Time (End Side) -->
-								<div class="text-end flex-shrink-0">
-									<p class="text-sm font-bold text-gray-900">
-										{{ formatCurrency(invoice.grand_total) }}
-									</p>
-									<p class="text-xs text-gray-500 mt-0.5">
-										{{ formatInvoiceTime(invoice) }}
-									</p>
+								<!-- Amount, Time & Reprint (End Side) -->
+								<div class="flex items-center gap-2 flex-shrink-0">
+									<div class="text-end">
+										<p class="text-sm font-bold text-gray-900">
+											{{ formatCurrency(invoice.grand_total) }}
+										</p>
+										<p class="text-xs text-gray-500 mt-0.5">
+											{{ formatInvoiceTime(invoice) }}
+										</p>
+									</div>
+									<button
+										type="button"
+										@click.stop="handleReprintInvoice(invoice)"
+										:disabled="isOffline || printingInvoiceName === invoice.name"
+										:title="__('Print')"
+										:aria-label="__('Print')"
+										class="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 active:bg-blue-100 text-xs font-medium text-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
+									>
+										<svg
+											class="w-4 h-4 flex-shrink-0"
+											fill="none"
+											stroke="currentColor"
+											viewBox="0 0 24 24"
+											aria-hidden="true"
+										>
+											<path
+												stroke-linecap="round"
+												stroke-linejoin="round"
+												stroke-width="2"
+												d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+											/>
+										</svg>
+										<span>{{ __("Print") }}</span>
+									</button>
 								</div>
 							</div>
-						</button>
+						</div>
 						<!-- Searching Indicator -->
 						<div
 							v-if="
@@ -247,7 +275,7 @@
 	<Dialog v-model="returnModal.visible" :options="{ title: __('Process Return'), size: '5xl' }">
 		<template #body-content>
 			<div
-				class="flex flex-col gap-4 max-h-[62vh] sm:max-h-none overflow-y-auto sm:overflow-visible pe-1 sm:pe-0"
+				class="flex flex-col gap-4 max-h-[62vh] sm:max-h-none overflow-y-auto sm:overflow-visible pe-1 sm:pe-0 pb-24 sm:pb-0"
 			>
 				<!-- Invoice Details -->
 				<div
@@ -504,14 +532,18 @@
 							<div class="sm:hidden flex flex-col gap-3">
 								<!-- Item Header with Checkbox and Name -->
 								<label
-									class="flex items-start gap-3 min-h-[44px] cursor-pointer"
+									class="flex items-start gap-2 min-h-[44px] cursor-pointer"
 									@click.stop
 								>
-									<input
-										type="checkbox"
-										v-model="item.selected"
-										class="h-6 w-6 min-h-[24px] min-w-[24px] mt-0.5 text-blue-600 rounded-md focus:ring-2 focus:ring-blue-500 cursor-pointer flex-shrink-0"
-									/>
+									<span
+										class="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -ms-2.5 -mt-2 flex-shrink-0"
+									>
+										<input
+											type="checkbox"
+											v-model="item.selected"
+											class="h-6 w-6 min-h-[24px] min-w-[24px] text-blue-600 rounded-md focus:ring-2 focus:ring-blue-500 cursor-pointer"
+										/>
+									</span>
 									<div class="flex-1 min-w-0 text-start">
 										<h4
 											class="text-sm font-semibold text-gray-900 leading-tight"
@@ -1134,6 +1166,7 @@ import {
 	roundCurrency,
 } from "@/utils/currency";
 import { getInvoiceStatusColor, shortInvoiceNo } from "@/utils/invoice";
+import { printInvoiceByName } from "@/utils/printInvoice";
 import {
 	RECENT_RETURN_LIMIT,
 	formatRecentSaleTime,
@@ -1842,6 +1875,24 @@ function handleValidityResponse(validity) {
 		showError(validity.message || __("Cannot process return for this invoice"));
 	}
 	return false;
+}
+
+const printingInvoiceName = ref(null);
+
+/**
+ * Reprint receipt for a recent sale without opening the return form
+ */
+async function handleReprintInvoice(invoice) {
+	if (!invoice?.name || isOffline.value || printingInvoiceName.value) return;
+	printingInvoiceName.value = invoice.name;
+	try {
+		await printInvoiceByName(invoice.name);
+	} catch (error) {
+		console.error("Error printing invoice:", error);
+		showError(error?.message || __("Print"));
+	} finally {
+		printingInvoiceName.value = null;
+	}
 }
 
 /**
