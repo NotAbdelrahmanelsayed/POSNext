@@ -1218,7 +1218,7 @@ import {
 	quickSaleBlocker,
 	profileDefaultCustomer,
 } from "@/utils/quickCashSale";
-import { tabAfterSale } from "@/utils/phoneLayout";
+import { shouldShowSuccessDialog, tabAfterSale } from "@/utils/phoneLayout";
 
 // Initialize stores
 const cartStore = usePOSCartStore();
@@ -2494,21 +2494,58 @@ async function handlePaymentCompleted(paymentData) {
 					);
 				} catch (error) {
 					log.error("Offline auto-print error:", error);
-					if (posSettingsStore.showInvoiceSuccessDialog) {
-						uiStore.showSuccess(offlineReceiptName, grandTotal, paymentData.paid_amount);
-					}
-					showWarning(
-						__(
-							"Invoice {0} saved offline but print failed — open Print from the success dialog",
-							[offlineReceiptName]
+					if (
+						shouldShowSuccessDialog(
+							uiStore.isDesktop,
+							posSettingsStore.showInvoiceSuccessDialog
 						)
-					);
+					) {
+						uiStore.showSuccess(offlineReceiptName, grandTotal, paymentData.paid_amount);
+						showWarning(
+							__(
+								"Invoice {0} saved offline but print failed — open Print from the success dialog",
+								[offlineReceiptName]
+							)
+						);
+					} else if (!uiStore.isDesktop) {
+						showWarning(
+							__("Invoice {0} saved offline but print failed", [offlineReceiptName]),
+							{
+								action: {
+									label: __("Print"),
+									onClick: () => handlePrintInvoice({ name: offlineReceiptName }),
+								},
+							}
+						);
+					} else {
+						showWarning(
+							__(
+								"Invoice {0} saved offline but print failed — open Print from the success dialog",
+								[offlineReceiptName]
+							)
+						);
+					}
 				}
 			} else {
-				if (posSettingsStore.showInvoiceSuccessDialog) {
+				if (
+					shouldShowSuccessDialog(
+						uiStore.isDesktop,
+						posSettingsStore.showInvoiceSuccessDialog
+					)
+				) {
 					uiStore.showSuccess(offlineReceiptName, grandTotal, paymentData.paid_amount);
 				}
-				showSuccess(__("Invoice saved offline. Will sync when online"));
+				showSuccess(
+					__("Invoice saved offline. Will sync when online"),
+					!uiStore.isDesktop
+						? {
+								action: {
+									label: __("Print"),
+									onClick: () => handlePrintInvoice({ name: offlineReceiptName }),
+								},
+						  }
+						: undefined
+				);
 			}
 		} else {
 			// Get item codes from cart before clearing
@@ -2578,10 +2615,25 @@ async function handlePaymentCompleted(paymentData) {
 						showWarning(__("Invoice {0} created but print failed", [invoiceName]));
 					}
 				} else {
-					if (posSettingsStore.showInvoiceSuccessDialog) {
+					if (
+						shouldShowSuccessDialog(
+							uiStore.isDesktop,
+							posSettingsStore.showInvoiceSuccessDialog
+						)
+					) {
 						uiStore.showSuccess(invoiceName, invoiceTotal, paidAmount);
 					}
-					showSuccess(__("Invoice {0} created successfully", [invoiceName]));
+					showSuccess(
+						__("Invoice {0} created successfully", [invoiceName]),
+						!uiStore.isDesktop
+							? {
+									action: {
+										label: __("Print"),
+										onClick: () => handlePrintInvoice({ name: invoiceName }),
+									},
+							  }
+							: undefined
+					);
 				}
 			}
 		}

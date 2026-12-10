@@ -2,6 +2,7 @@ import { ref, computed } from "vue";
 
 // Toast timing constants
 const TOAST_DURATION = 4000; // Auto-hide after 4 seconds
+const TOAST_ACTION_DURATION = 6000; // Extra time when toast has a clickable action
 const TOAST_FADE_DURATION = 300; // Fade animation duration
 const TOAST_QUEUE_DELAY = 300; // Delay between queued toasts
 
@@ -30,6 +31,7 @@ function processQueue() {
 	}
 
 	// Auto-hide after duration
+	const duration = currentToast.value?.duration || TOAST_DURATION;
 	toastTimer = setTimeout(() => {
 		showToast.value = false;
 		setTimeout(() => {
@@ -40,31 +42,33 @@ function processQueue() {
 				setTimeout(processQueue, TOAST_QUEUE_DELAY);
 			}
 		}, TOAST_FADE_DURATION);
-	}, TOAST_DURATION);
+	}, duration);
 }
 
 export function useToast() {
-	function showToastNotification(title, message, type = "success") {
+	function showToastNotification(title, message, type = "success", options = {}) {
+		const action = options?.action || null;
+		const duration = options?.duration || (action ? TOAST_ACTION_DURATION : TOAST_DURATION);
 		// Add to queue
-		toastQueue.value.push({ title, message, type });
+		toastQueue.value.push({ title, message, type, action, duration });
 		// Start processing if not already
 		processQueue();
 	}
 
-	function showSuccess(message) {
-		showToastNotification(__("Success"), message, "success");
+	function showSuccess(message, options) {
+		showToastNotification(__("Success"), message, "success", options);
 	}
 
-	function showError(message) {
-		showToastNotification(__("Error"), message, "error");
+	function showError(message, options) {
+		showToastNotification(__("Error"), message, "error", options);
 	}
 
-	function showWarning(message) {
-		showToastNotification(__("Validation Error"), message, "warning");
+	function showWarning(message, options) {
+		showToastNotification(__("Validation Error"), message, "warning", options);
 	}
 
-	function showInfo(message) {
-		showToastNotification(__("Info"), message, "info");
+	function showInfo(message, options) {
+		showToastNotification(__("Info"), message, "info", options);
 	}
 
 	/** Strip Frappe's HTML message markup down to plain text for a toast. */

@@ -21,6 +21,18 @@
 						<p :class="['text-sm mt-1', toastStyles.messageColor]">
 							{{ toastNotification.message }}
 						</p>
+						<div v-if="toastNotification.action" class="mt-2">
+							<button
+								type="button"
+								@click="handleActionClick"
+								:class="[
+									'inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md text-xs font-semibold transition-colors touch-manipulation',
+									toastStyles.actionClass,
+								]"
+							>
+								{{ toastNotification.action.label }}
+							</button>
+						</div>
 					</div>
 					<button @click="hideToast" class="flex-shrink-0">
 						<FeatherIcon name="x" :class="['w-4 h-4', toastStyles.closeColor]" />
@@ -49,6 +61,7 @@ const TOAST_TYPE_STYLES = {
 		titleColor: "text-green-900",
 		messageColor: "text-green-700",
 		closeColor: "text-green-600 hover:text-green-900",
+		actionClass: "bg-green-600 text-white hover:bg-green-700 active:bg-green-800",
 	},
 	error: {
 		container: "bg-red-50 border-s-4 border-red-500",
@@ -57,6 +70,7 @@ const TOAST_TYPE_STYLES = {
 		titleColor: "text-red-900",
 		messageColor: "text-red-700",
 		closeColor: "text-red-600 hover:text-red-900",
+		actionClass: "bg-red-600 text-white hover:bg-red-700 active:bg-red-800",
 	},
 	warning: {
 		container: "bg-orange-50 border-s-4 border-orange-500",
@@ -65,6 +79,7 @@ const TOAST_TYPE_STYLES = {
 		titleColor: "text-orange-900",
 		messageColor: "text-orange-700",
 		closeColor: "text-orange-600 hover:text-orange-900",
+		actionClass: "bg-orange-600 text-white hover:bg-orange-700 active:bg-orange-800",
 	},
 	info: {
 		container: "bg-blue-50 border-s-4 border-blue-500",
@@ -73,6 +88,7 @@ const TOAST_TYPE_STYLES = {
 		titleColor: "text-blue-900",
 		messageColor: "text-blue-700",
 		closeColor: "text-blue-600 hover:text-blue-900",
+		actionClass: "bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800",
 	},
 };
 
@@ -83,6 +99,14 @@ const toastStyles = computed(() => {
 	if (!toastNotification.value) return DEFAULT_STYLES;
 	return TOAST_TYPE_STYLES[toastNotification.value.type] || DEFAULT_STYLES;
 });
+
+function handleActionClick() {
+	const onClick = toastNotification.value?.action?.onClick;
+	hideToast();
+	if (typeof onClick === "function") {
+		onClick();
+	}
+}
 </script>
 
 <style scoped>
