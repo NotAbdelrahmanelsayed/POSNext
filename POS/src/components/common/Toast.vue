@@ -56,11 +56,13 @@
 						</div>
 					</div>
 					<button
+						type="button"
 						@click="hideToast"
+						:aria-label="__('Close')"
 						:class="[
 							'flex-shrink-0 flex items-center justify-center',
 							isCompactSuccess
-								? 'w-9 h-9 -my-1.5 -me-1 sm:w-auto sm:h-auto sm:m-0'
+								? 'w-11 h-11 -my-2 -me-2 sm:w-auto sm:h-auto sm:m-0'
 								: 'w-11 h-11 sm:w-auto sm:h-auto -m-2.5 sm:m-0',
 						]"
 					>

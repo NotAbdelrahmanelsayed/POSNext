@@ -588,6 +588,28 @@
 			<div class="flex items-center justify-between mb-1.5">
 				<h2 class="text-xs font-bold text-gray-900">{{ __("Cart Items") }}</h2>
 				<div class="flex items-center gap-1">
+					<!-- Return Invoice Button (Phone Only when cart has items) -->
+					<button
+						@click="$emit('show-return')"
+						class="sm:hidden inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 min-h-[44px] text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors touch-manipulation"
+						type="button"
+						:title="__('Process return invoice')"
+					>
+						<svg
+							class="w-4 h-4"
+							fill="none"
+							stroke="currentColor"
+							viewBox="0 0 24 24"
+							stroke-width="2"
+						>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"
+							/>
+						</svg>
+						<span>{{ __("Return Invoice") }}</span>
+					</button>
 					<!-- Clear Cart Button -->
 					<button
 						@click="$emit('clear-cart')"
