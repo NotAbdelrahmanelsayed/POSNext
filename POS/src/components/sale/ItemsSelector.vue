@@ -781,9 +781,9 @@
 							@touchmove.passive="getOptimizedClickHandler(item).touchmove"
 							@touchend.passive="getOptimizedClickHandler(item).touchend"
 							@click="getOptimizedClickHandler(item).click"
-							class="group cursor-pointer hover:bg-blue-50 hover:shadow-md transition-[background-color,box-shadow] duration-100 touch-manipulation active:bg-blue-100"
+							class="group cursor-pointer max-lg:h-12 hover:bg-blue-50 hover:shadow-md transition-[background-color,box-shadow] duration-100 touch-manipulation active:bg-blue-100"
 						>
-							<td class="px-2 sm:px-3 py-2 whitespace-nowrap w-[50px] sm:w-[60px]">
+							<td class="px-2 sm:px-3 py-2.5 lg:py-2 whitespace-nowrap w-[50px] sm:w-[60px]">
 								<div
 									class="w-8 h-8 sm:w-10 sm:h-10 bg-gray-100 rounded flex items-center justify-center overflow-hidden"
 								>
@@ -1060,6 +1060,7 @@ import {
 	runWhenIdle,
 } from "@/utils/lowEndOptimizations";
 import { inStockFirst, isPhoneWidth } from "@/utils/quickCashSale";
+import { defaultViewMode } from "@/utils/phoneLayout";
 import { usePOSUIStore } from "@/stores/posUI";
 import { performanceConfig } from "@/utils/performanceConfig";
 import { shouldValidateItemStock } from "@/utils/stockValidator";
@@ -1138,9 +1139,18 @@ if (settingsStore.isLoaded) applySearchDefaults();
 else { const stop = watch(() => settingsStore.isLoaded, (v) => { if (v) { applySearchDefaults(); stop(); } }); }
 
 // Local state
-const viewMode = ref("grid");
+const viewMode = ref(defaultViewMode(uiStore.isDesktop));
 const itemThreshold = ref(50); // Threshold for auto-switching to list view
 const userManuallySetView = ref(false); // Track if user manually changed view mode
+
+watch(
+	() => uiStore.isDesktop,
+	(isDesktop) => {
+		if (!userManuallySetView.value) {
+			viewMode.value = defaultViewMode(isDesktop);
+		}
+	}
+);
 const lastAutoSwitchCount = ref(0);
 const showSortDropdown = ref(false); // Sort dropdown visibility
 const skipPageReset = ref(false); // Skip page reset when navigating via pagination

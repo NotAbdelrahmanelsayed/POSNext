@@ -1218,6 +1218,7 @@ import {
 	quickSaleBlocker,
 	profileDefaultCustomer,
 } from "@/utils/quickCashSale";
+import { tabAfterSale } from "@/utils/phoneLayout";
 
 // Initialize stores
 const cartStore = usePOSCartStore();
@@ -2472,6 +2473,8 @@ async function handlePaymentCompleted(paymentData) {
 			cacheOfflineReceiptPayload(offlineReceiptName, offlinePrintDoc);
 			uiStore.showPaymentDialog = false;
 			cartStore.clearCart();
+			const nextTabOffline = tabAfterSale(uiStore.isDesktop);
+			if (nextTabOffline) uiStore.setMobileTab(nextTabOffline);
 			// Reset cart hash after successful payment
 			previousCartHash = "";
 
@@ -2547,6 +2550,8 @@ async function handlePaymentCompleted(paymentData) {
 
 				uiStore.showPaymentDialog = false;
 				cartStore.clearCart();
+				const nextTabOnline = tabAfterSale(uiStore.isDesktop);
+				if (nextTabOnline) uiStore.setMobileTab(nextTabOnline);
 				// Reset cart hash after successful payment
 				previousCartHash = "";
 
