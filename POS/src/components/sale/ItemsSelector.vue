@@ -590,7 +590,7 @@
 						<!-- Alt+N shortcut badge (only when search is active and index < 5) -->
 						<div
 							v-if="index < 5 && searchTerm?.trim()"
-							class="absolute bottom-1 start-1 text-[9px] font-mono bg-gray-800/65 text-white rounded px-1 py-0.5 leading-none pointer-events-none select-none"
+							class="hidden lg:block absolute bottom-1 start-1 text-[9px] font-mono bg-gray-800/65 text-white rounded px-1 py-0.5 leading-none pointer-events-none select-none"
 						>
 							alt+{{ index + 1 }}
 						</div>
@@ -737,13 +737,13 @@
 						<tr>
 							<th
 								scope="col"
-								class="px-2 sm:px-3 py-2 sm:py-2.5 text-start text-[10px] sm:text-xs font-semibold text-gray-700 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200 sticky top-0 z-10 w-[50px] sm:w-[60px]"
+								class="hidden sm:table-cell px-2 sm:px-3 py-2 sm:py-2.5 text-start text-[10px] sm:text-xs font-semibold text-gray-700 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200 sticky top-0 z-10 w-[50px] sm:w-[60px]"
 							>
 								{{ __("Image") }}
 							</th>
 							<th
 								scope="col"
-								class="px-2 sm:px-3 py-2 sm:py-2.5 text-start text-[10px] sm:text-xs font-semibold text-gray-700 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200 sticky top-0 z-10 max-w-[120px] sm:max-w-[180px] md:max-w-[200px]"
+								class="px-2 sm:px-3 py-2 sm:py-2.5 text-start text-[10px] sm:text-xs font-semibold text-gray-700 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200 sticky top-0 z-10 max-w-[200px] sm:max-w-[180px] md:max-w-[200px]"
 							>
 								{{ __("Name") }}
 							</th>
@@ -783,7 +783,7 @@
 							@click="getOptimizedClickHandler(item).click"
 							class="group cursor-pointer max-lg:h-12 hover:bg-blue-50 hover:shadow-md transition-[background-color,box-shadow] duration-100 touch-manipulation active:bg-blue-100"
 						>
-							<td class="px-2 sm:px-3 py-2.5 lg:py-2 whitespace-nowrap w-[50px] sm:w-[60px]">
+							<td class="hidden sm:table-cell px-2 sm:px-3 py-2.5 lg:py-2 whitespace-nowrap w-[50px] sm:w-[60px]">
 								<div
 									class="w-8 h-8 sm:w-10 sm:h-10 bg-gray-100 rounded flex items-center justify-center overflow-hidden"
 								>
@@ -828,7 +828,7 @@
 								</div>
 							</td>
 							<td
-								class="px-2 sm:px-3 py-2 max-w-[120px] sm:max-w-[180px] md:max-w-[200px]"
+								class="px-2 sm:px-3 py-2 max-w-[200px] sm:max-w-[180px] md:max-w-[200px]"
 							>
 								<div class="flex items-center gap-1.5">
 									<div
@@ -839,7 +839,7 @@
 									</div>
 									<span
 										v-if="index < 5 && searchTerm?.trim()"
-										class="shrink-0 text-[9px] font-mono bg-gray-800/65 text-white rounded px-1 py-0.5 leading-none select-none"
+										class="hidden lg:inline shrink-0 text-[9px] font-mono bg-gray-800/65 text-white rounded px-1 py-0.5 leading-none select-none"
 									>alt+{{ index + 1 }}</span>
 								</div>
 								<div

@@ -7,6 +7,9 @@
  *   defaults to grid.
  * - tabAfterSale(isDesktop): after a sale succeeds on phone layout, return to
  *   the "items" tab; on desktop return null (no tab switch).
+ * - shouldShowSuccessDialog(isDesktop, settingEnabled): phones never open the
+ *   blocking "Invoice Created Successfully" modal (they show a non-blocking
+ *   toast with a Print action instead); desktop honours the setting.
  */
 
 export function defaultViewMode(isDesktop, saved = null) {
@@ -17,4 +20,9 @@ export function defaultViewMode(isDesktop, saved = null) {
 
 export function tabAfterSale(isDesktop) {
 	return isDesktop ? null : "items";
+}
+
+export function shouldShowSuccessDialog(isDesktop, settingEnabled) {
+	if (!isDesktop) return false;
+	return Boolean(settingEnabled);
 }

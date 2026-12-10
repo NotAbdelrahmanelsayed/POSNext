@@ -1825,4 +1825,5 @@ Points applied: {0}. Please pay remaining {1} with {2},تم خصم النقاط:
 "Invoice no. {0}","فاتورة رقم {0}",""
 "Other payment methods","طرق دفع أخرى",""
 "Other payment","دفع آخر",""
+"Invoice {0} saved offline but print failed","تم حفظ الفاتورة {0} دون اتصال، لكن تعذّرت الطباعة",""
 "Choose customer","اختر عميل",""

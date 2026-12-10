@@ -1,48 +1,50 @@
 <template>
 	<div
-		class="mobile-quick-sale-bar flex-shrink-0 flex items-center gap-2 px-3 py-2 bg-white border-t border-gray-200"
+		class="mobile-quick-sale-bar flex-shrink-0 flex flex-col gap-1.5 px-3 py-2 bg-white border-t border-gray-200"
 		style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom))"
 	>
-		<button
-			type="button"
-			class="flex-shrink-0 flex items-center gap-1.5 min-h-[48px] px-3 rounded-xl border border-gray-300 bg-white text-gray-800 text-sm font-semibold active:bg-gray-100 touch-manipulation"
-			:aria-label="__('View cart with {0} items', [totalQty])"
-			@click="emit('open-cart')"
-		>
-			<span>{{ __("Cart") }}</span>
-			<span
-				:key="bumpKey"
-				class="quick-sale-count min-w-[24px] h-6 px-1.5 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center"
-			>
-				{{ qtyLabel }}
-			</span>
-		</button>
-
-		<div class="flex-1 min-w-0 text-end">
-			<div class="text-[11px] leading-4 text-gray-600">{{ __("Total") }}</div>
-			<div class="text-base font-bold text-gray-900 leading-5 truncate">
+		<div class="flex items-center justify-between gap-2">
+			<span class="text-xs font-medium text-gray-600">{{ __("Total") }}</span>
+			<span class="text-base font-bold text-gray-900 tabular-nums whitespace-nowrap">
 				{{ formatCurrency(grandTotal, currency) }}
-			</div>
+			</span>
 		</div>
 
-		<button
-			type="button"
-			class="flex-shrink-0 min-h-[48px] px-3 rounded-xl border border-blue-600 bg-white text-blue-700 text-sm font-semibold active:bg-blue-50 disabled:opacity-60 touch-manipulation"
-			:disabled="busy"
-			@click="emit('pay-other')"
-		>
-			{{ __("Other payment") }}
-		</button>
+		<div class="flex items-center gap-2">
+			<button
+				type="button"
+				class="flex-shrink-0 flex items-center gap-1.5 min-h-[48px] px-3 rounded-xl border border-gray-300 bg-white text-gray-800 text-sm font-semibold active:bg-gray-100 whitespace-nowrap touch-manipulation"
+				:aria-label="__('View cart with {0} items', [totalQty])"
+				@click="emit('open-cart')"
+			>
+				<span>{{ __("Cart") }}</span>
+				<span
+					:key="bumpKey"
+					class="quick-sale-count min-w-[24px] h-6 px-1.5 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center"
+				>
+					{{ qtyLabel }}
+				</span>
+			</button>
 
-		<button
-			type="button"
-			class="flex-shrink-0 min-h-[48px] min-w-[112px] px-5 rounded-xl bg-blue-600 text-white text-base font-bold shadow-sm active:bg-blue-700 disabled:opacity-60 touch-manipulation"
-			:disabled="busy"
-			:aria-busy="busy ? 'true' : 'false'"
-			@click="emit('pay-cash')"
-		>
-			{{ busy ? __("Processing...") : __("Pay cash") }}
-		</button>
+			<button
+				type="button"
+				class="flex-shrink-0 min-h-[48px] px-3 rounded-xl border border-blue-600 bg-white text-blue-700 text-sm font-semibold active:bg-blue-50 disabled:opacity-60 whitespace-nowrap touch-manipulation"
+				:disabled="busy"
+				@click="emit('pay-other')"
+			>
+				{{ __("Other payment") }}
+			</button>
+
+			<button
+				type="button"
+				class="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl bg-blue-600 text-white text-sm sm:text-base font-bold shadow-sm active:bg-blue-700 disabled:opacity-60 whitespace-nowrap touch-manipulation"
+				:disabled="busy"
+				:aria-busy="busy ? 'true' : 'false'"
+				@click="emit('pay-cash')"
+			>
+				{{ busy ? __("Processing...") : __("Pay cash") }}
+			</button>
+		</div>
 	</div>
 </template>
 

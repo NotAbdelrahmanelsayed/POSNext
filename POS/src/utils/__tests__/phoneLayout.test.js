@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { defaultViewMode, tabAfterSale } from "@/utils/phoneLayout";
+import {
+	defaultViewMode,
+	shouldShowSuccessDialog,
+	tabAfterSale,
+} from "@/utils/phoneLayout";
 
 describe("defaultViewMode", () => {
 	it("always defaults to list view on phone layout regardless of saved choice", () => {
@@ -25,5 +29,19 @@ describe("tabAfterSale", () => {
 
 	it("returns null on desktop layout", () => {
 		expect(tabAfterSale(true)).toBeNull();
+	});
+});
+
+describe("shouldShowSuccessDialog", () => {
+	it("never opens the blocking success dialog on phone layout", () => {
+		expect(shouldShowSuccessDialog(false, true)).toBe(false);
+		expect(shouldShowSuccessDialog(false, false)).toBe(false);
+		expect(shouldShowSuccessDialog(false, undefined)).toBe(false);
+	});
+
+	it("follows the showInvoiceSuccessDialog setting on desktop layout", () => {
+		expect(shouldShowSuccessDialog(true, true)).toBe(true);
+		expect(shouldShowSuccessDialog(true, false)).toBe(false);
+		expect(shouldShowSuccessDialog(true, undefined)).toBe(false);
 	});
 });
