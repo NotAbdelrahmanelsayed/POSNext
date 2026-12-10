@@ -1,7 +1,9 @@
 <template>
 	<Dialog v-model="open" :options="{ title: __('Close POS Shift'), size: '4xl' }">
 		<template #body-content>
-			<div class="flex flex-col gap-3 md:gap-6">
+			<div
+				class="flex flex-col gap-3 md:gap-6 max-h-[calc(100dvh-13rem)] overflow-y-auto sm:max-h-none sm:overflow-visible"
+			>
 				<div v-if="closingDataResource.loading" class="text-center py-8 md:py-12">
 					<div
 						class="inline-block animate-spin rounded-full h-12 w-12 md:h-16 md:w-16 border-b-4 border-blue-600"
@@ -1195,65 +1197,92 @@
 
 		<template #actions>
 			<div
-				class="flex flex-col sm:flex-row justify-between w-full items-stretch sm:items-center gap-2 sm:gap-0"
+				class="sticky bottom-0 bg-white pt-2 sm:static sm:bg-transparent sm:pt-0 flex flex-col sm:flex-row justify-between w-full items-stretch sm:items-center gap-2 sm:gap-0"
 			>
-				<!-- Left side - Cancel/Close button -->
-				<Button
-					variant="subtle"
-					@click="closeDialog"
-					:disabled="submitResource.loading"
-					class="order-2 sm:order-1"
-				>
-					{{ showSuccessReport ? __("Close") : __("Cancel") }}
-				</Button>
-
+				<!-- Mobile status messages above buttons -->
 				<div
-					class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 order-1 sm:order-2"
+					v-if="
+						(!canSubmit && closingData && !showSuccessReport) ||
+						showSuccessReport ||
+						eodPrintFailed
+					"
+					class="sm:hidden flex flex-col gap-1 text-center"
 				>
-					<!-- Validation Warning (only in entry mode) -->
 					<div
 						v-if="!canSubmit && closingData && !showSuccessReport"
-						class="text-xs md:text-sm text-yellow-600 font-medium text-center sm:text-end"
+						class="text-xs text-yellow-600 font-medium"
 					>
 						{{ __("Please enter all closing amounts") }}
 					</div>
-
-					<!-- Success message (shown in report view) -->
-					<div
-						v-if="showSuccessReport"
-						class="text-xs md:text-sm text-green-600 font-medium text-center sm:text-end"
-					>
+					<div v-if="showSuccessReport" class="text-xs text-green-600 font-medium">
 						{{ __("✓ Shift closed successfully") }}
 					</div>
-
-					<div
-						v-if="eodPrintFailed"
-						class="text-xs md:text-sm text-amber-600 font-medium text-center sm:text-end"
-					>
+					<div v-if="eodPrintFailed" class="text-xs text-amber-600 font-medium">
 						{{ __("EOD report pending print") }}
 					</div>
+				</div>
 
-					<!-- Submit/Close button (only shown in entry mode) -->
+				<div class="flex flex-row sm:contents gap-2">
+					<!-- Left side - Cancel/Close button -->
 					<Button
-						v-if="!showSuccessReport"
-						variant="solid"
-						theme="blue"
-						@click="submitClosing"
-						:loading="submitResource.loading"
-						:disabled="!canSubmit"
+						variant="subtle"
+						@click="closeDialog"
+						:disabled="submitResource.loading"
+						class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 sm:order-1"
 					>
-						{{ submitResource.loading ? __("Closing Shift...") : __("Close Shift") }}
+						{{ showSuccessReport ? __("Close") : __("Cancel") }}
 					</Button>
 
-					<Button
-						v-if="eodPrintFailed"
-						variant="solid"
-						theme="blue"
-						@click="retryEodPrint"
-						:loading="retryPrintLoading"
+					<div
+						class="flex flex-1 sm:flex-none flex-row items-center gap-2 sm:gap-3 sm:order-2"
 					>
-						{{ __("Print EOD Report") }}
-					</Button>
+						<!-- Validation Warning (only in entry mode, desktop) -->
+						<div
+							v-if="!canSubmit && closingData && !showSuccessReport"
+							class="hidden sm:block text-xs md:text-sm text-yellow-600 font-medium text-end"
+						>
+							{{ __("Please enter all closing amounts") }}
+						</div>
+
+						<!-- Success message (shown in report view, desktop) -->
+						<div
+							v-if="showSuccessReport"
+							class="hidden sm:block text-xs md:text-sm text-green-600 font-medium text-end"
+						>
+							{{ __("✓ Shift closed successfully") }}
+						</div>
+
+						<div
+							v-if="eodPrintFailed"
+							class="hidden sm:block text-xs md:text-sm text-amber-600 font-medium text-end"
+						>
+							{{ __("EOD report pending print") }}
+						</div>
+
+						<!-- Submit/Close button (only shown in entry mode) -->
+						<Button
+							v-if="!showSuccessReport"
+							variant="solid"
+							theme="blue"
+							@click="submitClosing"
+							:loading="submitResource.loading"
+							:disabled="!canSubmit"
+							class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0"
+						>
+							{{ submitResource.loading ? __("Closing Shift...") : __("Close Shift") }}
+						</Button>
+
+						<Button
+							v-if="eodPrintFailed"
+							variant="solid"
+							theme="blue"
+							@click="retryEodPrint"
+							:loading="retryPrintLoading"
+							class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0"
+						>
+							{{ __("Print EOD Report") }}
+						</Button>
+					</div>
 				</div>
 			</div>
 		</template>
