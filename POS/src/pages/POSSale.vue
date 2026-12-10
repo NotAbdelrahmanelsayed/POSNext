@@ -1216,7 +1216,9 @@ import { usePOSShiftStore } from "@/stores/posShift";
 import { usePOSSyncStore } from "@/stores/posSync";
 import { usePOSUIStore } from "@/stores/posUI";
 import { useBootstrapStore } from "@/stores/bootstrap";
+import { useSerialNumberStore } from "@/stores/serialNumber";
 import { logger } from "@/utils/logger";
+import { isSerialInCart, resolveExactSerialMatch } from "@/utils/imei";
 import { shouldValidateItemStock } from "@/utils/stockValidator";
 import {
 	buildQuickCashPayment,
@@ -1243,6 +1245,7 @@ const itemStore = useItemSearchStore();
 const stockStore = useStockStore();
 const customerSearchStore = useCustomerSearchStore();
 const bootstrapStore = useBootstrapStore();
+const serialStore = useSerialNumberStore();
 // Note: settingsStore is an alias to posSettingsStore (same Pinia store singleton)
 const settingsStore = posSettingsStore;
 
@@ -2110,9 +2113,37 @@ async function handleShiftClosed() {
 	}
 }
 
-function handleItemSelected(item, autoAdd = false) {
+function addExactSerialItem(item, exactSerial) {
+	if (isSerialInCart(cartStore.invoiceItems, exactSerial)) {
+		showWarning(__("Serial number {0} is already in cart", [exactSerial]));
+		itemsSelectorRef.value?.clearSearchAndResetInput();
+		return;
+	}
+
+	cartStore.setPendingItem(item, 1);
+	const added = handleBatchSerialSelected({
+		serial_no: exactSerial,
+		quantity: 1,
+	});
+	if (added) {
+		serialStore.setWarehouse(shiftStore.profileWarehouse);
+		serialStore.consumeSerials(item.item_code, [exactSerial]);
+		itemsSelectorRef.value?.clearSearchAndResetInput();
+		showSuccess(__("{0} added to cart", [item.item_name]));
+	} else {
+		cartStore.clearPendingItem();
+	}
+}
+
+function handleItemSelected(item, autoAdd = false, searchText = "") {
+	const exactSerial = resolveExactSerialMatch(item, searchText);
+
 	// Auto-add mode
 	if (autoAdd) {
+		if (exactSerial) {
+			addExactSerialItem(item, exactSerial);
+			return;
+		}
 		try {
 			// Check if item has resolved barcode data (weighted/priced)
 			if (item.resolved_qty && item.resolved_barcode_type) {
@@ -2183,6 +2214,10 @@ function handleItemSelected(item, autoAdd = false) {
 
 	// Check for batch/serial
 	if (item.has_batch_no || item.has_serial_no) {
+		if (exactSerial) {
+			addExactSerialItem(item, exactSerial);
+			return;
+		}
 		cartStore.setPendingItem(item, 1);
 		uiStore.showBatchSerialDialog = true;
 		return;
@@ -3014,20 +3049,21 @@ async function handleApplyOffer(offer) {
 }
 
 function handleBatchSerialSelected(batchSerial) {
-	if (cartStore.pendingItem) {
-		// Use quantity from batchSerial if provided (for multiple serial numbers), otherwise use pendingItemQty
-		const qty = batchSerial.quantity || cartStore.pendingItemQty;
-		const itemToAdd = {
-			...cartStore.pendingItem,
-			quantity: qty,
-			...batchSerial,
-		};
-		try {
-			cartStore.addItem(itemToAdd, qty, false, shiftStore.currentProfile);
-			cartStore.clearPendingItem();
-		} catch (error) {
-			showError(error.message);
-		}
+	if (!cartStore.pendingItem) return false;
+	// Use quantity from batchSerial if provided (for multiple serial numbers), otherwise use pendingItemQty
+	const qty = batchSerial.quantity || cartStore.pendingItemQty;
+	const itemToAdd = {
+		...cartStore.pendingItem,
+		quantity: qty,
+		...batchSerial,
+	};
+	try {
+		cartStore.addItem(itemToAdd, qty, false, shiftStore.currentProfile);
+		cartStore.clearPendingItem();
+		return true;
+	} catch (error) {
+		showError(error.message);
+		return false;
 	}
 }
 

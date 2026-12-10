@@ -19,7 +19,12 @@ export function isAvailable(item) {
 
 function matchesIdentifier(item, term) {
 	if (!term) return false
-	const ids = [item?.barcode, item?.serial_no, ...(Array.isArray(item?.barcodes) ? item.barcodes : [])]
+	const ids = [
+		item?.barcode,
+		item?.serial_no,
+		item?.raff_imei,
+		...(Array.isArray(item?.barcodes) ? item.barcodes : []),
+	]
 	return ids.some((id) => {
 		const value = typeof id === "string" ? id : id?.barcode
 		return value && value === term
