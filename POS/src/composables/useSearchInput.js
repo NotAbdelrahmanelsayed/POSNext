@@ -2,6 +2,7 @@ import { ref, watch, nextTick, onUnmounted, unref } from "vue";
 import { QueuedMutex } from "@/utils/mutex";
 import { pickAutoAddItem } from "@/utils/searchAutoAdd";
 import { shouldAutoFocusSearch } from "@/utils/phoneLayout";
+import { isBarcodeLike } from "@/utils/barcodeLike";
 
 /**
  * Composable for search input, barcode scanning, and auto-add logic.
@@ -95,10 +96,15 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			}
 
 			// No usable search result (or scanner mode) → barcode lookup.
-			// Clear input immediately so the next scan starts clean.
-			itemStore.clearSearch();
-			if (searchInputRef.value) searchInputRef.value.value = "";
-			processBarcodeScan(barcode, autoAddEnabled.value);
+			// For barcode-like input, clear immediately so the next rapid scan starts clean.
+			// For non-barcode text (e.g. Arabic item name), keep the text and filtered list
+			// unless an exact barcode/IMEI hit is actually found.
+			const barcodeLike = isBarcodeLike(barcode);
+			if (barcodeLike) {
+				itemStore.clearSearch();
+				if (searchInputRef.value) searchInputRef.value.value = "";
+			}
+			processBarcodeScan(barcode, autoAddEnabled.value, { barcodeLike });
 			return;
 		}
 		// All other keys: no special handling needed.
@@ -158,19 +164,29 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 	 * @param {string}  barcode      - Pre-captured barcode value
 	 * @param {boolean} forceAutoAdd - When true, item is added without user click
 	 */
-	function processBarcodeScan(barcode, forceAutoAdd) {
+	function processBarcodeScan(barcode, forceAutoAdd, { barcodeLike = true } = {}) {
 		const shouldAutoAdd = forceAutoAdd || (scannerEnabled.value && autoAddEnabled.value);
 
 		barcodeQueue.withLock(async () => {
 			try {
 				const item = await itemStore.searchByBarcode(barcode);
 				if (item) {
+					if (!barcodeLike) {
+						itemStore.clearSearch();
+						if (searchInputRef.value) searchInputRef.value.value = "";
+					}
 					onItemFound(item, shouldAutoAdd, barcode);
 					focusSearchInput();
 					return;
 				}
 			} catch (error) {
 				console.error("Barcode API error:", error);
+			}
+
+			// Non-barcode text (e.g. a typed item name): keep the search text
+			// and filtered list without showing a barcode-not-found toast.
+			if (!barcodeLike) {
+				return;
 			}
 
 			// Barcode not found — show clear "not found" message.
