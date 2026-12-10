@@ -83,3 +83,19 @@ export function canCreateReturn(invoice) {
 
 	return invoice.docstatus === undefined || invoice.docstatus === 1;
 }
+
+/**
+ * Short Arabic-friendly label for a Sales Invoice name.
+ * "ACC-SINV-2026-00042" -> "Invoice no. 42" (translated). The real name stays
+ * in keys and API calls; this is display only. Names without a trailing
+ * number (offline ids, custom series) are shown unchanged.
+ * @param {string} name - Sales Invoice name
+ * @returns {string}
+ */
+export function shortInvoiceNo(name) {
+	if (typeof name !== "string") return name || ""
+	const match = /^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-(\d+)$/.exec(name)
+	if (!match || name.startsWith("OFFLINE-")) return name
+	const number = String(Number.parseInt(match[1], 10))
+	return typeof __ === "function" ? __("Invoice no. {0}", [number]) : `Invoice no. ${number}`
+}

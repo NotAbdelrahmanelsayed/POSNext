@@ -220,7 +220,7 @@
 								<div class="flex-1 min-w-0">
 									<div class="flex items-center gap-2 flex-wrap">
 										<h4 class="text-sm font-bold text-gray-900">
-											{{ invoice.name }}
+											{{ shortInvoiceNo(invoice.name) }}
 										</h4>
 										<span
 											:class="[
@@ -341,7 +341,7 @@
 							/>
 							<div class="flex-1 min-w-0">
 								<h3 class="text-base font-bold text-gray-900">
-									{{ originalInvoice.name }}
+									{{ shortInvoiceNo(originalInvoice.name) }}
 								</h3>
 								<span
 									:class="[
@@ -383,7 +383,7 @@
 							<div class="flex items-center gap-2">
 								<FeatherIcon name="file-text" class="w-5 h-5 text-blue-600" />
 								<h3 class="text-base font-bold text-gray-900">
-									{{ originalInvoice.name }}
+									{{ shortInvoiceNo(originalInvoice.name) }}
 								</h3>
 								<span
 									:class="[
@@ -1188,7 +1188,7 @@ import {
 	formatCurrency as formatCurrencyUtil,
 	roundCurrency,
 } from "@/utils/currency";
-import { getInvoiceStatusColor } from "@/utils/invoice";
+import { getInvoiceStatusColor, shortInvoiceNo } from "@/utils/invoice";
 import { Button, Dialog, FeatherIcon, createResource } from "frappe-ui";
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 

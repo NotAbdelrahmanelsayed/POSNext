@@ -1,4 +1,5 @@
 import { call } from "@/utils/apiWrapper"
+import { shortInvoiceNo } from "@/utils/invoice"
 import { logger } from "@/utils/logger"
 import { getOfflineReceiptPayload } from "@/utils/offline/offlineReceiptCache"
 import { getOfflineInvoiceByOfflineId } from "@/utils/offline/sync"
@@ -219,7 +220,7 @@ export function buildReceiptHTML(invoiceData) {
 				${invoiceData.is_offline ? `<div class="offline-badge">${__("OFFLINE — PENDING SYNC")}</div>` : ""}
 
 				<div class="invoice-info">
-					<div><span>${__("Invoice #:")}</span><span><strong>${invoiceData.name}</strong></span></div>
+					<div><span>${__("Invoice #:")}</span><span><strong>${shortInvoiceNo(invoiceData.name)}</strong></span></div>
 					<div><span>${__("Date:")}</span><span>${new Date(
 						invoiceData.posting_date || Date.now(),
 					).toLocaleString()}</span></div>
