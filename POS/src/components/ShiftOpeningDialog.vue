@@ -31,7 +31,7 @@
 								<div class="flex justify-between items-start">
 									<div class="text-start">
 										<h3 class="font-medium text-gray-900">
-											{{ profile.name }}
+											{{ getProfileLabel(profile) }}
 										</h3>
 										<p class="text-sm text-gray-500 mt-1">
 											{{ profile.company }}
@@ -67,11 +67,15 @@
 						<div class="flex items-center justify-between">
 							<div class="text-start">
 								<h3 class="font-medium text-gray-900">
-									{{ selectedProfile?.name }}
+									{{ getProfileLabel(selectedProfile) }}
 								</h3>
 								<p class="text-sm text-gray-500">{{ selectedProfile?.company }}</p>
 							</div>
-							<Button variant="subtle" @click="step = 1">{{
+							<Button
+								variant="subtle"
+								class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
+								@click="step = 1"
+							>{{
 								__("Change Profile")
 							}}</Button>
 						</div>
@@ -164,7 +168,7 @@
 									:tag="'p'"
 									:inner="
 										__('&lt;strong&gt;POS Profile:&lt;/strong&gt; {0}', [
-											existingShift.pos_profile?.name,
+											getProfileLabel(existingShift.pos_profile),
 										])
 									"
 								/>
@@ -183,12 +187,18 @@
 						</div>
 
 						<div class="flex gap-3 justify-center">
-							<Button variant="solid" theme="blue" @click="resumeShift">
+							<Button
+								variant="solid"
+								theme="blue"
+								class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
+								@click="resumeShift"
+							>
 								{{ __("Resume Shift") }}
 							</Button>
 							<Button
 								variant="subtle"
 								theme="gray"
+								class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
 								@click="closeAndOpenNew"
 								:disabled="closingExistingShift"
 							>
@@ -202,7 +212,12 @@
 
 		<template #actions>
 			<div class="flex justify-between w-full">
-				<Button v-if="step > 1 && step !== 3" variant="subtle" @click="step--">
+				<Button
+					v-if="step > 1 && step !== 3"
+					variant="subtle"
+					class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
+					@click="step--"
+				>
 					{{ __("Back") }}
 				</Button>
 				<div v-else></div>
@@ -210,6 +225,7 @@
 				<div class="flex gap-2">
 					<Button
 						variant="subtle"
+						class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
 						@click="closeDialog('cancelled')"
 						:disabled="createShiftResource.loading"
 					>
@@ -219,6 +235,7 @@
 						v-if="step === 1"
 						variant="solid"
 						theme="blue"
+						class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
 						@click="nextStep"
 						:disabled="!selectedProfile"
 					>
@@ -228,6 +245,7 @@
 						v-if="step === 2"
 						variant="solid"
 						theme="blue"
+						class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
 						@click="openShift"
 						:loading="createShiftResource.loading"
 					>
@@ -255,6 +273,11 @@ import { useFormatters } from "../composables/useFormatters";
 import ShiftClosingDialog from "./ShiftClosingDialog.vue";
 import TranslatedHTML from "./common/TranslatedHTML.vue";
 import { useDialogSubmit } from "../composables/useDialogSubmit";
+import { formatProfileLabel } from "../utils/profileLabel";
+
+function getProfileLabel(profile) {
+	return formatProfileLabel(profile, __("POS Branch"));
+}
 
 const props = defineProps({
 	modelValue: Boolean,
