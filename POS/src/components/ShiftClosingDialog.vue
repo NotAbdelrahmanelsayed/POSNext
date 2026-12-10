@@ -701,8 +701,8 @@
 							<!-- ENTRY MODE: Simple blind input list (when hideExpectedAmount is enabled and not showing report) -->
 							<div v-if="isInEntryMode" class="flex flex-col gap-3 md:gap-4">
 								<div
-									v-for="(payment, idx) in closingData.payment_reconciliation"
-									:key="idx"
+									v-for="(payment, idx) in visiblePaymentRows"
+									:key="payment.mode_of_payment"
 									class="border border-gray-200 rounded-lg p-3 md:p-4 bg-white hover:border-gray-300 transition-colors"
 								>
 									<div class="flex items-center justify-between gap-3">
@@ -735,6 +735,7 @@
 													(value) => updateClosingAmount(payment, value)
 												"
 												type="number"
+												inputmode="decimal"
 												step="10"
 												min="0"
 												placeholder="0.00"
@@ -744,18 +745,28 @@
 														payment.mode_of_payment,
 													])
 												"
-												class="text-base md:text-lg text-center font-semibold"
+												class="text-base md:text-lg text-center font-semibold [&_input]:min-h-[44px]"
 											/>
 										</div>
 									</div>
 								</div>
+								<button
+									v-if="paymentRowGroups.others.length"
+									type="button"
+									class="min-h-[44px] self-start px-3 text-sm text-gray-600 underline"
+									:aria-expanded="showOtherMethods"
+									@click="showOtherMethods = !showOtherMethods"
+								>
+									{{ __("Other payment methods") }} ({{ paymentRowGroups.others.length }})
+									{{ showOtherMethods ? "▲" : "▼" }}
+								</button>
 							</div>
 
 							<!-- REVIEW MODE: Full payment method cards (when not in entry mode) -->
 							<div v-else class="flex flex-col gap-4 md:gap-5">
 								<div
-									v-for="(payment, idx) in closingData.payment_reconciliation"
-									:key="idx"
+									v-for="(payment, idx) in visiblePaymentRows"
+									:key="payment.mode_of_payment"
 									:class="[
 										'border rounded-lg p-3 md:p-5 transition-all',
 										payment.difference === 0
@@ -924,6 +935,7 @@
 													(value) => updateClosingAmount(payment, value)
 												"
 												type="number"
+												inputmode="decimal"
 												step="0.01"
 												min="0"
 												placeholder="0.00"
@@ -931,7 +943,7 @@
 													showSuccessReport || submitResource.loading
 												"
 												:aria-label="`Enter actual amount for ${payment.mode_of_payment}`"
-												class="text-base md:text-lg"
+												class="text-base md:text-lg [&_input]:min-h-[44px]"
 											/>
 											<div
 												class="text-xs text-gray-500 mt-0.5 md:mt-1 hidden sm:block"
@@ -1004,6 +1016,16 @@
 										</div>
 									</div>
 								</div>
+								<button
+									v-if="paymentRowGroups.others.length"
+									type="button"
+									class="min-h-[44px] self-start px-3 text-sm text-gray-600 underline"
+									:aria-expanded="showOtherMethods"
+									@click="showOtherMethods = !showOtherMethods"
+								>
+									{{ __("Other payment methods") }} ({{ paymentRowGroups.others.length }})
+									{{ showOtherMethods ? "▲" : "▼" }}
+								</button>
 							</div>
 						</div>
 
@@ -1249,6 +1271,7 @@ import { usePOSSettingsStore } from "../stores/posSettings";
 import { usePOSShiftStore } from "../stores/posShift";
 import { printEODReport } from "../utils/printEod";
 import TranslatedHTML from "./common/TranslatedHTML.vue";
+import { splitPaymentRows } from "../utils/closingRows";
 import { useDialogSubmit } from "../composables/useDialogSubmit";
 
 const props = defineProps({
@@ -1475,6 +1498,19 @@ function closeDialog() {
 const shouldShowSummary = computed(() => !hideExpectedAmount.value || showSuccessReport.value);
 
 const isInEntryMode = computed(() => hideExpectedAmount.value && !showSuccessReport.value);
+
+const showOtherMethods = ref(false);
+const paymentRowGroups = computed(() =>
+	splitPaymentRows(
+		closingData.value?.payment_reconciliation,
+		(closingData.value?.pos_payments || []).map((p) => p.mode_of_payment),
+	),
+);
+const visiblePaymentRows = computed(() =>
+	showOtherMethods.value
+		? [...paymentRowGroups.value.primary, ...paymentRowGroups.value.others]
+		: paymentRowGroups.value.primary,
+);
 
 const reconciliationMessage = computed(() => {
 	if (isInEntryMode.value) {
