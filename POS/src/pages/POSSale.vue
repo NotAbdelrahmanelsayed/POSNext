@@ -3034,7 +3034,7 @@ async function handleLoadDraft(draft) {
 		const draftData = await draftsStore.loadDraft(draft);
 		cartStore.invoiceItems = draftData.items;
 		cartStore.setCustomer(draftData.customer);
-		cartStore.currentDraftId = draft.draft_id; // Set current draft ID
+		cartStore.currentDraftId = null; // Resumed draft is removed from held storage; re-holding creates a new draft
 
 		// Rebuild incremental cache to recalculate totals
 		cartStore.rebuildIncrementalCache();
