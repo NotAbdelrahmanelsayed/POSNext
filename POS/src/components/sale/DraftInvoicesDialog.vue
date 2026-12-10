@@ -98,13 +98,23 @@
 						</div>
 
 						<!-- Items Preview -->
-						<div class="flex items-center justify-between text-xs">
+						<div class="flex items-center justify-between gap-2 text-xs">
 							<span class="text-gray-600">
-								{{ __("{0} item(s)", [draft.items?.length || 0]) }}
+								{{ formatItemCount(draft.items?.length || 0) }}
 							</span>
-							<span class="font-bold text-blue-600">
-								{{ formatCurrency(calculateTotal(draft.items)) }}
-							</span>
+							<div class="flex items-center gap-2">
+								<span class="font-bold text-blue-600">
+									{{ formatCurrency(calculateTotal(draft.items)) }}
+								</span>
+								<Button
+									variant="solid"
+									theme="blue"
+									class="min-h-[44px] px-4"
+									@click.stop="$emit('load-draft', draft)"
+								>
+									{{ __("Resume") }}
+								</Button>
+							</div>
 						</div>
 
 						<!-- Items List (condensed) -->
@@ -255,6 +265,14 @@ async function loadDrafts() {
 		console.error("Error loading drafts:", error);
 		showError(__("Failed to load draft invoices"));
 	}
+}
+
+function formatItemCount(count) {
+	const n = Number(count) || 0;
+	if (n === 1) {
+		return __("One item");
+	}
+	return __("{0} item", [n]);
 }
 
 function handlePrintDraft(draft) {
