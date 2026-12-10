@@ -136,7 +136,7 @@
 							<button
 								type="button"
 								@click.stop="$emit('view-customer-dues', customer)"
-								class="flex items-center gap-2 min-w-0 flex-1 px-1.5 py-1 rounded-lg hover:bg-orange-50 active:bg-orange-100 transition-colors text-start touch-manipulation"
+								class="flex items-center gap-2 min-w-0 flex-1 px-1.5 py-1 min-h-[44px] sm:min-h-0 rounded-lg hover:bg-orange-50 active:bg-orange-100 transition-colors text-start touch-manipulation"
 								:title="__('View customer dues')"
 							>
 								<div
