@@ -464,6 +464,10 @@
 								@show-expense="openExpenseDialog"
 								:allow-pos-expense="canRecordPosExpense"
 								:allow-cash-loan="canGiveCashLoan"
+								:is-phone-layout="isPhoneLayout"
+								:quick-sale-busy="quickSaleBusy || cartStore.isSubmitting"
+								@pay-cash="handleQuickCashSale"
+								@pay-other="handlePayOther"
 								@show-cash-loan="openCashLoanDialog"
 								@close-shift="handleCloseShift"
 								@show-shift-history="navigateToShiftHistory"
@@ -1226,6 +1230,7 @@ import {
 	shouldShowSuccessDialog,
 	tabAfterSale,
 } from "@/utils/phoneLayout";
+import { shortInvoiceNo } from "@/utils/invoice";
 
 // Initialize stores
 const cartStore = usePOSCartStore();
@@ -2544,7 +2549,7 @@ async function handlePaymentCompleted(paymentData) {
 					showSuccess(
 						__(
 							"Invoice {0} saved offline and sent to printer — will sync when online",
-							[offlineReceiptName]
+							[shortInvoiceNo(offlineReceiptName)]
 						)
 					);
 				} catch (error) {
@@ -2664,7 +2669,7 @@ async function handlePaymentCompleted(paymentData) {
 				if (shiftStore.autoPrintEnabled || posSettingsStore.silentPrint) {
 					try {
 						await handlePrintInvoice({ name: invoiceName });
-						showSuccess(__("Invoice {0} created and sent to printer", [invoiceName]));
+						showSuccess(__("Invoice {0} created and sent to printer", [shortInvoiceNo(invoiceName)]));
 					} catch (error) {
 						log.error("Auto-print error:", error);
 						showWarning(__("Invoice {0} created but print failed", [invoiceName]));
@@ -2679,7 +2684,7 @@ async function handlePaymentCompleted(paymentData) {
 						uiStore.showSuccess(invoiceName, invoiceTotal, paidAmount);
 					}
 					showSuccess(
-						__("Invoice {0} created successfully", [invoiceName]),
+						__("Invoice {0} created successfully", [shortInvoiceNo(invoiceName)]),
 						!uiStore.isDesktop
 							? {
 									action: {
