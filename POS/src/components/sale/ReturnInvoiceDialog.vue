@@ -210,12 +210,21 @@
 					<!-- Invoice List -->
 					<div v-else class="max-h-96 overflow-y-auto flex flex-col gap-2 pe-2">
 						<div
-							v-for="invoice in filteredInvoiceList"
-							:key="invoice.name"
-							@click="openReturnModal(invoice)"
-							class="bg-white border border-gray-200 rounded-lg p-3 hover:border-blue-400 hover:bg-blue-50/30 cursor-pointer transition-all"
+							v-if="!normalizedSearchTerm && displayedInvoiceList.length > 0"
+							class="flex items-center justify-between"
 						>
-							<div class="flex items-start justify-between gap-3">
+							<span class="text-xs font-semibold text-gray-500">
+								{{ __("Recent Sales") }}
+							</span>
+						</div>
+						<button
+							v-for="invoice in displayedInvoiceList"
+							:key="invoice.name"
+							type="button"
+							@click="openReturnModal(invoice)"
+							class="w-full text-start bg-white border border-gray-200 rounded-lg px-3 py-2.5 min-h-[44px] hover:border-blue-400 hover:bg-blue-50/30 active:bg-blue-50 cursor-pointer transition-all"
+						>
+							<div class="flex items-center justify-between gap-3">
 								<!-- Invoice Info (Start Side) -->
 								<div class="flex-1 min-w-0">
 									<div class="flex items-center gap-2 flex-wrap">
@@ -231,29 +240,29 @@
 											{{ __(invoice.status) }}
 										</span>
 									</div>
-									<p class="text-xs text-gray-600 mt-1 text-start">
+									<p class="text-xs text-gray-600 mt-1 text-start truncate">
 										{{ invoice.customer_name }}
 										<span v-if="invoice.contact_mobile" class="text-gray-400">
 											• {{ invoice.contact_mobile }}</span
 										>
 									</p>
-									<p class="text-xs text-gray-500 text-start">
-										{{ formatDate(invoice.posting_date) }}
-									</p>
 								</div>
-								<!-- Amount (End Side) -->
+								<!-- Amount & Time (End Side) -->
 								<div class="text-end flex-shrink-0">
 									<p class="text-sm font-bold text-gray-900">
 										{{ formatCurrency(invoice.grand_total) }}
 									</p>
+									<p class="text-xs text-gray-500 mt-0.5">
+										{{ formatInvoiceTime(invoice) }}
+									</p>
 								</div>
 							</div>
-						</div>
+						</button>
 						<!-- Searching Indicator -->
 						<div
 							v-if="
 								searchInvoiceByNumberResource.loading &&
-								filteredInvoiceList.length === 0
+								displayedInvoiceList.length === 0
 							"
 							class="text-center py-12"
 						>
@@ -275,7 +284,7 @@
 						<!-- Enhanced Empty State -->
 						<div
 							v-else-if="
-								!loadInvoicesResource.loading && filteredInvoiceList.length === 0
+								!loadInvoicesResource.loading && displayedInvoiceList.length === 0
 							"
 							class="text-center py-12"
 						>
@@ -301,7 +310,11 @@
 									<FeatherIcon name="file-text" class="w-8 h-8 text-gray-400" />
 								</div>
 								<p class="text-sm font-medium text-gray-900 mb-1 text-center">
-									{{ __("No invoices found") }}
+									{{
+										normalizedSearchTerm
+											? __("No invoices found")
+											: __("No recent sales to return")
+									}}
 								</p>
 								<p class="text-xs text-gray-500 text-center">
 									{{
@@ -1179,6 +1192,7 @@
 </template>
 
 <script setup>
+import { useFormatters } from "@/composables/useFormatters";
 import { useOfflineStatus } from "@/composables/useOfflineStatus";
 import { useToast } from "@/composables/useToast";
 import { getPaymentIcon } from "@/utils/payment";
@@ -1189,12 +1203,18 @@ import {
 	roundCurrency,
 } from "@/utils/currency";
 import { getInvoiceStatusColor, shortInvoiceNo } from "@/utils/invoice";
+import {
+	RECENT_RETURN_LIMIT,
+	formatRecentSaleTime,
+	selectRecentReturnSales,
+} from "@/utils/recentReturnSales";
 import { applyReturnPrecheck, getReturnableQty } from "@/utils/returnPrecheck";
 import { Button, Dialog, FeatherIcon, createResource } from "frappe-ui";
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 
 const { showSuccess, showError, showWarning } = useToast();
 const { isOffline } = useOfflineStatus();
+const { formatTime } = useFormatters();
 
 // ============================================
 // Constants (hoisted for performance)
@@ -1692,6 +1712,18 @@ const filteredInvoiceList = computed(() => {
 	return filterInvoicesByTerm(invoiceList.value, normalizedSearchTerm.value);
 });
 
+const recentSalesList = computed(() =>
+	selectRecentReturnSales(invoiceList.value, {
+		posOpeningShift: props.posOpeningShift,
+		posProfile: props.posProfile,
+		limit: RECENT_RETURN_LIMIT,
+	})
+);
+
+const displayedInvoiceList = computed(() =>
+	normalizedSearchTerm.value ? filteredInvoiceList.value : recentSalesList.value
+);
+
 // Autocomplete suggestions - reuses filtered list, just limits results
 const searchSuggestions = computed(() => {
 	if (normalizedSearchTerm.value.length < MIN_SEARCH_LENGTH) return [];
@@ -2069,6 +2101,22 @@ const dateFormatter = new Intl.DateTimeFormat(DEFAULT_LOCALE, DATE_FORMAT_OPTION
 function formatDate(dateStr) {
 	if (!dateStr) return "";
 	return dateFormatter.format(new Date(dateStr));
+}
+
+function getLocalTodayIso() {
+	const now = new Date();
+	const year = now.getFullYear();
+	const month = String(now.getMonth() + 1).padStart(2, "0");
+	const day = String(now.getDate()).padStart(2, "0");
+	return `${year}-${month}-${day}`;
+}
+
+function formatInvoiceTime(invoice) {
+	return formatRecentSaleTime(invoice, {
+		formatTime,
+		formatDate,
+		today: getLocalTodayIso(),
+	});
 }
 
 function formatCurrency(amount) {
