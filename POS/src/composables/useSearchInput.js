@@ -1,5 +1,6 @@
 import { ref, watch, nextTick, onUnmounted } from "vue";
 import { QueuedMutex } from "@/utils/mutex";
+import { pickAutoAddItem } from "@/utils/searchAutoAdd";
 
 /**
  * Composable for search input, barcode scanning, and auto-add logic.
@@ -81,7 +82,8 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// If search results are visible, add the first one directly. Guarded
 			// to non-scanner mode: in scanner mode filteredItems can fall back to
 			// the wrong cached item, so always do a barcode lookup there.
-			const firstResult = itemStore.filteredItems?.[0];
+			// Name search prefers the first in-stock hit (exact barcode keeps priority).
+			const firstResult = pickAutoAddItem(itemStore.filteredItems, barcode);
 			if (!scannerEnabled.value && firstResult && itemStore.searchTerm) {
 				onItemFound(firstResult, autoAddEnabled.value);
 				clearSearchAndResetInput();
