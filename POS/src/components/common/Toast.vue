@@ -7,7 +7,10 @@
 			>
 				<div
 					:class="[
-						'rounded-lg shadow-xl p-4 flex items-start gap-3',
+						'rounded-lg shadow-xl flex',
+						isCompactSuccess
+							? 'px-3 py-2 max-h-[56px] items-center gap-2 sm:p-4 sm:max-h-none sm:items-start sm:gap-3'
+							: 'p-4 items-start gap-3',
 						toastStyles.container,
 					]"
 				>
@@ -18,10 +21,25 @@
 						/>
 					</div>
 					<div class="flex-1 min-w-0">
-						<p :class="['text-sm font-semibold', toastStyles.titleColor]">
+						<p
+							:class="[
+								'text-sm font-semibold',
+								hideTitleOnPhone ? 'hidden sm:block' : '',
+								toastStyles.titleColor,
+							]"
+						>
 							{{ toastNotification.title }}
 						</p>
-						<p :class="['text-sm mt-1', toastStyles.messageColor]">
+						<p
+							v-if="toastNotification.message"
+							:class="[
+								'text-sm',
+								isCompactSuccess
+									? 'truncate sm:whitespace-normal sm:mt-1'
+									: 'mt-1',
+								toastStyles.messageColor,
+							]"
+						>
 							{{ toastNotification.message }}
 						</p>
 						<div v-if="toastNotification.action" class="mt-2">
@@ -37,7 +55,15 @@
 							</button>
 						</div>
 					</div>
-					<button @click="hideToast" class="flex-shrink-0 w-11 h-11 sm:w-auto sm:h-auto -m-2.5 sm:m-0 flex items-center justify-center">
+					<button
+						@click="hideToast"
+						:class="[
+							'flex-shrink-0 flex items-center justify-center',
+							isCompactSuccess
+								? 'w-9 h-9 -my-1.5 -me-1 sm:w-auto sm:h-auto sm:m-0'
+								: 'w-11 h-11 sm:w-auto sm:h-auto -m-2.5 sm:m-0',
+						]"
+					>
 						<FeatherIcon name="x" :class="['w-4 h-4', toastStyles.closeColor]" />
 					</button>
 				</div>
@@ -50,6 +76,7 @@
 import { computed } from "vue";
 import { useToast } from "@/composables/useToast";
 import { useLocale } from "@/composables/useLocale";
+import { isCompactPhoneToast, shouldHideToastTitle } from "@/utils/phoneToast";
 import { FeatherIcon } from "frappe-ui";
 
 const { toastNotification, showToast, hideToast } = useToast();
@@ -102,6 +129,9 @@ const toastStyles = computed(() => {
 	if (!toastNotification.value) return DEFAULT_STYLES;
 	return TOAST_TYPE_STYLES[toastNotification.value.type] || DEFAULT_STYLES;
 });
+
+const isCompactSuccess = computed(() => isCompactPhoneToast(toastNotification.value, true));
+const hideTitleOnPhone = computed(() => shouldHideToastTitle(toastNotification.value, true));
 
 function handleActionClick() {
 	const onClick = toastNotification.value?.action?.onClick;

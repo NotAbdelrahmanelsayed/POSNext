@@ -123,8 +123,8 @@
 								</svg>
 								<span>{{ __("Choose customer") }}</span>
 							</span>
-							<!-- F8 shortcut hint on card -->
-							<kbd class="absolute bottom-0.5 start-1.5 text-[9px] font-mono bg-gray-800/50 text-white rounded px-1 py-0.5 leading-none pointer-events-none select-none hidden sm:inline">F8</kbd>
+							<!-- F8 shortcut hint on card (wrapped so external docks never anchor to the customer button) -->
+							<span class="hidden sm:inline"><kbd class="absolute bottom-0.5 start-1.5 text-[9px] font-mono bg-gray-800/50 text-white rounded px-1 py-0.5 leading-none pointer-events-none select-none">F8</kbd></span>
 						</button>
 
 						<!-- Chosen Customer Card -->
@@ -171,8 +171,8 @@
 								</div>
 							</button>
 
-							<!-- F8 shortcut hint on card -->
-							<kbd class="absolute bottom-0.5 start-1.5 text-[9px] font-mono bg-gray-800/50 text-white rounded px-1 py-0.5 leading-none pointer-events-none select-none hidden sm:inline">F8</kbd>
+							<!-- F8 shortcut hint on card (wrapped so external docks never anchor to the customer button) -->
+							<span class="hidden sm:inline"><kbd class="absolute bottom-0.5 start-1.5 text-[9px] font-mono bg-gray-800/50 text-white rounded px-1 py-0.5 leading-none pointer-events-none select-none">F8</kbd></span>
 
 							<!-- Action Buttons -->
 							<div class="flex items-center gap-0.5 flex-shrink-0" @click.stop>
