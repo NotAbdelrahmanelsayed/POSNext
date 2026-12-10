@@ -1474,8 +1474,8 @@
 										:class="[
 											'w-full border rounded focus:outline-none font-semibold',
 											isSmallMobile
-												? 'h-7 ps-5 pe-1.5 text-xs'
-												: 'h-8 ps-6 pe-2 text-sm',
+												? 'h-11 sm:h-7 ps-9 pe-1.5 text-xs'
+												: 'h-11 sm:h-8 ps-10 pe-2 text-sm',
 											isExactAmountModeActive &&
 											!isCashPaymentMethod(lastSelectedMethod)
 												? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
@@ -1495,8 +1495,8 @@
 									:class="[
 										'font-semibold rounded transition-all flex-shrink-0',
 										isSmallMobile
-											? 'h-7 px-2 text-[10px]'
-											: 'h-8 px-3 text-xs',
+											? 'h-11 sm:h-7 px-2 text-[10px]'
+											: 'h-11 sm:h-8 px-3 text-xs',
 										(isExactAmountModeActive &&
 											!isCashPaymentMethod(lastSelectedMethod)) ||
 										!mobileCustomAmount ||
