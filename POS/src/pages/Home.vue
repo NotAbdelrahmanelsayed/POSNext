@@ -22,7 +22,7 @@
 					<div class="flex items-center space-x-4">
 						<!-- Shift Info -->
 						<div v-if="hasOpenShift" class="text-sm text-gray-600">
-							<div class="font-medium">{{ currentProfile?.name }}</div>
+							<div class="font-medium">{{ formatProfileLabel(currentProfile, __("POS Branch")) }}</div>
 							<div class="text-xs text-gray-500">{{ currentCompany?.name }}</div>
 						</div>
 
@@ -91,7 +91,7 @@
 														:inner="
 															__(
 																'&lt;strong&gt;POS Profile:&lt;strong&gt; {0}',
-																[currentProfile?.name]
+																[formatProfileLabel(currentProfile, __("POS Branch"))]
 															)
 														"
 													/>
@@ -312,6 +312,7 @@ import ShiftOpeningDialog from "../components/ShiftOpeningDialog.vue";
 import { useShift } from "../composables/useShift";
 import { session } from "../data/session";
 import TranslatedHTML from "../components/common/TranslatedHTML.vue";
+import { formatProfileLabel } from "../utils/profileLabel";
 
 const router = useRouter();
 

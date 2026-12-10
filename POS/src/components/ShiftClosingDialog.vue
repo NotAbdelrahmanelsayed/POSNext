@@ -47,7 +47,7 @@
 								<h3
 									class="text-start text-sm md:text-base font-medium text-gray-900"
 								>
-									{{ closingData.pos_profile }}
+									{{ formatProfileLabel(closingData.pos_profile, __("POS Branch")) }}
 								</h3>
 								<p class="text-start text-xs md:text-sm text-gray-500 mt-1">
 									{{ formatDateTime(closingData.period_start_date) }}
@@ -1308,6 +1308,7 @@ import { usePOSShiftStore } from "../stores/posShift";
 import { printEODReport } from "../utils/printEod";
 import TranslatedHTML from "./common/TranslatedHTML.vue";
 import { splitPaymentRows } from "../utils/closingRows";
+import { formatProfileLabel } from "../utils/profileLabel";
 import { useDialogSubmit } from "../composables/useDialogSubmit";
 
 const props = defineProps({
