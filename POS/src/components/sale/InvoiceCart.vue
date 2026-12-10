@@ -340,7 +340,7 @@
 								@blur="handleSearchBlur"
 								type="text"
 								:placeholder="__('Search or add customer...')"
-								class="w-full h-11 ps-9 pe-3 md:pe-10 text-xs border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent shadow-sm transition-shadow"
+								class="w-full h-11 ps-9 pe-11 sm:pe-3 md:pe-10 text-xs border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent shadow-sm transition-shadow"
 								:disabled="!customersLoaded"
 								@keydown="handleKeydown"
 								autocomplete="off"
@@ -359,7 +359,7 @@
 								v-if="customerSearch"
 								type="button"
 								@mousedown.prevent="clearCustomerSearch"
-								class="absolute inset-y-0 end-0 pe-2.5 flex items-center text-gray-400 hover:text-gray-600 cursor-pointer"
+								class="absolute inset-y-0 end-0 w-11 h-11 sm:w-auto sm:h-auto sm:pe-2.5 flex items-center justify-center text-gray-400 hover:text-gray-600 cursor-pointer touch-manipulation"
 								:title="__('Clear search')"
 								:aria-label="__('Clear search')"
 							>
@@ -457,14 +457,14 @@
 				<div
 					v-if="customerSearchFocused || searchTokens.length > 0"
 					:class="[
-						'absolute z-50 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden will-change-transform',
+						'absolute z-50 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden will-change-transform flex flex-col',
 						settingsStore.customerSearchShowAll ? 'max-h-[62vh]' : 'max-h-72',
 					]"
 				>
 					<!-- Header: list label + result count + keyboard hint -->
 					<div
 						v-if="customerResults.length > 0"
-						class="px-3 py-1.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-2"
+						class="flex-shrink-0 px-3 py-1.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-2"
 					>
 						<span class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide">
 							{{ customerDropdownLabel }}
@@ -484,10 +484,7 @@
 					<div
 						v-if="customerResults.length > 0"
 						ref="customerResultsListRef"
-						:class="[
-							'overflow-y-auto overscroll-contain',
-							settingsStore.customerSearchShowAll ? 'max-h-[56vh]' : 'max-h-60',
-						]"
+						class="flex-1 min-h-0 overflow-y-auto overscroll-contain"
 					>
 						<button
 							type="button"
@@ -556,7 +553,7 @@
 						type="button"
 						v-if="searchTokens.length > 0"
 						@mousedown.prevent="createNewCustomer"
-						class="w-full text-start px-3 py-2 hover:bg-green-50 active:bg-green-100 flex items-center gap-2.5 border-t border-gray-200 touch-manipulation select-none cursor-pointer"
+						class="flex-shrink-0 sticky bottom-0 w-full bg-white text-start px-3 py-2 min-h-[44px] sm:min-h-0 hover:bg-green-50 active:bg-green-100 flex items-center gap-2.5 border-t border-gray-200 touch-manipulation select-none cursor-pointer"
 					>
 						<div
 							class="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0 pointer-events-none"
