@@ -1478,7 +1478,7 @@ function clearLongPress() {
  * @param {boolean} autoAdd - Auto-add flag for barcode scanning
  * @returns {boolean} - True if item was emitted, false if blocked
  */
-function selectItem(item, autoAdd = false) {
+function selectItem(item, autoAdd = false, searchText = "") {
 	if (!item) return false;
 
 	// Early out-of-stock guard — full qty validation happens in cartStore.addItem()
@@ -1499,7 +1499,11 @@ function selectItem(item, autoAdd = false) {
 		}
 	}
 
-	emit("item-selected", item, autoAdd);
+	const effectiveSearchText =
+		(typeof searchText === "string" && searchText.trim()) ||
+		itemStore.searchTerm?.trim() ||
+		"";
+	emit("item-selected", item, autoAdd, effectiveSearchText);
 	return true;
 }
 

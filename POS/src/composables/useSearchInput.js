@@ -88,7 +88,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// Name search prefers the first in-stock hit (exact barcode keeps priority).
 			const firstResult = pickAutoAddItem(itemStore.filteredItems, barcode);
 			if (!scannerEnabled.value && firstResult && itemStore.searchTerm) {
-				onItemFound(firstResult, autoAddEnabled.value);
+				onItemFound(firstResult, autoAddEnabled.value, barcode);
 				clearSearchAndResetInput();
 				focusSearchInput();
 				return;
@@ -165,7 +165,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			try {
 				const item = await itemStore.searchByBarcode(barcode);
 				if (item) {
-					onItemFound(item, shouldAutoAdd);
+					onItemFound(item, shouldAutoAdd, barcode);
 					focusSearchInput();
 					return;
 				}

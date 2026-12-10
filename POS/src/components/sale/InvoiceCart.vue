@@ -816,7 +816,7 @@
 		</div>
 
 		<!-- Cart Items -->
-		<div class="flex-1 overflow-y-auto p-0.5 sm:p-1.5 bg-gray-50">
+		<div class="flex-1 overflow-y-auto px-2 py-1 sm:p-1.5 bg-gray-50">
 			<div
 				v-if="items.length === 0"
 				class="flex flex-col items-center justify-center h-full px-3 sm:px-4 py-6"
@@ -1263,6 +1263,18 @@
 								</button>
 							</div>
 
+							<!-- IMEI / Serial Numbers (phones & desktop) -->
+							<p
+								v-if="formatSerialNumbers(item.serial_no)"
+								class="text-[11px] sm:text-xs text-gray-500 leading-snug mb-1 break-words"
+							>
+								<span
+									dir="ltr"
+									class="inline-block max-w-full [overflow-wrap:anywhere]"
+									>{{ formatSerialNumbers(item.serial_no) }}</span
+								>
+							</p>
+
 							<!-- Row 2: Quantity Counter, UOM, Price, Phone Actions & Desktop Total -->
 							<div class="flex items-center justify-between gap-1 sm:gap-1.5">
 								<div class="flex items-center gap-1 sm:gap-1.5 min-w-0">
@@ -1535,7 +1547,7 @@
 									<button
 										type="button"
 										@click.stop="$emit('remove-item', item.item_code, item.uom)"
-										class="inline-flex items-center justify-center w-10 h-11 rounded-md text-gray-400 hover:text-red-600 active:text-red-700 transition-colors flex-shrink-0 touch-manipulation active:scale-90"
+										class="cart-line-remove inline-flex items-center justify-center w-11 h-11 rounded-md text-gray-400 hover:text-red-600 active:text-red-700 transition-colors flex-shrink-0 touch-manipulation active:scale-90"
 										:aria-label="__('Remove {0}', [item.item_name])"
 										:title="__('Remove item')"
 									>
@@ -1826,6 +1838,7 @@ const log = logger.create("InvoiceCart")
 import { createResource } from "frappe-ui"
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue"
 import { isDefaultCustomer } from "@/utils/defaultCustomer"
+import { formatSerialNumbers } from "@/utils/imei"
 import EditItemDialog from "./EditItemDialog.vue"
 
 /**
@@ -2762,6 +2775,10 @@ defineExpose({
 	/* Hide any externally injected desktop edit/discount pill on Row 1; phones use the compact Row 2 icon button. */
 	.cart-line-header .raff-pos-edit-line {
 		display: none !important;
+	}
+	/* Mobile remove button is already 44x44 inside the card; disable external ::after expansion that can clip past the viewport edge. */
+	.cart-line-remove::after {
+		content: none !important;
 	}
 }
 </style>

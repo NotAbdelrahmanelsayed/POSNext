@@ -126,9 +126,16 @@
 								<span
 									v-for="(item, idx) in draft.items.slice(0, 3)"
 									:key="idx"
-									class="text-[10px] bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded"
+									class="text-[10px] bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded max-w-full"
 								>
-									{{ item.item_name }} ({{ item.quantity || item.qty }})
+									<span>{{ item.item_name }} ({{ item.quantity || item.qty }})</span>
+									<span
+										v-if="formatSerialNumbers(item.serial_no)"
+										dir="ltr"
+										class="block text-[10px] text-gray-500 break-words [overflow-wrap:anywhere]"
+									>
+										{{ formatSerialNumbers(item.serial_no) }}
+									</span>
 								</span>
 								<span
 									v-if="draft.items.length > 3"
@@ -210,6 +217,7 @@ import {
 	roundCurrency,
 } from "@/utils/currency";
 import { clearAllDrafts, deleteDraft, getAllDrafts } from "@/utils/draftManager";
+import { formatSerialNumbers } from "@/utils/imei";
 import { printInvoiceCustom } from "@/utils/printInvoice";
 import { useToast } from "@/composables/useToast";
 import { usePOSShiftStore } from "@/stores/posShift";

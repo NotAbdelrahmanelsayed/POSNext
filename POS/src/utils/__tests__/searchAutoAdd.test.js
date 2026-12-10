@@ -37,5 +37,12 @@ describe("pickAutoAddItem exact identifier", () => {
 		]
 		expect(pickAutoAddItem(items, "222")).toBe(items[1])
 	})
+	it("picks an exact raff_imei match over other hits", () => {
+		const items = [
+			{ item_name: "A", actual_qty: 5 },
+			{ item_name: "Phone", actual_qty: 1, raff_imei: "350136201757869" },
+		]
+		expect(pickAutoAddItem(items, "350136201757869")).toBe(items[1])
+	})
 })
 
