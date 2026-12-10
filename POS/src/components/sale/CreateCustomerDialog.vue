@@ -13,11 +13,12 @@
 					<label class="block text-start text-sm font-medium text-gray-700 mb-2">
 						{{ __("Customer Name") }} <span class="text-red-500">*</span>
 					</label>
-					<Input
+					<input
 						v-model="customerData.customer_name"
 						type="text"
 						:placeholder="__('Enter customer name')"
 						required
+						class="w-full h-11 sm:h-9 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-start"
 					/>
 				</div>
 
@@ -32,7 +33,7 @@
 							<button
 								type="button"
 								@click="showCountryDropdown = !showCountryDropdown"
-								class="flex items-center gap-1 w-24 ps-2 pe-1 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white hover:bg-gray-50"
+								class="flex items-center gap-1 w-24 h-11 sm:h-auto ps-2 pe-1 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white hover:bg-gray-50"
 							>
 								<img
 									:src="`https://flagcdn.com/h24/${currentCountryCode}.png`"
@@ -69,7 +70,7 @@
 										v-model="countrySearchQuery"
 										type="text"
 										:placeholder="__('Search country or code...')"
-										class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+										class="w-full h-11 sm:h-auto px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
 										@keydown.escape="showCountryDropdown = false"
 									/>
 								</div>
@@ -112,101 +113,130 @@
 							v-model="phoneNumber"
 							type="tel"
 							:placeholder="__('Enter phone number')"
-							class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-start"
+							class="flex-1 h-11 sm:h-auto px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-start"
 							@input="updateMobileNumber"
 						/>
 					</div>
 				</div>
 
-				<!-- Email -->
-				<div>
-					<label class="block text-start text-sm font-medium text-gray-700 mb-2">
-						{{ __("Email") }}
-					</label>
-					<Input
-						v-model="customerData.email_id"
-						type="email"
-						:placeholder="__('Enter email address')"
-					/>
-				</div>
-
-				<!-- Customer Group -->
-				<div>
-					<label class="block text-start text-sm font-medium text-gray-700 mb-2">
-						{{ __("Customer Group") }}
-					</label>
-					<select
-						v-model="customerData.customer_group"
-						class="w-full px-8 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+				<!-- Additional Details (Collapsed by default) -->
+				<div class="border-t border-gray-200 pt-3">
+					<button
+						type="button"
+						@click="showAdditionalDetails = !showAdditionalDetails"
+						:aria-expanded="showAdditionalDetails"
+						class="w-full min-h-[44px] sm:min-h-0 py-1.5 flex items-center justify-between text-sm font-medium text-gray-600 hover:text-gray-900 touch-manipulation"
 					>
-						<option value="">{{ __("Select Customer Group") }}</option>
-						<option v-for="group in customerGroups" :key="group" :value="group">
-							{{ group }}
-						</option>
-					</select>
-				</div>
-
-				<!-- Territory -->
-				<div>
-					<label class="block text-start text-sm font-medium text-gray-700 mb-2">
-						{{ __("Territory") }}
-					</label>
-					<select
-						v-model="customerData.territory"
-						class="w-full px-8 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-					>
-						<option value="">{{ __("Select Territory") }}</option>
-						<option
-							v-for="territory in territories"
-							:key="territory"
-							:value="territory"
+						<span>{{ __("Additional Details") }}</span>
+						<svg
+							class="w-4 h-4 text-gray-400 transition-transform duration-200"
+							:class="{ 'rotate-180': showAdditionalDetails }"
+							fill="none"
+							stroke="currentColor"
+							viewBox="0 0 24 24"
 						>
-							{{ territory }}
-						</option>
-					</select>
-				</div>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								d="M19 9l-7 7-7-7"
+							/>
+						</svg>
+					</button>
 
-				<!-- Governorate -->
-				<div>
-					<label class="block text-start text-sm font-medium text-gray-700 mb-2">
-						{{ __("Governorate") }}
-					</label>
-					<select
-						v-model="customerData.custom_governorate"
-						class="w-full px-8 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-					>
-						<option value="">{{ __("Select Governorate") }}</option>
-						<option v-for="gov in governorates" :key="gov" :value="gov">
-							{{ gov }}
-						</option>
-					</select>
-				</div>
+					<div v-show="showAdditionalDetails" class="flex flex-col gap-6 pt-4">
+						<!-- Email -->
+						<div>
+							<label class="block text-start text-sm font-medium text-gray-700 mb-2">
+								{{ __("Email") }}
+							</label>
+							<input
+								v-model="customerData.email_id"
+								type="email"
+								:placeholder="__('Enter email address')"
+								class="w-full h-11 sm:h-9 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-start"
+							/>
+						</div>
 
-				<!-- District (filtered by selected Governorate) -->
-				<div>
-					<label class="block text-start text-sm font-medium text-gray-700 mb-2">
-						{{ __("District") }}
-					</label>
-					<select
-						v-model="customerData.custom_district"
-						:disabled="!customerData.custom_governorate"
-						class="w-full px-8 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
-					>
-						<option value="">
-							{{
-								customerData.custom_governorate
-									? __("Select District")
-									: __("Select a governorate first")
-							}}
-						</option>
-						<option
-							v-for="district in districts"
-							:key="district.name"
-							:value="district.name"
-						>
-							{{ district.district }}
-						</option>
-					</select>
+						<!-- Customer Group -->
+						<div>
+							<label class="block text-start text-sm font-medium text-gray-700 mb-2">
+								{{ __("Customer Group") }}
+							</label>
+							<select
+								v-model="customerData.customer_group"
+								class="w-full h-11 sm:h-auto px-8 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+							>
+								<option value="">{{ __("Select Customer Group") }}</option>
+								<option v-for="group in customerGroups" :key="group" :value="group">
+									{{ group }}
+								</option>
+							</select>
+						</div>
+
+						<!-- Territory -->
+						<div>
+							<label class="block text-start text-sm font-medium text-gray-700 mb-2">
+								{{ __("Territory") }}
+							</label>
+							<select
+								v-model="customerData.territory"
+								class="w-full h-11 sm:h-auto px-8 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+							>
+								<option value="">{{ __("Select Territory") }}</option>
+								<option
+									v-for="territory in territories"
+									:key="territory"
+									:value="territory"
+								>
+									{{ territory }}
+								</option>
+							</select>
+						</div>
+
+						<!-- Governorate -->
+						<div>
+							<label class="block text-start text-sm font-medium text-gray-700 mb-2">
+								{{ __("Governorate") }}
+							</label>
+							<select
+								v-model="customerData.custom_governorate"
+								class="w-full h-11 sm:h-auto px-8 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+							>
+								<option value="">{{ __("Select Governorate") }}</option>
+								<option v-for="gov in governorates" :key="gov" :value="gov">
+									{{ gov }}
+								</option>
+							</select>
+						</div>
+
+						<!-- District (filtered by selected Governorate) -->
+						<div>
+							<label class="block text-start text-sm font-medium text-gray-700 mb-2">
+								{{ __("District") }}
+							</label>
+							<select
+								v-model="customerData.custom_district"
+								:disabled="!customerData.custom_governorate"
+								class="w-full h-11 sm:h-auto px-8 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+							>
+								<option value="">
+									{{
+										customerData.custom_governorate
+											? __("Select District")
+											: __("Select a governorate first")
+									}}
+								</option>
+								<option
+									v-for="district in districts"
+									:key="district.name"
+									:value="district.name"
+								>
+									{{ district.district }}
+								</option>
+							</select>
+						</div>
+					</div>
 				</div>
 			</div>
 		</template>
@@ -248,6 +278,7 @@
 				<div class="flex gap-2">
 					<Button
 						variant="solid"
+						class="h-11 sm:h-auto"
 						@click="handleCreate"
 						:loading="
 							createCustomerResource.loading ||
@@ -256,9 +287,9 @@
 						"
 						:disabled="!customerData.customer_name || !hasPermission"
 					>
-						{{ isEditMode ? __("Save Changes") : __("Create Customer") }}
+						{{ isEditMode ? __("Save Changes") : __("Save Customer") }}
 					</Button>
-					<Button variant="subtle" @click="show = false">
+					<Button variant="subtle" class="h-11 sm:h-auto" @click="show = false">
 						{{ __("Cancel") }}
 					</Button>
 				</div>
@@ -283,7 +314,7 @@ import { useToast } from "@/composables/useToast";
 import { useCountriesStore } from "@/stores/countries";
 import { logger } from "@/utils/logger";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
-import { Button, Dialog, Input, createResource } from "frappe-ui";
+import { Button, Dialog, createResource } from "frappe-ui";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 const log = logger.create("CreateCustomerDialog");
@@ -318,6 +349,7 @@ const checkingPermission = ref(false);
 const selectedCountryCode = ref("");
 const phoneNumber = ref("");
 const showCountryDropdown = ref(false);
+const showAdditionalDetails = ref(false);
 const countrySearchQuery = ref("");
 const dropdownRef = ref(null);
 const countrySearchRef = ref(null);
@@ -669,6 +701,7 @@ const resetForm = () => {
 	districts.value = [];
 	selectedCountryCode.value = "";
 	phoneNumber.value = "";
+	showAdditionalDetails.value = false;
 };
 
 // =============================================================================
