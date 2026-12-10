@@ -729,7 +729,7 @@
 										</div>
 
 										<!-- Simple Input with Native Arrows -->
-										<div class="w-40 md:w-48">
+										<div class="w-40 md:w-48 flex items-center gap-1.5">
 											<Input
 												:id="`payment-${idx}`"
 												:modelValue="payment.closing_amount"
@@ -747,8 +747,9 @@
 														payment.mode_of_payment,
 													])
 												"
-												class="text-base md:text-lg text-center font-semibold [&_input]:min-h-[44px]"
+												class="flex-1 text-base md:text-lg text-center font-semibold [&_input]:min-h-[44px]"
 											/>
+											<span class="text-xs font-medium text-gray-500 shrink-0">{{ __("EGP") }}</span>
 										</div>
 									</div>
 								</div>
@@ -1265,11 +1266,17 @@
 							variant="solid"
 							theme="blue"
 							@click="submitClosing"
-							:loading="submitResource.loading"
+							:loading="closingDataResource.loading || submitResource.loading"
 							:disabled="!canSubmit"
 							class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0"
 						>
-							{{ submitResource.loading ? __("Closing Shift...") : __("Close Shift") }}
+							{{
+								closingDataResource.loading
+									? __("Loading...")
+									: submitResource.loading
+										? __("Closing Shift...")
+										: __("Close Shift")
+							}}
 						</Button>
 
 						<Button
@@ -1323,7 +1330,15 @@ const open = computed({
 });
 
 const { getClosingShiftData, submitClosingShift } = useShift();
-const { formatCurrency, formatQuantity, formatDateTime, formatTime } = useFormatters();
+const {
+	formatCurrency: formatAmount,
+	formatQuantity,
+	formatDateTime,
+	formatTime,
+} = useFormatters();
+function formatCurrency(amount) {
+	return `${formatAmount(amount)} ${__("EGP")}`;
+}
 const { showSuccess, showWarning } = useToast();
 const posSettingsStore = usePOSSettingsStore();
 const { hideExpectedAmount } = storeToRefs(posSettingsStore);
@@ -1690,3 +1705,17 @@ function getPaymentIcon(method) {
 	}
 }
 </script>
+
+<style>
+@media (max-width: 639px) {
+	[role="dialog"] button[aria-label="Close"],
+	[role="dialog"] .dialog-close-btn,
+	[role="dialog"] header button:last-child {
+		min-width: 44px;
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+	}
+}
+</style>
