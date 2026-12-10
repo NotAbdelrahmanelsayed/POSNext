@@ -27,7 +27,7 @@
 		<div
 			v-if="isOpen"
 			@click="handleMenuItemClick"
-			class="absolute end-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-gray-200 py-2 z-[250]"
+			class="absolute end-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-gray-200 py-2 z-[250] [&_button]:min-h-[44px] sm:[&_button]:min-h-0"
 		>
 			<!-- User Info Header -->
 			<div class="px-4 py-3 border-b border-gray-100 flex items-center">
