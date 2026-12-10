@@ -27,7 +27,16 @@
 
 		<button
 			type="button"
-			class="flex-shrink-0 min-h-[48px] min-w-[136px] px-5 rounded-xl bg-blue-600 text-white text-base font-bold shadow-sm active:bg-blue-700 disabled:opacity-60 touch-manipulation"
+			class="flex-shrink-0 min-h-[48px] px-3 rounded-xl border border-blue-600 bg-white text-blue-700 text-sm font-semibold active:bg-blue-50 disabled:opacity-60 touch-manipulation"
+			:disabled="busy"
+			@click="emit('pay-other')"
+		>
+			{{ __("Other payment") }}
+		</button>
+
+		<button
+			type="button"
+			class="flex-shrink-0 min-h-[48px] min-w-[112px] px-5 rounded-xl bg-blue-600 text-white text-base font-bold shadow-sm active:bg-blue-700 disabled:opacity-60 touch-manipulation"
 			:disabled="busy"
 			:aria-busy="busy ? 'true' : 'false'"
 			@click="emit('pay-cash')"
@@ -48,7 +57,7 @@ const props = defineProps({
 	busy: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(["pay-cash", "open-cart"])
+const emit = defineEmits(["pay-cash", "pay-other", "open-cart"])
 
 const totalQty = computed(() =>
 	props.items.reduce(

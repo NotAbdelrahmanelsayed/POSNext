@@ -478,6 +478,7 @@
 						:currency="shiftStore.profileCurrency"
 						:busy="quickSaleBusy || cartStore.isSubmitting"
 						@pay-cash="handleQuickCashSale"
+						@pay-other="handleProceedToPayment"
 						@open-cart="uiStore.setMobileTab('cart')"
 					/>
 
