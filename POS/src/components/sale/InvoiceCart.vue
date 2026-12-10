@@ -1079,9 +1079,9 @@
 					]"
 				>
 					<div class="flex gap-1.5 sm:gap-2">
-						<!-- Item Image Thumbnail -->
+						<!-- Item Image Thumbnail (hidden on phones to keep cart lines compact) -->
 						<div
-							class="w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-br from-gray-50 to-gray-100 rounded-lg flex-shrink-0 flex items-center justify-center overflow-hidden border border-gray-200"
+							class="hidden sm:flex w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-br from-gray-50 to-gray-100 rounded-lg flex-shrink-0 items-center justify-center overflow-hidden border border-gray-200"
 						>
 							<img
 								v-if="item.image"
@@ -1111,11 +1111,11 @@
 
 						<!-- Item Content -->
 						<div class="flex-1 min-w-0 flex flex-col justify-center">
-							<!-- Header: Item Name, Badges & Delete -->
-							<div class="flex items-start justify-between gap-0.5 mb-0.5">
-								<div class="flex items-center gap-1.5 flex-1 min-w-0">
+							<!-- Header: Item Name, Badges & Desktop Delete / Phone Line Total -->
+							<div class="cart-line-header flex items-start justify-between gap-1.5 sm:gap-0.5 mb-1 sm:mb-0.5">
+								<div class="flex items-start sm:items-center gap-1.5 flex-1 min-w-0 flex-wrap sm:flex-nowrap">
 									<h4
-										class="text-xs sm:text-sm font-extrabold text-gray-900 truncate leading-tight"
+										class="text-[13px] sm:text-sm font-extrabold text-gray-900 line-clamp-2 sm:line-clamp-none sm:truncate leading-tight"
 									>
 										{{ item.item_name }}
 									</h4>
@@ -1169,11 +1169,23 @@
 										}}
 									</div>
 								</div>
+								<!-- Phone-only Line Total on Row 1 -->
+								<div class="sm:hidden text-end flex-shrink-0">
+									<div
+										class="text-sm font-bold text-blue-600 leading-tight whitespace-nowrap"
+									>
+										{{
+											formatCurrency(
+												item.amount || item.rate * item.quantity
+											)
+										}}
+									</div>
+								</div>
 								<button
 									v-if="!item.is_free_item"
 									type="button"
 									@click.stop="$emit('remove-item', item.item_code, item.uom)"
-									class="text-gray-400 hover:text-red-600 active:text-red-700 transition-colors flex-shrink-0 p-0.5 -m-0.5 touch-manipulation active:scale-90"
+									class="hidden sm:inline-flex text-gray-400 hover:text-red-600 active:text-red-700 transition-colors flex-shrink-0 p-0.5 -m-0.5 touch-manipulation active:scale-90"
 									:aria-label="__('Remove {0}', [item.item_name])"
 									:title="__('Remove item')"
 								>
@@ -1193,14 +1205,14 @@
 								</button>
 							</div>
 
-							<!-- Single Row: Quantity Counter, UOM, Price & Total -->
-							<div class="flex items-center justify-between gap-1.5">
-								<div class="flex items-center gap-1.5">
+							<!-- Row 2: Quantity Counter, UOM, Price, Phone Actions & Desktop Total -->
+							<div class="flex items-center justify-between gap-1 sm:gap-1.5">
+								<div class="flex items-center gap-1 sm:gap-1.5 min-w-0">
 									<!-- Quantity Counter -->
 									<!-- For free items, show static quantity badge -->
 									<div
 										v-if="item.is_free_item"
-										class="flex items-center bg-green-100 border border-green-300 rounded px-2 h-6 sm:h-7"
+										class="flex items-center bg-green-100 border border-green-300 rounded px-2 h-8 sm:h-7"
 									>
 										<span
 											class="text-xs sm:text-sm font-bold text-green-700"
@@ -1215,7 +1227,7 @@
 									>
 										<!-- Serial count badge -->
 										<div
-											class="flex items-center bg-blue-50 border border-blue-200 rounded px-1.5 h-6 sm:h-7"
+											class="flex items-center bg-blue-50 border border-blue-200 rounded px-1.5 h-11 sm:h-7"
 										>
 											<FeatherIcon
 												name="hash"
@@ -1230,17 +1242,17 @@
 										<button
 											type="button"
 											@click="openEditDialog(item)"
-											class="flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7 bg-blue-500 hover:bg-blue-600 active:bg-blue-700 text-white rounded transition-colors shadow-sm"
+											class="flex items-center justify-center w-11 h-11 sm:w-7 sm:h-7 bg-blue-500 hover:bg-blue-600 active:bg-blue-700 text-white rounded transition-colors shadow-sm"
 											:title="__('Edit serials')"
 										>
-											<FeatherIcon name="edit-2" class="w-3 h-3" />
+											<FeatherIcon name="edit-2" class="w-4 h-4 sm:w-3 sm:h-3" />
 										</button>
 									</div>
 									<!-- For non-serial items, show normal quantity controls -->
 									<div
 										v-else
 										:class="[
-											'flex items-center bg-gray-50 border rounded overflow-hidden',
+											'flex items-center bg-gray-50 border rounded overflow-hidden flex-shrink-0',
 											item.is_resolved_barcode
 												? 'border-amber-300 bg-amber-50'
 												: 'border-gray-200',
@@ -1251,7 +1263,7 @@
 											@click.stop="decrementQuantity(item)"
 											:disabled="item.is_resolved_barcode"
 											:class="[
-												'w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center font-bold transition-colors touch-manipulation border-e',
+												'w-11 h-11 sm:w-7 sm:h-7 flex items-center justify-center font-bold transition-colors touch-manipulation border-e',
 												item.is_resolved_barcode
 													? 'bg-gray-100 text-gray-400 cursor-not-allowed border-amber-300'
 													: 'bg-white hover:bg-gray-100 active:bg-gray-200 text-gray-700 border-gray-200',
@@ -1264,7 +1276,7 @@
 											"
 										>
 											<svg
-												class="w-3 h-3"
+												class="w-4 h-4 sm:w-3 sm:h-3"
 												fill="none"
 												stroke="currentColor"
 												viewBox="0 0 24 24"
@@ -1287,7 +1299,7 @@
 											inputmode="decimal"
 											:disabled="item.is_resolved_barcode"
 											:class="[
-												'w-16 sm:w-20 h-6 sm:h-7 text-center border-0 text-xs sm:text-sm font-bold focus:outline-none',
+												'w-10 sm:w-20 h-11 sm:h-7 text-center border-0 text-sm font-bold focus:outline-none',
 												item.is_resolved_barcode
 													? 'bg-amber-50 text-amber-700 cursor-not-allowed'
 													: 'bg-white text-gray-900 focus:ring-2 focus:ring-blue-500',
@@ -1304,7 +1316,7 @@
 											@click.stop="incrementQuantity(item)"
 											:disabled="item.is_resolved_barcode"
 											:class="[
-												'w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center font-bold transition-colors touch-manipulation border-s',
+												'w-11 h-11 sm:w-7 sm:h-7 flex items-center justify-center font-bold transition-colors touch-manipulation border-s',
 												item.is_resolved_barcode
 													? 'bg-gray-100 text-gray-400 cursor-not-allowed border-amber-300'
 													: 'bg-white hover:bg-gray-100 active:bg-gray-200 text-gray-700 border-gray-200',
@@ -1317,7 +1329,7 @@
 											"
 										>
 											<svg
-												class="w-3 h-3"
+												class="w-4 h-4 sm:w-3 sm:h-3"
 												fill="none"
 												stroke="currentColor"
 												viewBox="0 0 24 24"
@@ -1332,8 +1344,12 @@
 										</button>
 									</div>
 
-									<!-- UOM Selector Dropdown -->
-									<div class="relative group/uom" @click.stop>
+									<!-- UOM Selector Dropdown (on phones, shown only when item has >1 unit) -->
+									<div
+										class="relative group/uom flex-shrink-0"
+										:class="{ 'max-sm:hidden': !hasMultipleUoms(item) }"
+										@click.stop
+									>
 										<button
 											type="button"
 											@click="toggleUomDropdown(item.item_code, item.uom)"
@@ -1343,7 +1359,7 @@
 												item.item_uoms.length === 0
 											"
 											:class="[
-												'h-6 sm:h-7 text-[10px] sm:text-xs font-bold rounded ps-2 pe-5 transition-all touch-manipulation flex items-center justify-center min-w-[45px]',
+												'h-11 sm:h-7 text-[11px] sm:text-xs font-bold rounded ps-2 pe-5 transition-all touch-manipulation flex items-center justify-center min-w-[45px]',
 												item.is_resolved_barcode
 													? 'bg-amber-100 text-amber-700 border border-amber-300 cursor-not-allowed'
 													: item.item_uoms && item.item_uoms.length > 0
@@ -1426,13 +1442,62 @@
 									</div>
 
 									<!-- Price -->
-									<span class="text-[10px] sm:text-xs font-bold text-gray-700">
+									<span class="text-xs font-bold text-gray-700 whitespace-nowrap">
 										{{ formatCurrency(item.rate) }}
 									</span>
 								</div>
 
-								<!-- Item Total -->
-								<div class="text-end flex-shrink-0">
+								<!-- Phone-only Row 2 Actions: Discount/Edit icon + Remove × -->
+								<div
+									v-if="!item.is_free_item"
+									class="flex items-center gap-0.5 flex-shrink-0 sm:hidden"
+								>
+									<button
+										v-if="!(item.has_serial_no && item.serial_no)"
+										type="button"
+										@click.stop="openEditDialog(item)"
+										class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-200 bg-gray-50 text-gray-700 hover:bg-blue-50 hover:text-blue-600 active:bg-blue-100 transition-colors flex-shrink-0 touch-manipulation"
+										:aria-label="__('Discount')"
+										:title="__('Discount')"
+									>
+										<svg
+											class="w-4 h-4"
+											fill="none"
+											stroke="currentColor"
+											viewBox="0 0 24 24"
+											stroke-width="2"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+										>
+											<path d="M12 20h9" />
+											<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+										</svg>
+									</button>
+									<button
+										type="button"
+										@click.stop="$emit('remove-item', item.item_code, item.uom)"
+										class="inline-flex items-center justify-center w-10 h-11 rounded-md text-gray-400 hover:text-red-600 active:text-red-700 transition-colors flex-shrink-0 touch-manipulation active:scale-90"
+										:aria-label="__('Remove {0}', [item.item_name])"
+										:title="__('Remove item')"
+									>
+										<svg
+											class="h-4 w-4"
+											fill="none"
+											stroke="currentColor"
+											viewBox="0 0 24 24"
+										>
+											<path
+												stroke-linecap="round"
+												stroke-linejoin="round"
+												stroke-width="2"
+												d="M6 18L18 6M6 6l12 12"
+											/>
+										</svg>
+									</button>
+								</div>
+
+								<!-- Desktop Item Total (shown on Row 1 on phones) -->
+								<div class="hidden sm:block text-end flex-shrink-0">
 									<div
 										class="text-xs sm:text-sm font-bold text-blue-600 leading-none"
 									>
@@ -1448,15 +1513,15 @@
 							<!-- Stock & Cost Info Row -->
 							<div
 								v-if="item.actual_qty !== undefined || canSeeBuyingPrice"
-								class="flex items-center gap-2 w-full mt-1 pt-1 border-t border-gray-100"
+								class="flex items-center gap-2 w-full mt-1 pt-1 border-t border-gray-100 leading-tight"
 							>
 								<!-- Remaining Stock (visible to all) -->
 								<span
 									v-if="item.actual_qty !== undefined"
-									class="flex items-center gap-1 text-sm text-gray-600 font-semibold"
+									class="flex items-center gap-1 text-xs sm:text-sm text-gray-500 sm:text-gray-600 font-medium sm:font-semibold whitespace-nowrap"
 									:title="__('Available stock in warehouse')"
 								>
-									<svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+									<svg class="w-3 h-3 sm:w-4 sm:h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10" />
 									</svg>
 									{{ formatQuantity(Math.max(0, (item.actual_qty ?? 0) / (item.conversion_factor || 1) - (item.quantity ?? 0))) }} {{ __('left') }}
@@ -1465,10 +1530,10 @@
 								<!-- Buying Price (admin / manager only when setting enabled) -->
 								<span
 									v-if="canSeeBuyingPrice && item.valuation_rate"
-									class="flex items-center gap-1 text-sm text-amber-600 font-semibold ms-auto"
+									class="flex items-center gap-1 text-xs sm:text-sm text-gray-500 sm:text-amber-600 font-medium sm:font-semibold ms-auto whitespace-nowrap"
 									:title="__('Buying / Cost Price')"
 								>
-									<svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+									<svg class="w-3 h-3 sm:w-4 sm:h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-5 5a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 10V5a2 2 0 012-2z" />
 									</svg>
 									{{ __('Cost') }}: {{ formatCurrency(item.valuation_rate * (item.conversion_factor || 1)) }}
@@ -2411,6 +2476,16 @@ function handleQuantityBlur(item) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
+ * Check whether an item has more than one unit of measure.
+ * Used on phone layout to hide redundant single-unit chips.
+ */
+function hasMultipleUoms(item) {
+	if (!item?.item_uoms?.length) return false
+	const baseUom = item.stock_uom || item.uom
+	return item.item_uoms.some((u) => u.uom && u.uom !== baseUom)
+}
+
+/**
  * Toggle UOM dropdown visibility for an item.
  * Uses unique key combining item_code + uom to handle same item with different UOMs.
  */
@@ -2555,3 +2630,12 @@ defineExpose({
 	},
 })
 </script>
+
+<style>
+@media (max-width: 639px) {
+	/* Hide any externally injected desktop edit/discount pill on Row 1; phones use the compact Row 2 icon button. */
+	.cart-line-header .raff-pos-edit-line {
+		display: none !important;
+	}
+}
+</style>
