@@ -1686,7 +1686,48 @@
 			</div>
 
 			<!-- Action Buttons -->
-			<div class="flex gap-1.5">
+			<div v-if="isPhoneLayout" class="flex items-center gap-1.5">
+				<!-- Phone Primary: One-tap cash sale -->
+				<button
+					type="button"
+					@click="$emit('pay-cash')"
+					:disabled="items.length === 0 || quickSaleBusy"
+					:aria-busy="quickSaleBusy ? 'true' : 'false'"
+					:class="[
+						'flex-1 min-w-0 min-h-[48px] px-3 rounded-xl font-bold text-sm text-white transition-all flex items-center justify-center whitespace-nowrap touch-manipulation',
+						items.length === 0
+							? 'bg-gray-300 cursor-not-allowed'
+							: 'bg-blue-600 shadow-sm active:bg-blue-700 disabled:opacity-60',
+					]"
+				>
+					{{ quickSaleBusy ? __("Processing...") : __("Pay cash") }}
+				</button>
+
+				<!-- Phone Secondary: Other payment (one-tap non-cash dialog) -->
+				<button
+					v-if="items.length > 0"
+					type="button"
+					@click="$emit('pay-other')"
+					:disabled="quickSaleBusy"
+					class="flex-shrink-0 min-h-[48px] px-3 rounded-xl border border-blue-600 bg-white text-blue-700 text-sm font-semibold active:bg-blue-50 disabled:opacity-60 whitespace-nowrap touch-manipulation flex items-center justify-center"
+				>
+					{{ __("Other payment") }}
+				</button>
+
+				<!-- Phone Smaller Secondary: Hold order -->
+				<button
+					v-if="items.length > 0"
+					type="button"
+					@click="$emit('save-draft')"
+					:disabled="quickSaleBusy"
+					class="flex-shrink-0 min-h-[48px] px-2.5 rounded-xl font-semibold text-xs text-orange-700 bg-orange-50 border border-orange-200 active:bg-orange-100 disabled:opacity-60 whitespace-nowrap transition-all touch-manipulation flex items-center justify-center"
+					:aria-label="__('Hold order as draft')"
+				>
+					{{ __("Hold", null, "order") }}
+				</button>
+			</div>
+
+			<div v-else class="flex gap-1.5">
 				<!-- Checkout Button (Primary - 50% width) -->
 				<button
 					type="button"
@@ -1872,6 +1913,14 @@ const props = defineProps({
 		type: Boolean,
 		default: false,
 	},
+	isPhoneLayout: {
+		type: Boolean,
+		default: false,
+	},
+	quickSaleBusy: {
+		type: Boolean,
+		default: false,
+	},
 });
 
 /**
@@ -1888,6 +1937,8 @@ const emit = defineEmits([
 	"create-customer", // (searchText) - Open create customer dialog
 	"view-customer-dues", // (customer) - Open customer dues/statement dialog
 	"proceed-to-payment", // () - Navigate to payment screen
+	"pay-cash", // () - Phone one-tap cash sale
+	"pay-other", // () - Phone open payment dialog for non-cash/split payment
 	"clear-cart", // () - Clear all items from cart
 	"save-draft", // () - Save current cart as draft/hold order
 	"apply-coupon", // () - Open coupon application dialog
