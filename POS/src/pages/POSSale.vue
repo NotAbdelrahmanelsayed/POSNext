@@ -1221,7 +1221,11 @@ import {
 	quickSaleBlocker,
 } from "@/utils/quickCashSale";
 import { customerAfterClear } from "@/utils/defaultCustomer";
-import { shouldShowSuccessDialog, tabAfterSale } from "@/utils/phoneLayout";
+import {
+	shouldAutoFocusSearch,
+	shouldShowSuccessDialog,
+	tabAfterSale,
+} from "@/utils/phoneLayout";
 
 // Initialize stores
 const cartStore = usePOSCartStore();
@@ -1280,7 +1284,9 @@ const pendingPaymentAfterCustomer = ref(false);
 // Idle auto-refocus: return focus to the item search after configurable idle time.
 // Reactive on settings so toggling/changing the interval takes effect immediately.
 useIdleRefocus({
-	enabled: computed(() => posSettingsStore.idleRefocusEnabled),
+	enabled: computed(
+		() => shouldAutoFocusSearch(uiStore.isDesktop) && posSettingsStore.idleRefocusEnabled,
+	),
 	intervalSeconds: computed(() => posSettingsStore.idleRefocusSeconds),
 	isDialogOpen: computed(() => uiStore.isAnyDialogOpen),
 	onRefocus: () => itemsSelectorRef.value?.focusSearchInput(),

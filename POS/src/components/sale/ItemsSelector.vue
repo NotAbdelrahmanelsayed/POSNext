@@ -1123,6 +1123,7 @@ const {
 	onItemFound: selectItem,
 	showWarning,
 	isAnyDialogOpen,
+	isDesktop: computed(() => uiStore.isDesktop),
 	initialScannerEnabled: settingsStore.defaultScannerEnabled,
 	initialAutoAddEnabled: settingsStore.defaultAutoAddEnabled,
 });

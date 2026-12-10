@@ -10,6 +10,9 @@
  * - shouldShowSuccessDialog(isDesktop, settingEnabled): phones never open the
  *   blocking "Invoice Created Successfully" modal (they show a non-blocking
  *   toast with a Print action instead); desktop honours the setting.
+ * - shouldAutoFocusSearch(isDesktop): phones never auto-focus the item search
+ *   input (which would pop the soft keyboard over the screen); desktop keeps
+ *   auto-focus for hardware barcode scanners.
  */
 
 export function defaultViewMode(isDesktop, saved = null) {
@@ -25,4 +28,8 @@ export function tabAfterSale(isDesktop) {
 export function shouldShowSuccessDialog(isDesktop, settingEnabled) {
 	if (!isDesktop) return false;
 	return Boolean(settingEnabled);
+}
+
+export function shouldAutoFocusSearch(isDesktop) {
+	return Boolean(isDesktop);
 }

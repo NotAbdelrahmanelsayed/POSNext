@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	defaultViewMode,
+	shouldAutoFocusSearch,
 	shouldShowSuccessDialog,
 	tabAfterSale,
 } from "@/utils/phoneLayout";
@@ -43,5 +44,17 @@ describe("shouldShowSuccessDialog", () => {
 		expect(shouldShowSuccessDialog(true, true)).toBe(true);
 		expect(shouldShowSuccessDialog(true, false)).toBe(false);
 		expect(shouldShowSuccessDialog(true, undefined)).toBe(false);
+	});
+});
+
+describe("shouldAutoFocusSearch", () => {
+	it("never auto-focuses the item search on phone layout", () => {
+		expect(shouldAutoFocusSearch(false)).toBe(false);
+		expect(shouldAutoFocusSearch(null)).toBe(false);
+		expect(shouldAutoFocusSearch(undefined)).toBe(false);
+	});
+
+	it("keeps auto-focus enabled on desktop layout", () => {
+		expect(shouldAutoFocusSearch(true)).toBe(true);
 	});
 });
