@@ -76,13 +76,20 @@ export const usePOSDraftsStore = defineStore("posDrafts", () => {
 
 	async function loadDraft(draft) {
 		try {
-			showSuccess(__("Draft invoice loaded successfully"));
-
-			return {
+			const draftData = {
 				items: draft.items || [],
 				customer: draft.customer,
 				applied_offers: draft.applied_offers || [], // Restore applied offers
 			};
+
+			if (draft?.draft_id) {
+				await deleteDraft(draft.draft_id);
+				await loadDrafts(); // Refresh drafts list and count immediately
+			}
+
+			showSuccess(__("Draft invoice loaded successfully"));
+
+			return draftData;
 		} catch (error) {
 			console.error("Error loading draft:", error);
 			showError(__("Failed to load draft"));
