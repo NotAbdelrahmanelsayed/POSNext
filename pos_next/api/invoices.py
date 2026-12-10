@@ -1946,6 +1946,10 @@ def get_returnable_invoices(limit=50, pos_profile=None):
 			si.customer_name,
 			si.contact_mobile,
 			si.posting_date,
+			si.posting_time,
+			si.creation,
+			si.pos_profile,
+			si.posa_pos_opening_shift,
 			si.grand_total,
 			si.status,
 		)
