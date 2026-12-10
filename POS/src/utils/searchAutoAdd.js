@@ -1,7 +1,7 @@
 /**
  * Which search result Enter auto-adds for a typed name.
  *
- * Pure helper. An exact barcode/serial match on the first hit keeps priority
+ * Pure helper. An exact barcode/serial match anywhere in the results keeps priority
  * and is never normalized. Otherwise the first available item wins; if none is
  * available the first hit is kept (the old behaviour).
  */
@@ -28,7 +28,8 @@ function matchesIdentifier(item, term) {
 
 export function pickAutoAddItem(items, term) {
 	if (!Array.isArray(items) || !items.length) return null
-	const first = items[0]
-	if (matchesIdentifier(first, String(term || "").trim())) return first
-	return items.find(isAvailable) || first
+	const typed = String(term || "").trim()
+	const exact = items.find((item) => matchesIdentifier(item, typed))
+	if (exact) return exact
+	return items.find(isAvailable) || items[0]
 }

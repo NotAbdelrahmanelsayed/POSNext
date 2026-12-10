@@ -28,3 +28,14 @@ describe("pickAutoAddItem", () => {
 		expect(pickAutoAddItem(null, "x")).toBeNull()
 	})
 })
+
+describe("pickAutoAddItem exact identifier", () => {
+	it("picks an exact barcode match even when it is not the first hit", () => {
+		const items = [
+			{ item_name: "A", actual_qty: 5, barcode: "111" },
+			{ item_name: "B", actual_qty: 0, barcode: "222" },
+		]
+		expect(pickAutoAddItem(items, "222")).toBe(items[1])
+	})
+})
+
