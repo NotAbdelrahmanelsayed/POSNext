@@ -266,6 +266,7 @@
 									{{ shortInvoiceNo(originalInvoice.name) }}
 								</h3>
 								<span
+									v-if="originalInvoice.status"
 									:class="[
 										'inline-block mt-1 px-2 py-0.5 text-xs font-semibold rounded-full',
 										getInvoiceStatusColor(originalInvoice),
@@ -579,8 +580,8 @@
 									<span class="text-xs text-gray-600 text-start">{{
 										__("Amount:")
 									}}</span>
-									<div class="text-end">
-										<p class="text-base font-bold text-gray-900">
+									<div class="text-end flex flex-col gap-1">
+										<p class="text-base font-bold text-gray-900 leading-normal">
 											{{
 												formatCurrency(
 													(item.rate_with_tax || item.rate) *
@@ -589,7 +590,7 @@
 											}}
 										</p>
 										<p
-											class="text-xs text-gray-500 flex items-center gap-1 flex-wrap justify-end"
+											class="text-xs text-gray-500 leading-normal flex items-center gap-1 flex-wrap justify-end"
 										>
 											<span
 												>{{
