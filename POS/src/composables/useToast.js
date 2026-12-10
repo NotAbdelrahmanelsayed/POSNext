@@ -1,8 +1,7 @@
 import { ref, computed } from "vue";
+import { TOAST_DURATION, resolveToastDuration } from "@/utils/phoneToast";
 
 // Toast timing constants
-const TOAST_DURATION = 4000; // Auto-hide after 4 seconds
-const TOAST_ACTION_DURATION = 6000; // Extra time when toast has a clickable action
 const TOAST_FADE_DURATION = 300; // Fade animation duration
 const TOAST_QUEUE_DELAY = 300; // Delay between queued toasts
 
@@ -48,7 +47,7 @@ function processQueue() {
 export function useToast() {
 	function showToastNotification(title, message, type = "success", options = {}) {
 		const action = options?.action || null;
-		const duration = options?.duration || (action ? TOAST_ACTION_DURATION : TOAST_DURATION);
+		const duration = resolveToastDuration(type, options);
 		// Add to queue
 		toastQueue.value.push({ title, message, type, action, duration });
 		// Start processing if not already
