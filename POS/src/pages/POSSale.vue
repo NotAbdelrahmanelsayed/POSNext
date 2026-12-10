@@ -480,7 +480,7 @@
 						:currency="shiftStore.profileCurrency"
 						:busy="quickSaleBusy || cartStore.isSubmitting"
 						@pay-cash="handleQuickCashSale"
-						@pay-other="handleProceedToPayment"
+						@pay-other="handlePayOther"
 						@open-cart="uiStore.setMobileTab('cart')"
 					/>
 
@@ -586,6 +586,7 @@
 				:target-doctype="cartStore.targetDoctype"
 				:is-submitting="cartStore.isSubmitting"
 				:applied-offer-count="cartStore.appliedOffers.length"
+				:one-tap-non-cash="paymentOpenedFromPayOther"
 				@payment-completed="handlePaymentCompleted"
 				@update-additional-discount="handleAdditionalDiscountUpdate"
 				@show-offers="uiStore.showOffersDialog = true"
@@ -2274,7 +2275,16 @@ watch(
 	{ immediate: true },
 );
 
-function handleProceedToPayment() {
+const paymentOpenedFromPayOther = ref(false);
+
+watch(
+	() => uiStore.showPaymentDialog,
+	(isOpen) => {
+		if (!isOpen) paymentOpenedFromPayOther.value = false;
+	},
+);
+
+function openPaymentDialog(fromPayOther = false) {
 	if (cartStore.isEmpty) {
 		showWarning(__("Please add items to cart before proceeding to payment"));
 		return;
@@ -2285,10 +2295,20 @@ function handleProceedToPayment() {
 		showWarning(__("Please select a customer before proceeding"));
 		uiStore.showCustomerDialog = true;
 		pendingPaymentAfterCustomer.value = true;
+		paymentOpenedFromPayOther.value = fromPayOther;
 		return;
 	}
 
+	paymentOpenedFromPayOther.value = fromPayOther;
 	uiStore.showPaymentDialog = true;
+}
+
+function handleProceedToPayment() {
+	openPaymentDialog(false);
+}
+
+function handlePayOther() {
+	openPaymentDialog(true);
 }
 
 // Phone one-tap cash sale («ادفع نقدًا»). It only builds the payment the
