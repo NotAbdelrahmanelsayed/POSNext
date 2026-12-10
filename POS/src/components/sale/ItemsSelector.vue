@@ -93,7 +93,7 @@
 						type="text"
 						:placeholder="searchPlaceholder"
 						:class="[
-							'w-full text-[11px] sm:text-sm border rounded-lg px-2 sm:px-3 py-2 ps-7 sm:ps-10 pe-16 sm:pe-24 focus:outline-none transition-all',
+							'w-full text-[11px] sm:text-sm border rounded-lg px-2 sm:px-3 py-2 ps-7 sm:ps-10 pe-20 sm:pe-24 focus:outline-none transition-all',
 							autoAddEnabled
 								? 'border-blue-400 bg-blue-50 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
 								: scannerEnabled
@@ -1060,6 +1060,7 @@ import {
 	runWhenIdle,
 } from "@/utils/lowEndOptimizations";
 import { inStockFirst, isPhoneWidth } from "@/utils/quickCashSale";
+import { resolveSearchPlaceholder } from "@/utils/searchPlaceholder";
 import { defaultViewMode } from "@/utils/phoneLayout";
 import { usePOSUIStore } from "@/stores/posUI";
 import { performanceConfig } from "@/utils/performanceConfig";
@@ -1264,7 +1265,16 @@ const searchMode = computed(() => {
 	return "default";
 });
 
-const searchPlaceholder = computed(() => SEARCH_PLACEHOLDERS[searchMode.value]);
+const PHONE_SEARCH_PLACEHOLDER = __("Search by name or barcode");
+
+const searchPlaceholder = computed(() =>
+	resolveSearchPlaceholder({
+		mode: searchMode.value,
+		isPhone: isPhoneWidth(uiStore.windowWidth),
+		placeholders: SEARCH_PLACEHOLDERS,
+		phoneDefault: PHONE_SEARCH_PLACEHOLDER,
+	})
+);
 const isBrandSortActive = computed(() => sortBy.value === "brand");
 const sortOptions = computed(() => {
 	// Context switcher:

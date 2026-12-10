@@ -1070,7 +1070,7 @@
 						</div>
 						<h3 class="mt-4 text-lg font-medium text-gray-900">
 							{{
-								__("Invoice {0} created successfully!", [uiStore.lastInvoiceName])
+								__("Invoice {0} created successfully!", [shortInvoiceNo(uiStore.lastInvoiceName)])
 							}}
 						</h3>
 						<p class="mt-2 text-sm text-gray-500">
@@ -2739,7 +2739,7 @@ async function handlePaymentCompleted(paymentData) {
 						showSuccess(__("Invoice {0} created and sent to printer", [shortInvoiceNo(invoiceName)]));
 					} catch (error) {
 						log.error("Auto-print error:", error);
-						showWarning(__("Invoice {0} created but print failed", [invoiceName]));
+						showWarning(__("Invoice {0} created but print failed", [shortInvoiceNo(invoiceName)]));
 					}
 				} else {
 					if (
