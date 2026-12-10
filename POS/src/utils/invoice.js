@@ -92,10 +92,15 @@ export function canCreateReturn(invoice) {
  * @param {string} name - Sales Invoice name
  * @returns {string}
  */
-export function shortInvoiceNo(name) {
+export function invoiceSerial(name) {
 	if (typeof name !== "string") return name || ""
 	const match = /^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-(\d+)$/.exec(name)
 	if (!match || name.startsWith("OFFLINE-")) return name
-	const number = String(Number.parseInt(match[1], 10))
+	return String(Number.parseInt(match[1], 10))
+}
+
+export function shortInvoiceNo(name) {
+	const number = invoiceSerial(name)
+	if (number === name || !number) return number
 	return typeof __ === "function" ? __("Invoice no. {0}", [number]) : `Invoice no. ${number}`
 }

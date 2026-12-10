@@ -36,3 +36,11 @@ describe("shortInvoiceNo", () => {
 		expect(shortInvoiceNo(undefined)).toBe("")
 	})
 })
+
+describe("invoiceSerial", () => {
+	it("returns only the trailing number for the receipt", async () => {
+		const { invoiceSerial } = await import("../invoice.js")
+		expect(invoiceSerial("ACC-SINV-2026-00042")).toBe("42")
+		expect(invoiceSerial("OFFLINE-123")).toBe("OFFLINE-123")
+	})
+})
