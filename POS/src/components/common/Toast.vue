@@ -1,7 +1,10 @@
 <template>
 	<Teleport to="body">
 		<Transition :name="isRTL ? 'toast-slide-rtl' : 'toast-slide-ltr'">
-			<div v-if="showToast && toastNotification" class="fixed top-4 end-4 z-[9999] max-w-md">
+			<div
+				v-if="showToast && toastNotification"
+				class="fixed inset-x-4 bottom-[calc(96px+env(safe-area-inset-bottom))] sm:inset-x-auto sm:top-4 sm:bottom-auto sm:end-4 z-[9999] sm:max-w-md"
+			>
 				<div
 					:class="[
 						'rounded-lg shadow-xl p-4 flex items-start gap-3',
