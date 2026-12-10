@@ -30,7 +30,7 @@
 						{{ __("Select Invoice to Return") }}
 					</label>
 
-					<!-- Smart Search Input with Autocomplete -->
+					<!-- Search Input (filters card list in place) -->
 					<div class="mb-3 flex gap-2">
 						<div class="flex-1 relative">
 							<div class="relative">
@@ -54,111 +54,18 @@
 											? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed'
 											: 'border-gray-300',
 									]"
-									@input="onSearchInput"
-									@keydown.down.prevent="navigateSuggestion(1)"
-									@keydown.up.prevent="navigateSuggestion(-1)"
-									@keydown.enter.prevent="selectSuggestionOrSearch"
-									@keydown.escape="closeSuggestions"
-									@focus="showSuggestionsOnFocus"
-									@blur="onSearchBlur"
+									@keydown.enter.prevent="searchInvoiceDirectly"
+									@keydown.escape="clearSearch"
 									autocomplete="off"
 								/>
 								<button
 									v-if="invoiceListFilter"
+									type="button"
 									@mousedown.prevent="clearSearch"
 									class="absolute end-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
 								>
 									<FeatherIcon name="x" class="w-4 h-4" />
 								</button>
-							</div>
-
-							<!-- Autocomplete Suggestions Dropdown -->
-							<div
-								v-if="
-									showSuggestions &&
-									(searchSuggestions.length > 0 ||
-										searchInvoiceByNumberResource.loading)
-								"
-								class="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-64 overflow-y-auto"
-							>
-								<!-- Loading indicator for server search -->
-								<div
-									v-if="searchInvoiceByNumberResource.loading"
-									class="px-3 py-2 flex items-center gap-2 text-blue-600 bg-blue-50"
-								>
-									<FeatherIcon name="loader" class="w-4 h-4 animate-spin" />
-									<span class="text-sm font-medium">{{
-										__("Searching database...")
-									}}</span>
-								</div>
-								<!-- Suggestion list -->
-								<div
-									v-for="(suggestion, index) in searchSuggestions"
-									:key="suggestion.name"
-									@mousedown.prevent="selectSuggestion(suggestion)"
-									:class="[
-										'px-3 py-2 cursor-pointer transition-colors border-b border-gray-100 last:border-b-0',
-										index === selectedSuggestionIndex
-											? 'bg-blue-50'
-											: 'hover:bg-gray-50',
-									]"
-								>
-									<div class="flex items-center justify-between">
-										<div class="flex-1 min-w-0">
-											<div class="flex items-center gap-2">
-												<span
-													class="text-sm font-medium text-gray-900"
-													v-html="
-														highlightSearchMatch(
-															suggestion.name,
-															invoiceListFilter
-														)
-													"
-												></span>
-												<span
-													:class="[
-														'px-1.5 py-0.5 text-xs font-medium rounded',
-														getInvoiceStatusColor(suggestion),
-													]"
-												>
-													{{ __(suggestion.status) }}
-												</span>
-											</div>
-											<p class="text-xs text-gray-500 truncate">
-												<span
-													v-html="
-														highlightSearchMatch(
-															suggestion.customer_name,
-															invoiceListFilter
-														)
-													"
-												></span>
-												<span
-													v-if="suggestion.contact_mobile"
-													class="text-gray-400"
-												>
-													•
-													<span
-														v-html="
-															highlightSearchMatch(
-																suggestion.contact_mobile,
-																invoiceListFilter
-															)
-														"
-													></span
-												></span>
-											</p>
-										</div>
-										<div class="text-end ms-2">
-											<p class="text-sm font-medium text-gray-900">
-												{{ formatCurrency(suggestion.grand_total) }}
-											</p>
-											<p class="text-xs text-gray-400">
-												{{ formatDate(suggestion.posting_date) }}
-											</p>
-										</div>
-									</div>
-								</div>
 							</div>
 						</div>
 						<Button
@@ -1144,7 +1051,7 @@
 
 				<!-- Invoice Number -->
 				<h3 class="text-lg font-bold text-gray-900 mb-2">
-					{{ returnExpiredDialog.invoiceName }}
+					{{ shortInvoiceNo(returnExpiredDialog.invoiceName) }}
 				</h3>
 
 				<!-- Main Message -->
@@ -1209,6 +1116,7 @@ import {
 	selectRecentReturnSales,
 } from "@/utils/recentReturnSales";
 import { applyReturnPrecheck, getReturnableQty } from "@/utils/returnPrecheck";
+import { filterReturnInvoices } from "@/utils/returnInvoiceFilter";
 import { Button, Dialog, FeatherIcon, createResource } from "frappe-ui";
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 
@@ -1222,9 +1130,7 @@ const { formatTime } = useFormatters();
 const INVOICE_PATTERN = /^(ACC-SINV|SINV|SI|INV|ACC)/i;
 const INVOICE_FORMAT_PATTERN = /^\d{4,}$/;
 const DATE_FORMAT_OPTIONS = { year: "numeric", month: "short", day: "numeric" };
-const MAX_SUGGESTIONS = 8;
 const SEARCH_DEBOUNCE_MS = 300;
-const MIN_SEARCH_LENGTH = 2;
 const MIN_SERVER_SEARCH_LENGTH = 4;
 
 const props = defineProps({
@@ -1260,10 +1166,8 @@ const isSubmitting = ref(false);
 // When true, return amount is added to customer credit balance instead of cash refund
 const addToCustomerCredit = ref(false);
 
-// Autocomplete state
+// Search input ref
 const invoiceSearchInput = ref(null);
-const showSuggestions = ref(false);
-const selectedSuggestionIndex = ref(-1);
 
 // Invoice payment tracking
 const isOriginalCreditSale = ref(false);
@@ -1531,7 +1435,7 @@ const createReturnResource = createResource({
 
 		// Close return modal and go back to invoice list
 		closeReturnModal();
-		showSuccess(__("Return invoice {0} created successfully", [data.name]));
+		showSuccess(__("Return invoice {0} created successfully", [shortInvoiceNo(data.name)]));
 	},
 	onError(error) {
 		isSubmitting.value = false;
@@ -1693,24 +1597,12 @@ const canCreateReturn = computed(() => {
 	return hasValidPayments && Math.abs(totalPaymentAmount.value - returnTotal.value) < 0.01;
 });
 
-// Shared filter function to avoid duplicate code
-const filterInvoicesByTerm = (invoices, searchTerm) => {
-	if (!searchTerm) return invoices;
-	const term = searchTerm.toLowerCase();
-	return invoices.filter(
-		(invoice) =>
-			invoice.name.toLowerCase().includes(term) ||
-			invoice.customer_name?.toLowerCase().includes(term) ||
-			invoice.contact_mobile?.toLowerCase().includes(term)
-	);
-};
-
 // Memoized search term to avoid recalculating in multiple computeds
 const normalizedSearchTerm = computed(() => invoiceListFilter.value?.trim() || "");
 
-const filteredInvoiceList = computed(() => {
-	return filterInvoicesByTerm(invoiceList.value, normalizedSearchTerm.value);
-});
+const filteredInvoiceList = computed(() =>
+	filterReturnInvoices(invoiceList.value, normalizedSearchTerm.value)
+);
 
 const recentSalesList = computed(() =>
 	selectRecentReturnSales(invoiceList.value, {
@@ -1723,12 +1615,6 @@ const recentSalesList = computed(() =>
 const displayedInvoiceList = computed(() =>
 	normalizedSearchTerm.value ? filteredInvoiceList.value : recentSalesList.value
 );
-
-// Autocomplete suggestions - reuses filtered list, just limits results
-const searchSuggestions = computed(() => {
-	if (normalizedSearchTerm.value.length < MIN_SEARCH_LENGTH) return [];
-	return filteredInvoiceList.value.slice(0, MAX_SUGGESTIONS);
-});
 
 // Debounce timer for server search (will be cleaned up on unmount)
 let serverSearchTimeout = null;
@@ -2123,90 +2009,9 @@ function formatCurrency(amount) {
 	return formatCurrencyUtil(Number.parseFloat(amount || 0), props.currency);
 }
 
-// Autocomplete handler functions
-function onSearchInput() {
-	showSuggestions.value = true;
-	selectedSuggestionIndex.value = -1;
-}
-
-function showSuggestionsOnFocus() {
-	if (normalizedSearchTerm.value.length >= MIN_SEARCH_LENGTH) {
-		showSuggestions.value = true;
-	}
-}
-
-function onSearchBlur() {
-	// Delay to allow click on suggestion to register
-	setTimeout(() => {
-		showSuggestions.value = false;
-		selectedSuggestionIndex.value = -1;
-	}, 200);
-}
-
-function navigateSuggestion(direction) {
-	if (!showSuggestions.value || searchSuggestions.value.length === 0) return;
-
-	const maxIndex = searchSuggestions.value.length - 1;
-	let newIndex = selectedSuggestionIndex.value + direction;
-
-	if (newIndex < -1) newIndex = maxIndex;
-	if (newIndex > maxIndex) newIndex = -1;
-
-	selectedSuggestionIndex.value = newIndex;
-}
-
-function selectSuggestionOrSearch() {
-	if (
-		selectedSuggestionIndex.value >= 0 &&
-		selectedSuggestionIndex.value < searchSuggestions.value.length
-	) {
-		// Select the highlighted suggestion
-		selectSuggestion(searchSuggestions.value[selectedSuggestionIndex.value]);
-	} else if (invoiceListFilter.value?.trim()) {
-		// No suggestion selected, try direct search
-		closeSuggestions();
-		searchInvoiceDirectly();
-	}
-}
-
-async function selectSuggestion(invoice) {
-	closeSuggestions();
-	invoiceListFilter.value = invoice.name;
-	// Check validity first, with fallback to direct open on error
-	await checkValidityAndOpenModal(invoice.name, true);
-}
-
-function closeSuggestions() {
-	showSuggestions.value = false;
-	selectedSuggestionIndex.value = -1;
-}
-
 function clearSearch() {
 	invoiceListFilter.value = "";
-	closeSuggestions();
 	invoiceSearchInput.value?.focus();
-}
-
-// ============================================
-// UX Enhancement Helper Functions
-// ============================================
-
-/**
- * Escape special regex characters in a string
- */
-function escapeRegex(str) {
-	return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/**
- * Highlight search matches in text with yellow background
- */
-function highlightSearchMatch(text, searchTerm) {
-	if (!text || !searchTerm) return text;
-	const escaped = escapeRegex(searchTerm.trim());
-	if (!escaped) return text;
-	const regex = new RegExp(`(${escaped})`, "gi");
-	return text.replace(regex, '<mark class="search-highlight">$1</mark>');
 }
 </script>
 
