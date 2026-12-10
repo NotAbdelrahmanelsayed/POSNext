@@ -1350,6 +1350,7 @@
 										<input
 											:value="formatQuantity(item.quantity)"
 											@click.stop
+											@focus="$event.target.select()"
 											@input="updateQuantity(item, $event.target.value)"
 											@blur="handleQuantityBlur(item)"
 											@keydown.enter="$event.target.blur()"
@@ -1357,7 +1358,7 @@
 											inputmode="decimal"
 											:disabled="item.is_resolved_barcode"
 											:class="[
-												'w-10 sm:w-20 h-11 sm:h-7 text-center border-0 text-sm font-bold focus:outline-none',
+												'w-12 min-w-[48px] sm:w-20 sm:min-w-0 h-11 sm:h-7 text-center border-0 text-sm font-bold focus:outline-none',
 												item.is_resolved_barcode
 													? 'bg-amber-50 text-amber-700 cursor-not-allowed'
 													: 'bg-white text-gray-900 focus:ring-2 focus:ring-blue-500',
