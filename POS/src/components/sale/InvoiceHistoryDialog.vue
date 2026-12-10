@@ -81,7 +81,7 @@
 							<div class="flex-1 min-w-0">
 								<div class="flex items-center gap-2 mb-1 flex-wrap">
 									<h4 class="text-sm font-semibold text-gray-900">
-										{{ invoice.name }}
+										{{ shortInvoiceNo(invoice.name) }}
 									</h4>
 									<!-- Show Return badge (red) if it's a return invoice -->
 									<span
@@ -251,7 +251,7 @@
 import { useToast } from "@/composables/useToast";
 import { useFormatters } from "@/composables/useFormatters";
 import { DEFAULT_CURRENCY, formatCurrency as formatCurrencyUtil } from "@/utils/currency";
-import { canCreateReturn as isReturnEligible, getInvoiceStatusColor } from "@/utils/invoice";
+import { canCreateReturn as isReturnEligible, getInvoiceStatusColor, shortInvoiceNo } from "@/utils/invoice";
 import { copyInvoiceImage } from "@/utils/invoiceImage";
 import { Button, Dialog, Input, createResource } from "frappe-ui";
 import { onBeforeUnmount, ref, watch } from "vue";

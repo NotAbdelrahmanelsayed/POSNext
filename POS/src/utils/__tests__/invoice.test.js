@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { canCreateReturn } from "@/utils/invoice"
+import { canCreateReturn, shortInvoiceNo } from "@/utils/invoice"
 
 describe("canCreateReturn", () => {
 	it.each([
@@ -21,5 +21,26 @@ describe("canCreateReturn", () => {
 		{ docstatus: 1, is_return: 0, status: "Credit Note Issued" },
 	])("rejects ineligible invoice %#", (invoice) => {
 		expect(canCreateReturn(invoice)).toBe(false)
+	})
+})
+
+describe("shortInvoiceNo", () => {
+	it("shortens a series name to its trailing number", () => {
+		expect(shortInvoiceNo("ACC-SINV-2026-00042")).toBe("Invoice no. 42")
+		expect(shortInvoiceNo("SINV-00007")).toBe("Invoice no. 7")
+	})
+	it("keeps offline and numberless names unchanged", () => {
+		expect(shortInvoiceNo("OFFLINE-123")).toBe("OFFLINE-123")
+		expect(shortInvoiceNo("pos_offline_ab12")).toBe("pos_offline_ab12")
+		expect(shortInvoiceNo("")).toBe("")
+		expect(shortInvoiceNo(undefined)).toBe("")
+	})
+})
+
+describe("invoiceSerial", () => {
+	it("returns only the trailing number for the receipt", async () => {
+		const { invoiceSerial } = await import("../invoice.js")
+		expect(invoiceSerial("ACC-SINV-2026-00042")).toBe("42")
+		expect(invoiceSerial("OFFLINE-123")).toBe("OFFLINE-123")
 	})
 })

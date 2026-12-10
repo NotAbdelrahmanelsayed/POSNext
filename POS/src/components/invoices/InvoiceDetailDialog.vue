@@ -17,7 +17,7 @@
 						<div class="flex-1">
 							<div class="flex items-center gap-3 mb-2 flex-wrap">
 								<h3 class="text-lg md:text-xl font-bold text-gray-900">
-									{{ invoiceData.name }}
+									{{ shortInvoiceNo(invoiceData.name) }}
 								</h3>
 								<span
 									v-if="invoiceData.is_return"
@@ -486,7 +486,7 @@
 <script setup>
 import { useFormatters } from "@/composables/useFormatters";
 import { DEFAULT_CURRENCY, formatCurrency as formatCurrencyUtil } from "@/utils/currency";
-import { getInvoiceStatusColor } from "@/utils/invoice";
+import { getInvoiceStatusColor, shortInvoiceNo } from "@/utils/invoice";
 import { logger } from "@/utils/logger";
 import { hydrateLocalOnlyInvoice, isLocalOnlyInvoiceName } from "@/utils/printInvoice";
 import { Button, Dialog, call } from "frappe-ui";
