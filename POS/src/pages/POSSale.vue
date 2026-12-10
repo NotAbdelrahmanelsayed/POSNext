@@ -356,6 +356,38 @@
 								</span>
 							</div>
 						</button>
+						<button
+							v-if="canAccessShiftActions"
+							@click="openDraftDialog"
+							type="button"
+							class="sm:hidden shrink-0 min-h-[44px] min-w-[44px] px-3 py-3 text-sm font-semibold text-purple-700 hover:bg-purple-50 active:bg-purple-100 border-s border-gray-200 transition-[color,background-color] duration-100 touch-manipulation"
+							:aria-label="__('Draft Invoices')"
+							data-testid="phone-held-sales-btn"
+						>
+							<div class="flex items-center justify-center gap-1.5">
+								<svg
+									class="w-5 h-5 text-purple-600 shrink-0"
+									fill="none"
+									stroke="currentColor"
+									viewBox="0 0 24 24"
+								>
+									<path
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										stroke-width="2"
+										d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+									/>
+								</svg>
+								<span>{{ __("Held") }}</span>
+								<span
+									v-if="draftsStore.draftsCount > 0"
+									class="bg-purple-600 text-white text-[10px] font-bold rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center shadow-sm"
+									data-testid="phone-held-sales-badge"
+								>
+									{{ draftsStore.draftsCount }}
+								</span>
+							</div>
+						</button>
 					</div>
 
 					<!-- Left: Items Selector (Desktop) / Tab Content (Mobile) -->
