@@ -1,6 +1,7 @@
-import { ref, watch, nextTick, onUnmounted } from "vue";
+import { ref, watch, nextTick, onUnmounted, unref } from "vue";
 import { QueuedMutex } from "@/utils/mutex";
 import { pickAutoAddItem } from "@/utils/searchAutoAdd";
+import { shouldAutoFocusSearch } from "@/utils/phoneLayout";
 
 /**
  * Composable for search input, barcode scanning, and auto-add logic.
@@ -25,6 +26,7 @@ import { pickAutoAddItem } from "@/utils/searchAutoAdd";
  * @param {import('vue').Ref<boolean>} options.isAnyDialogOpen
  */
 export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialogOpen,
+	isDesktop = true,
 	initialScannerEnabled = false, initialAutoAddEnabled = false }) {
 	// --- Reactive state (exposed) ---
 	const searchInputRef = ref(null);
@@ -47,6 +49,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 	// ---- Focus ----
 
 	function focusSearchInput() {
+		if (!shouldAutoFocusSearch(unref(isDesktop))) return;
 		nextTick(() => {
 			if (searchInputRef.value) {
 				searchInputRef.value.focus();
