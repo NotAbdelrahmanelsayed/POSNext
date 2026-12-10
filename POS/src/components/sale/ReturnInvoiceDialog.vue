@@ -49,7 +49,7 @@
 									"
 									:disabled="isOffline"
 									:class="[
-										'w-full ps-10 pe-10 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500',
+										'w-full ps-10 pe-10 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500',
 										isOffline
 											? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed'
 											: 'border-gray-300',
@@ -446,7 +446,7 @@
 							v-model="itemSearchFilter"
 							type="text"
 							:placeholder="__('Search items by name or code...')"
-							class="w-full px-4 py-2.5 ps-10 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+							class="w-full px-4 py-2.5 ps-10 min-h-[44px] sm:min-h-0 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
 						/>
 						<FeatherIcon
 							name="search"
@@ -460,7 +460,7 @@
 							:key="index"
 							@click="toggleItemSelection(item)"
 							:class="[
-								'bg-white border rounded-lg p-3 transition-all duration-200 cursor-pointer',
+								'bg-white border rounded-lg p-3 min-h-[44px] transition-all duration-200 cursor-pointer',
 								item.selected
 									? 'border-blue-400 shadow-md bg-blue-50/30'
 									: 'border-gray-200 hover:border-gray-300 hover:shadow-sm',
@@ -584,12 +584,12 @@
 							<!-- Mobile Layout -->
 							<div class="sm:hidden flex flex-col gap-3">
 								<!-- Item Header with Checkbox and Name -->
-								<div class="flex items-start gap-3">
+								<div class="flex items-start gap-3 min-h-[44px]">
 									<input
 										type="checkbox"
 										v-model="item.selected"
 										@click.stop
-										class="h-5 w-5 mt-1 text-blue-600 rounded-md focus:ring-2 focus:ring-blue-500 cursor-pointer flex-shrink-0"
+										class="h-6 w-6 min-h-[24px] min-w-[24px] mt-0.5 text-blue-600 rounded-md focus:ring-2 focus:ring-blue-500 cursor-pointer flex-shrink-0"
 									/>
 									<div class="flex-1 min-w-0 text-start">
 										<h4
@@ -614,7 +614,7 @@
 								</div>
 
 								<!-- Quantity Controls -->
-								<div class="flex flex-col gap-2" @click.stop>
+								<div class="flex flex-col gap-2">
 									<div class="flex items-center justify-between">
 										<span
 											class="text-xs font-medium text-gray-600 text-start"
@@ -624,7 +624,7 @@
 											__("of {0}", [item.quantity], "item qty")
 										}}</span>
 									</div>
-									<div class="flex items-center gap-2">
+									<div class="flex items-center gap-2" @click.stop>
 										<button
 											@click.stop="decrementReturnQuantity(item)"
 											:disabled="!item.selected || item.return_qty <= 1"
@@ -1189,6 +1189,7 @@ import {
 	roundCurrency,
 } from "@/utils/currency";
 import { getInvoiceStatusColor, shortInvoiceNo } from "@/utils/invoice";
+import { applyReturnPrecheck, getReturnableQty } from "@/utils/returnPrecheck";
 import { Button, Dialog, FeatherIcon, createResource } from "frappe-ui";
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 
@@ -1355,7 +1356,7 @@ const fetchInvoiceResource = createResource({
 
 			// Filter items that still have quantity available for return.
 			// The API calculates remaining_qty by subtracting previously returned quantities.
-			const availableItems = data.items.filter((item) => item.remaining_qty > 0);
+			const availableItems = data.items.filter((item) => getReturnableQty(item) > 0);
 
 			if (availableItems.length === 0) {
 				showWarning(__("All items from this invoice have already been returned"));
@@ -1383,14 +1384,14 @@ const fetchInvoiceResource = createResource({
 			// Map items for UI display and selection.
 			// - sales_invoice_item: links to original item row for accurate return tracking
 			// - remaining_qty: maximum quantity user can return for this item
-			returnItems.value = availableItems.map((item) => ({
-				...item,
-				name: item.sales_invoice_item,
-				quantity: item.remaining_qty,
-				selected: false,
-				return_qty: item.remaining_qty,
-				original_qty: item.original_qty,
-			}));
+			returnItems.value = applyReturnPrecheck(
+				availableItems.map((item) => ({
+					...item,
+					name: item.sales_invoice_item,
+					quantity: item.remaining_qty,
+					original_qty: item.original_qty,
+				}))
+			);
 			returnItems.value.forEach(normalizeItemQuantity);
 
 			// Calculate payment totals from original invoice for refund handling
