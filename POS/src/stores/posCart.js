@@ -4,6 +4,7 @@ import { usePOSSettingsStore } from "@/stores/posSettings";
 import { usePOSShiftStore } from "@/stores/posShift";
 import { parseError } from "@/utils/errorHandler";
 import { shouldValidateItemStock, checkStockAvailability } from "@/utils/stockValidator";
+import { isDefaultCustomer } from "@/utils/defaultCustomer";
 import { offlineState } from "@/utils/offline/offlineState";
 import { useToast } from "@/composables/useToast";
 import { defineStore } from "pinia";
@@ -80,6 +81,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	const {
 		invoiceItems,
 		customer,
+		defaultCustomer,
 		subtotal,
 		totalTax,
 		totalDiscount,
@@ -234,7 +236,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		offerQueue.cancel();
 
 		clearInvoiceCart();
-		customer.value = null;
+		customer.value = defaultCustomer.value || null;
 		offersStore.clearOneTimeContext();
 		appliedOffers.value = [];
 		appliedCoupon.value = null;
@@ -304,8 +306,13 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	function syncOneTimeContextForCurrentCustomer() {
 		const shiftStore = usePOSShiftStore();
 		const customerName = customer.value?.name || customer.value || null;
-		const defaultCustomer = shiftStore.currentProfile?.customer;
-		const isWalkIn = !customerName || customerName === defaultCustomer;
+		const isWalkIn =
+			!customerName ||
+			isDefaultCustomer(
+				customer.value,
+				defaultCustomer.value,
+				shiftStore.currentProfile?.customer
+			);
 
 		return offersStore.loadOneTimeContextForCustomer(customerName, { isWalkIn });
 	}
@@ -1853,6 +1860,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		// State
 		invoiceItems,
 		customer,
+		defaultCustomer,
 		subtotal,
 		totalTax,
 		totalDiscount,

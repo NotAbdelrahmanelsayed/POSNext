@@ -23,6 +23,8 @@ export function useInvoice() {
 	// State
 	const invoiceItems = ref([])
 	const customer = ref(null)
+	const defaultCustomer = ref(null)
+	const defaultCustomerProfile = ref(null)
 	const payments = ref([])
 	const salesTeam = ref([]) // Sales team for Sales Invoice
 	const posProfile = ref(null)
@@ -1181,8 +1183,14 @@ export function useInvoice() {
 	async function setDefaultCustomer() {
 		// Only fetch default customer if we have a POS Profile
 		if (!posProfile.value) {
+			defaultCustomer.value = null
+			defaultCustomerProfile.value = null
 			customer.value = null
 			return
+		}
+
+		if (defaultCustomerProfile.value !== posProfile.value) {
+			defaultCustomer.value = null
 		}
 
 		try {
@@ -1192,17 +1200,29 @@ export function useInvoice() {
 
 			// Assign once to avoid an unnecessary null-to-customer watcher cascade.
 			if (result?.customer) {
-				customer.value = {
+				const resolved = {
 					name: result.customer,
 					customer_name: result.customer_name || result.customer,
 					customer_group: result.customer_group,
 				}
+				defaultCustomer.value = resolved
+				defaultCustomerProfile.value = posProfile.value
+				customer.value = resolved
 			} else {
+				defaultCustomer.value = null
+				defaultCustomerProfile.value = posProfile.value
 				customer.value = null
 			}
 		} catch (error) {
-			// Silently fail - default customer is optional
-			customer.value = null
+			// Silently fail - keep previously resolved default for this profile if offline
+			if (
+				defaultCustomer.value &&
+				defaultCustomerProfile.value === posProfile.value
+			) {
+				customer.value = defaultCustomer.value
+			} else {
+				customer.value = null
+			}
 			console.log("No default customer set in POS Profile")
 		}
 	}
@@ -1312,6 +1332,7 @@ export function useInvoice() {
 		// State
 		invoiceItems,
 		customer,
+		defaultCustomer,
 		payments,
 		salesTeam,
 		posProfile,
