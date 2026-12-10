@@ -246,7 +246,9 @@
 	<!-- Return Process Modal -->
 	<Dialog v-model="returnModal.visible" :options="{ title: __('Process Return'), size: '5xl' }">
 		<template #body-content>
-			<div class="flex flex-col gap-4">
+			<div
+				class="flex flex-col gap-4 max-h-[62vh] sm:max-h-none overflow-y-auto sm:overflow-visible pe-1 sm:pe-0"
+			>
 				<!-- Invoice Details -->
 				<div
 					v-if="originalInvoice"
@@ -401,9 +403,6 @@
 									<h4 class="text-sm font-bold text-gray-900 truncate">
 										{{ item.item_name }}
 									</h4>
-									<p class="text-xs text-gray-500 mt-0.5">
-										{{ item.item_code }}
-									</p>
 									<p
 										v-if="item.already_returned > 0"
 										class="text-xs text-amber-600 mt-0.5"
@@ -471,10 +470,9 @@
 										class="text-xs text-gray-500 mt-0.5 flex items-center gap-1 flex-wrap justify-center"
 									>
 										<span
-											>@
-											{{
+											>{{
 												formatCurrency(item.price_list_rate || item.rate)
-											}}/{{ item.uom }}</span
+											}} / {{ item.uom }}</span
 										>
 										<span
 											v-if="item.discount_per_unit > 0"
@@ -504,11 +502,13 @@
 							<!-- Mobile Layout -->
 							<div class="sm:hidden flex flex-col gap-3">
 								<!-- Item Header with Checkbox and Name -->
-								<div class="flex items-start gap-3 min-h-[44px]">
+								<label
+									class="flex items-start gap-3 min-h-[44px] cursor-pointer"
+									@click.stop
+								>
 									<input
 										type="checkbox"
 										v-model="item.selected"
-										@click.stop
 										class="h-6 w-6 min-h-[24px] min-w-[24px] mt-0.5 text-blue-600 rounded-md focus:ring-2 focus:ring-blue-500 cursor-pointer flex-shrink-0"
 									/>
 									<div class="flex-1 min-w-0 text-start">
@@ -517,9 +517,6 @@
 										>
 											{{ item.item_name }}
 										</h4>
-										<p class="text-xs text-gray-500 mt-1">
-											{{ item.item_code }}
-										</p>
 										<p
 											v-if="item.already_returned > 0"
 											class="text-xs text-amber-600 mt-1"
@@ -531,7 +528,7 @@
 											}}
 										</p>
 									</div>
-								</div>
+								</label>
 
 								<!-- Quantity Controls -->
 								<div class="flex flex-col gap-2">
@@ -548,7 +545,7 @@
 										<button
 											@click.stop="decrementReturnQuantity(item)"
 											:disabled="!item.selected || item.return_qty <= 1"
-											class="flex-1 h-10 rounded-lg bg-white border-2 border-gray-300 flex items-center justify-center text-gray-700 active:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed font-bold text-xl"
+											class="flex-1 min-w-[44px] h-11 rounded-lg bg-white border-2 border-gray-300 flex items-center justify-center text-gray-700 active:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed font-bold text-xl"
 										>
 											−
 										</button>
@@ -561,14 +558,14 @@
 											step="1"
 											@change="normalizeItemQuantity(item)"
 											@blur="normalizeItemQuantity(item)"
-											class="w-16 h-10 px-2 border-2 border-gray-300 rounded-lg text-lg text-center font-bold focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+											class="w-16 h-11 px-2 border-2 border-gray-300 rounded-lg text-lg text-center font-bold focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
 										/>
 										<button
 											@click.stop="incrementReturnQuantity(item)"
 											:disabled="
 												!item.selected || item.return_qty >= item.quantity
 											"
-											class="flex-1 h-10 rounded-lg bg-white border-2 border-gray-300 flex items-center justify-center text-gray-700 active:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed font-bold text-xl"
+											class="flex-1 min-w-[44px] h-11 rounded-lg bg-white border-2 border-gray-300 flex items-center justify-center text-gray-700 active:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed font-bold text-xl"
 										>
 											+
 										</button>
@@ -595,12 +592,11 @@
 											class="text-xs text-gray-500 flex items-center gap-1 flex-wrap justify-end"
 										>
 											<span
-												>@
-												{{
+												>{{
 													formatCurrency(
 														item.price_list_rate || item.rate
 													)
-												}}/{{ item.uom }}</span
+												}} / {{ item.uom }}</span
 											>
 											<span
 												v-if="item.discount_per_unit > 0"
@@ -656,12 +652,12 @@
 						</p>
 					</div>
 
-					<!-- Add to Customer Credit Option (only for non-credit sales) -->
+					<!-- Add to Customer Credit Option (only for non-credit sales and non-walk-in customers) -->
 					<div
-						v-if="!isOriginalCreditSale"
+						v-if="!isOriginalCreditSale && !isWalkInCustomer"
 						class="bg-emerald-50 rounded-xl p-4 border border-emerald-200 mb-4"
 					>
-						<label class="flex items-start gap-3 cursor-pointer">
+						<label class="flex items-start gap-3 min-h-[44px] sm:min-h-0 cursor-pointer">
 							<input
 								type="checkbox"
 								v-model="addToCustomerCredit"
@@ -684,7 +680,7 @@
 
 					<!-- Customer Credit Confirmation Notice -->
 					<div
-						v-if="addToCustomerCredit && !isOriginalCreditSale"
+						v-if="addToCustomerCredit && !isOriginalCreditSale && !isWalkInCustomer"
 						class="bg-emerald-100 rounded-xl p-4 border border-emerald-300 mb-4 text-start"
 					>
 						<div class="flex items-center gap-2 mb-2">
@@ -771,18 +767,30 @@
 									<!-- Payment Method -->
 									<div class="flex items-center gap-2 flex-1">
 										<div
-											class="flex-shrink-0 w-10 h-10 rounded-lg bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center text-xl border border-blue-200"
+											class="flex-shrink-0 w-10 h-10 rounded-lg bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center border border-blue-200 text-blue-600"
 										>
-											{{
-												payment.mode_of_payment
-													? getPaymentIcon(payment.mode_of_payment)
-													: "💰"
-											}}
+											<svg
+												class="w-5 h-5"
+												fill="none"
+												stroke="currentColor"
+												viewBox="0 0 24 24"
+												aria-hidden="true"
+											>
+												<rect
+													x="2"
+													y="6"
+													width="20"
+													height="12"
+													rx="2"
+													stroke-width="2"
+												/>
+												<circle cx="12" cy="12" r="2.5" stroke-width="2" />
+											</svg>
 										</div>
 										<select
 											v-model="payment.mode_of_payment"
 											:style="paymentSelectStyle"
-											class="payment-select flex-1 py-2.5 border border-gray-300 rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white appearance-none cursor-pointer hover:border-gray-400 transition-colors ps-3 pe-10"
+											class="payment-select flex-1 min-h-[44px] sm:min-h-0 py-2.5 border border-gray-300 rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white appearance-none cursor-pointer hover:border-gray-400 transition-colors ps-3 pe-10"
 										>
 											<option value="">{{ __("Select method...") }}</option>
 											<option
@@ -804,7 +812,7 @@
 												)
 											"
 											type="button"
-											class="flex-shrink-0 w-10 h-10 sm:w-9 sm:h-9 rounded-lg bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-xl transition-colors flex items-center justify-center border border-gray-300"
+											class="flex-shrink-0 w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-xl transition-colors flex items-center justify-center border border-gray-300"
 										>
 											−
 										</button>
@@ -818,12 +826,12 @@
 											type="text"
 											inputmode="decimal"
 											:placeholder="__('Amount')"
-											class="flex-1 min-w-0 px-3 py-2.5 text-base font-bold text-center border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 hover:border-gray-400 transition-colors"
+											class="flex-1 min-w-0 min-h-[44px] sm:min-h-0 px-3 py-2.5 text-base font-bold text-center border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 hover:border-gray-400 transition-colors"
 										/>
 										<button
 											@click="payment.amount = (payment.amount || 0) + 1"
 											type="button"
-											class="flex-shrink-0 w-10 h-10 sm:w-9 sm:h-9 rounded-lg bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-xl transition-colors flex items-center justify-center border border-gray-300"
+											class="flex-shrink-0 w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-xl transition-colors flex items-center justify-center border border-gray-300"
 										>
 											+
 										</button>
@@ -851,7 +859,10 @@
 						</div>
 
 						<!-- Payment Summary -->
-						<div class="mt-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+						<div
+							v-if="showPaymentSummary"
+							class="mt-3 p-3 bg-gray-50 rounded-lg border border-gray-200"
+						>
 							<div class="flex items-center justify-between text-sm">
 								<span class="text-gray-600">{{
 									isPartiallyPaid
@@ -972,8 +983,21 @@
 			</div>
 		</template>
 		<template #actions>
-			<div class="flex flex-col w-full gap-2">
+			<div
+				class="flex flex-col w-full gap-2 sticky bottom-0 bg-white pt-2 sm:static sm:bg-transparent sm:pt-0"
+			>
 				<p v-if="submitError" class="text-xs text-red-600">{{ submitError }}</p>
+				<div
+					v-if="selectedItems.length > 0"
+					class="sm:hidden flex items-center justify-between pb-2 border-b border-gray-200"
+				>
+					<span class="text-sm font-semibold text-gray-700">{{
+						__(summaryRefundLabel)
+					}}</span>
+					<span class="text-lg font-bold text-red-600">{{
+						formatCurrency(summaryRefundAmount)
+					}}</span>
+				</div>
 				<div
 					class="flex flex-col sm:flex-row sm:items-center sm:justify-between w-full gap-2 sm:gap-3"
 				>
@@ -989,7 +1013,7 @@
 						<Button
 							variant="subtle"
 							@click="closeReturnModal"
-							class="flex-1 sm:flex-initial"
+							class="flex-1 sm:flex-initial min-h-[44px] sm:min-h-0"
 						>
 							<span class="text-sm">{{ __("Cancel") }}</span>
 						</Button>
@@ -999,7 +1023,7 @@
 							@click="handleCreateReturn"
 							:disabled="!canCreateReturn || isSubmitting"
 							:loading="isSubmitting"
-							class="flex-1 sm:flex-initial"
+							class="flex-1 sm:flex-initial min-h-[44px] sm:min-h-0"
 						>
 							<span class="text-sm whitespace-nowrap">{{
 								__("Create Return")
@@ -1102,7 +1126,6 @@
 import { useFormatters } from "@/composables/useFormatters";
 import { useOfflineStatus } from "@/composables/useOfflineStatus";
 import { useToast } from "@/composables/useToast";
-import { getPaymentIcon } from "@/utils/payment";
 import {
 	DEFAULT_CURRENCY,
 	DEFAULT_LOCALE,
@@ -1157,6 +1180,7 @@ const preparedReturnDoc = ref(null);
 const returnItems = ref([]);
 const returnReason = ref("");
 const paymentMethods = ref([]);
+const defaultCustomer = ref("");
 const refundPayments = ref([]);
 const invoiceList = ref([]);
 const invoiceListFilter = ref("");
@@ -1238,11 +1262,14 @@ const loadPaymentMethodsResource = createResource({
 		return {
 			doctype: "POS Profile",
 			name: props.posProfile,
-			fields: JSON.stringify(["name", "payments"]),
+			fields: JSON.stringify(["name", "customer", "payments"]),
 		};
 	},
 	auto: false,
 	onSuccess(data) {
+		if (data?.customer) {
+			defaultCustomer.value = data.customer;
+		}
 		if (data && data.payments) {
 			paymentMethods.value = data.payments;
 			// Re-initialize refund payments now that we know the current
@@ -1565,6 +1592,18 @@ const summaryRefundLabel = computed(() =>
 const summaryRefundAmount = computed(() =>
 	showPartialBreakdown.value ? maxRefundableAmount.value : returnTotal.value
 );
+const isWalkInCustomer = computed(() => {
+	if (!originalInvoice.value || !defaultCustomer.value) return false;
+	return (
+		originalInvoice.value.customer === defaultCustomer.value ||
+		originalInvoice.value.customer_name === defaultCustomer.value
+	);
+});
+const showPaymentSummary = computed(() => {
+	const target = isPartiallyPaid.value ? maxRefundableAmount.value : returnTotal.value;
+	const hasMismatch = Math.abs(totalPaymentAmount.value - target) >= 0.01;
+	return isPartiallyPaid.value || hasMismatch || refundPayments.value.length > 1;
+});
 
 // Cache RTL direction check (only needs to run once per session)
 const isRTL = document.documentElement.dir === "rtl";
