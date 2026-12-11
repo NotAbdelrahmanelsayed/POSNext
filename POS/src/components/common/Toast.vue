@@ -9,7 +9,7 @@
 					:class="[
 						'rounded-lg shadow-xl flex',
 						isCompactSuccess
-							? 'px-3 py-2 max-h-[56px] items-center gap-2 sm:p-4 sm:max-h-none sm:items-start sm:gap-3'
+							? 'px-3 py-2 min-h-[44px] items-center gap-2 sm:p-4 sm:min-h-0 sm:items-start sm:gap-3'
 							: 'p-4 items-start gap-3',
 						toastStyles.container,
 					]"
@@ -35,7 +35,7 @@
 							:class="[
 								'text-sm',
 								isCompactSuccess
-									? 'truncate sm:whitespace-normal sm:mt-1'
+									? 'line-clamp-2 sm:line-clamp-none sm:mt-1'
 									: 'mt-1',
 								toastStyles.messageColor,
 							]"
