@@ -28,6 +28,7 @@ import { call } from "@/utils/apiWrapper";
 import { logger } from "@/utils/logger";
 import { offlineState } from "@/utils/offline/offlineState";
 import { offlineWorker } from "@/utils/offline/workerClient";
+import { getSyncedToastCount } from "@/utils/offlineLabel";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 
@@ -125,6 +126,10 @@ export const usePOSSyncStore = defineStore("posSync", () => {
 		try {
 			const result = await syncOfflineInvoices();
 			await updatePendingCount();
+			const syncedCount = getSyncedToastCount(result);
+			if (syncedCount > 0) {
+				showSuccess(__("{0} invoice(s) synced successfully", [syncedCount]));
+			}
 			return result;
 		} catch (error) {
 			log.error("Failed to sync invoices", error);
@@ -232,7 +237,6 @@ export const usePOSSyncStore = defineStore("posSync", () => {
 			const result = await syncPending();
 
 			if (result.success > 0) {
-				showSuccess(__("{0} invoice(s) synced successfully", [result.success]));
 				await loadPendingInvoices();
 			}
 
