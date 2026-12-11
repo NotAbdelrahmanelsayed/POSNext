@@ -1,6 +1,7 @@
 <template>
 	<div ref="menuRef" class="relative">
 		<button
+			ref="triggerRef"
 			@click="isOpen = !isOpen"
 			class="flex items-center gap-3 px-3 py-2 hover:bg-gray-50 rounded-lg transition-colors"
 		>
@@ -159,7 +160,7 @@
 </template>
 
 <script setup>
-import { computed, h, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, h, onUnmounted, ref, watch } from "vue";
 import { useLocale } from "@/composables/useLocale";
 
 // Avatar Sub-component
@@ -212,6 +213,7 @@ const props = defineProps({
 const emit = defineEmits(["logout", "menu-opened", "menu-closed"]);
 
 const menuRef = ref(null);
+const triggerRef = ref(null);
 const isOpen = ref(false);
 const showLanguageDropdown = ref(false);
 
@@ -226,8 +228,10 @@ const userInitials = computed(() => {
 // Watch isOpen and emit events
 watch(isOpen, (newValue) => {
 	if (newValue) {
+		addDocumentListeners();
 		emit("menu-opened");
 	} else {
+		removeDocumentListeners();
 		emit("menu-closed");
 		showLanguageDropdown.value = false;
 	}
@@ -250,17 +254,32 @@ async function handleLanguageChange(code) {
 	await changeLocale(code);
 }
 
-function handleClickOutside(event) {
-	if (isOpen.value && menuRef.value && !menuRef.value.contains(event.target)) {
+function handlePointerDownOutside(event) {
+	if (menuRef.value && !menuRef.value.contains(event.target)) {
 		isOpen.value = false;
+		showLanguageDropdown.value = false;
 	}
 }
 
-onMounted(() => {
-	document.addEventListener("click", handleClickOutside);
-});
+function handleKeyDown(event) {
+	if (event.key === "Escape") {
+		isOpen.value = false;
+		showLanguageDropdown.value = false;
+		triggerRef.value?.focus();
+	}
+}
+
+function addDocumentListeners() {
+	document.addEventListener("pointerdown", handlePointerDownOutside);
+	document.addEventListener("keydown", handleKeyDown);
+}
+
+function removeDocumentListeners() {
+	document.removeEventListener("pointerdown", handlePointerDownOutside);
+	document.removeEventListener("keydown", handleKeyDown);
+}
 
 onUnmounted(() => {
-	document.removeEventListener("click", handleClickOutside);
+	removeDocumentListeners();
 });
 </script>
