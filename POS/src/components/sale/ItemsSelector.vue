@@ -542,7 +542,7 @@
 						<!-- Item Details -->
 						<div class="min-w-0">
 							<h3
-								class="text-[10px] sm:text-xs font-semibold text-gray-900 truncate mb-0.5 leading-tight"
+								class="text-[10px] sm:text-xs font-semibold text-gray-900 max-sm:line-clamp-2 max-sm:break-words sm:truncate mb-0.5 leading-tight"
 							>
 								{{ item.item_name }}
 							</h3>
@@ -832,7 +832,7 @@
 							>
 								<div class="flex items-center gap-1.5">
 									<div
-										class="text-xs sm:text-sm font-medium text-gray-900 truncate"
+										class="text-xs sm:text-sm font-medium text-gray-900 max-sm:line-clamp-2 max-sm:break-words sm:truncate"
 										:title="item.item_name"
 									>
 										{{ item.item_name }}
