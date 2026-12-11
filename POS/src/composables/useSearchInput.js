@@ -4,6 +4,7 @@ import { pickAutoAddItem } from "@/utils/searchAutoAdd";
 import { shouldAutoFocusSearch } from "@/utils/phoneLayout";
 import { isBarcodeLike } from "@/utils/barcodeLike";
 import { isSerialInCart } from "@/utils/imei";
+import { beepOk, beepError } from "@/utils/scanSound";
 
 /**
  * Composable for search input, barcode scanning, and auto-add logic.
@@ -86,6 +87,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			if (!barcode) return;
 
 			if (isSerialInCart(getCartItems?.(), barcode)) {
+				beepError();
 				showWarning(__("This device is already in the cart"));
 				clearSearchAndResetInput();
 				focusSearchInput();
@@ -175,6 +177,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 	 */
 	function processBarcodeScan(barcode, forceAutoAdd, { barcodeLike = true } = {}) {
 		if (isSerialInCart(getCartItems?.(), barcode)) {
+			beepError();
 			showWarning(__("This device is already in the cart"));
 			clearSearchAndResetInput();
 			focusSearchInput();
@@ -191,7 +194,12 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 						itemStore.clearSearch();
 						if (searchInputRef.value) searchInputRef.value.value = "";
 					}
-					onItemFound(item, shouldAutoAdd, barcode);
+					const accepted = onItemFound(item, shouldAutoAdd, barcode);
+					if (accepted === false) {
+						beepError();
+					} else {
+						beepOk();
+					}
 					focusSearchInput();
 					return;
 				}
@@ -209,6 +217,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// Note: we cannot fall back to filteredItems here because
 			// clearSearch() was called before the API request, so
 			// filteredItems would contain ALL cached items (not search results).
+			beepError();
 			showWarning(__("Item Not Found: No item found with barcode: {0}", [barcode]));
 			focusSearchInput();
 		});
