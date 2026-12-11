@@ -312,6 +312,7 @@ import { usePOSCartStore } from "@/stores/posCart";
 import { getCachedBatchData, getCachedSerialData } from "@/utils/offline/items";
 import { isOffline } from "@/utils/offline";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
+import { getAvailableSerials, getAutoSelectedSerial } from "@/utils/serialPick";
 
 const props = defineProps({
 	modelValue: Boolean,
@@ -453,7 +454,8 @@ async function loadBatchesOrSerials() {
 		if (isOffline()) {
 			const cachedSerials = await getCachedSerialData(props.item.item_code);
 			if (cachedSerials && cachedSerials.length > 0) {
-				availableSerials.value = cachedSerials;
+				availableSerials.value = getAvailableSerials(cachedSerials, cartStore.invoiceItems);
+				applyAutoSelectSerial();
 				return;
 			}
 		}
@@ -461,8 +463,19 @@ async function loadBatchesOrSerials() {
 		serialStore.setWarehouse(props.warehouse);
 		// Fetch from store (uses cache if valid)
 		const serials = await serialStore.fetchSerials(props.item.item_code);
-		availableSerials.value = serials;
+		availableSerials.value = getAvailableSerials(serials, cartStore.invoiceItems);
+		applyAutoSelectSerial();
 	}
+}
+
+function applyAutoSelectSerial() {
+	const autoSelected = getAutoSelectedSerial({
+		item: props.item,
+		quantity: props.quantity,
+		serials: availableSerials.value,
+		cartItems: cartStore.invoiceItems,
+	});
+	selectedSerials.value = autoSelected ? [autoSelected] : [];
 }
 
 function selectBatch(batch) {
