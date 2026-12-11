@@ -3,7 +3,7 @@
 		<Transition :name="isRTL ? 'toast-slide-rtl' : 'toast-slide-ltr'">
 			<div
 				v-if="showToast && toastNotification"
-				class="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+116px)] sm:inset-x-auto sm:top-4 sm:end-4 z-[9999] sm:max-w-md"
+				class="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+84px)] sm:inset-x-auto sm:bottom-auto sm:top-4 sm:end-4 z-[9999] sm:max-w-md"
 			>
 				<div
 					:class="[
