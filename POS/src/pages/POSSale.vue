@@ -13,7 +13,7 @@
 				:current-time="shiftStore.currentTime"
 				:shift-duration="shiftStore.shiftDuration"
 				:has-open-shift="shiftStore.hasOpenShift"
-				:profile-name="shiftStore.profileName"
+				:profile-name="shiftStore.branchLabel"
 				:user-name="userName"
 				:user-image="userImage"
 				:is-offline="offlineStore.isOffline"

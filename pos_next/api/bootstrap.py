@@ -99,6 +99,11 @@ def get_initial_data():
 		"company": pos_profile.company,
 		"currency": pos_profile.currency,
 		"warehouse": pos_profile.warehouse,
+		"warehouse_name": (
+			frappe.get_cached_value("Warehouse", pos_profile.warehouse, "warehouse_name")
+			if pos_profile.warehouse
+			else None
+		),
 		"selling_price_list": pos_profile.selling_price_list,
 		"customer": pos_profile.customer,
 		"write_off_account": pos_profile.write_off_account,

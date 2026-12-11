@@ -1,4 +1,5 @@
 import { useShift, shiftState } from "@/composables/useShift";
+import { getBranchLabel } from "@/utils/branchLabel";
 import { DEFAULT_CURRENCY, DEFAULT_LOCALE } from "@/utils/currency";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
@@ -14,6 +15,7 @@ export const usePOSShiftStore = defineStore("posShift", () => {
 
 	// Computed
 	const profileName = computed(() => currentProfile.value?.name);
+	const branchLabel = computed(() => getBranchLabel(currentProfile.value));
 	const profileCurrency = computed(() => currentProfile.value?.currency || DEFAULT_CURRENCY);
 	const profileWarehouse = computed(() => currentProfile.value?.warehouse);
 	const profileCompany = computed(() => currentProfile.value?.company);
@@ -110,6 +112,7 @@ export const usePOSShiftStore = defineStore("posShift", () => {
 
 		// Computed
 		profileName,
+		branchLabel,
 		profileCurrency,
 		profileWarehouse,
 		profileCompany,
