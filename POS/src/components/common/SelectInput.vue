@@ -107,6 +107,7 @@
 
 <script setup>
 import { FeatherIcon } from "frappe-ui";
+import { canAutoFocus } from "@/utils/phoneLayout";
 import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 
 defineOptions({
@@ -209,7 +210,7 @@ function toggle() {
 		updateDropdownPosition();
 		isOpen.value = true;
 		// Focus search input when opening if searchable
-		if (props.searchable) {
+		if (props.searchable && canAutoFocus()) {
 			nextTick(() => {
 				searchInputRef.value?.focus();
 			});

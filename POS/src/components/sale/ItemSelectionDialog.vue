@@ -476,6 +476,7 @@
 <script setup>
 import { DEFAULT_CURRENCY, formatCurrency as formatCurrencyUtil } from "@/utils/currency";
 import { Button, Dialog } from "frappe-ui";
+import { canAutoFocus } from "@/utils/phoneLayout";
 import { createResource } from "frappe-ui";
 import { computed, nextTick, ref, watch } from "vue";
 import TranslatedHTML from "../common/TranslatedHTML.vue";
@@ -691,6 +692,7 @@ watch(
 		if (isOpen && (props.mode === "uom" || props.mode === "simple" || props.mode === "cart-edit")) {
 			nextTick(() => {
 				setTimeout(() => {
+					if (!canAutoFocus()) return;
 					quantityInput.value?.focus();
 					quantityInput.value?.select();
 				}, 100);

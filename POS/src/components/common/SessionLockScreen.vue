@@ -153,6 +153,7 @@ import { useSessionLock } from "@/composables/useSessionLock";
 import { useOfflineStatus } from "@/composables/useOfflineStatus";
 import { session } from "@/data/session";
 import { cleanupUserSession } from "@/utils/sessionCleanup";
+import { canAutoFocus } from "@/utils/phoneLayout";
 
 const { isLocked, isVerifying, verifyError, lockedUser, unlock } = useSessionLock();
 const { isOffline } = useOfflineStatus();
@@ -167,7 +168,7 @@ watch(isLocked, async (locked) => {
 		password.value = "";
 		showPassword.value = false;
 		await nextTick();
-		passwordInputRef.value?.focus();
+		if (canAutoFocus()) passwordInputRef.value?.focus();
 	}
 });
 
@@ -187,7 +188,7 @@ async function handleUnlock() {
 		// Wrong password — clear and re-focus
 		password.value = "";
 		await nextTick();
-		passwordInputRef.value?.focus();
+		if (canAutoFocus()) passwordInputRef.value?.focus();
 	}
 }
 

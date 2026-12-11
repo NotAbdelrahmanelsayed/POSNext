@@ -31,5 +31,24 @@ export function shouldShowSuccessDialog(isDesktop, settingEnabled) {
 }
 
 export function shouldAutoFocusSearch(isDesktop) {
-	return Boolean(isDesktop);
+	return Boolean(isDesktop) && canAutoFocus(true);
+}
+
+/**
+ * Single gate for ALL programmatic (non-tap) focus. Phone = narrow width OR
+ * coarse pointer. Optional isDesktop overrides the width check.
+ */
+export function canAutoFocus(isDesktop) {
+	if (typeof window === "undefined") return true;
+	let coarse = false;
+	try {
+		coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+	} catch (e) {
+		coarse = false;
+	}
+	if (coarse) return false;
+	const wide = isDesktop === undefined || isDesktop === null
+		? window.innerWidth >= 1024
+		: Boolean(isDesktop);
+	return wide;
 }

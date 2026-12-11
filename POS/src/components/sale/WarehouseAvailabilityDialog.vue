@@ -856,6 +856,7 @@ import { ref, computed, watch, nextTick } from "vue";
 import { call, Dialog } from "frappe-ui";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
 import { __ } from "@/utils/translation";
+import { canAutoFocus } from "@/utils/phoneLayout";
 
 const props = defineProps({
 	modelValue: Boolean,
@@ -1056,6 +1057,7 @@ function resetSearchState() {
 }
 
 function focusSearch() {
+	if (!canAutoFocus()) return;
 	if (searchInputRef.value) {
 		searchInputRef.value.focus();
 	}
