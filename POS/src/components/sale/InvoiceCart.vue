@@ -163,6 +163,20 @@
 										{{ customer.customer_name || customer.name }}
 									</p>
 									<p
+										v-if="customerNetBalance > 0"
+										data-testid="cart-customer-balance"
+										class="text-[11px] font-semibold text-amber-700 leading-tight whitespace-nowrap"
+									>
+										{{ __('Due') }} <bdi>{{ formatCurrency(customerNetBalance) }}</bdi>
+									</p>
+									<p
+										v-else-if="customerNetBalance < 0"
+										data-testid="cart-customer-balance"
+										class="text-[11px] font-medium text-gray-500 leading-tight whitespace-nowrap"
+									>
+										{{ __('Credit') }} <bdi>{{ formatCurrency(Math.abs(customerNetBalance)) }}</bdi>
+									</p>
+									<p
 										class="text-[10px] truncate leading-tight"
 										:class="customer.mobile_no ? 'text-gray-500' : 'text-orange-400'"
 									>
@@ -1925,6 +1939,10 @@ const props = defineProps({
 		default: 0,
 	},
 	posProfile: String,
+	company: {
+		type: String,
+		default: "",
+	},
 	currency: {
 		type: String,
 		default: DEFAULT_CURRENCY,
@@ -2021,6 +2039,40 @@ const customerSearchInputRef = ref(null) // Ref to the native search input eleme
 const customerResultsListRef = ref(null) // Ref to the scrollable results list (keyboard nav scroll)
 const isDefaultActive = computed(() =>
 	isDefaultCustomer(props.customer, props.defaultCustomer, props.profileCustomer),
+)
+const customerNetBalance = ref(0)
+let balanceRequestSeq = 0
+const customerBalanceResource = createResource({
+	url: "pos_next.api.credit_sales.get_customer_balance",
+	auto: false,
+})
+
+watch(
+	[
+		() => props.customer?.name || (typeof props.customer === "string" ? props.customer : ""),
+		() => props.company,
+		isDefaultActive,
+	],
+	async ([customerName, company, defaultActive]) => {
+		const seq = ++balanceRequestSeq
+		customerNetBalance.value = 0
+		if (!customerName || !company || defaultActive || isOffline()) {
+			return
+		}
+		try {
+			const data = await customerBalanceResource.fetch({
+				customer: customerName,
+				company,
+			})
+			if (seq !== balanceRequestSeq) return
+			customerNetBalance.value = Number(data?.net_balance) || 0
+		} catch (err) {
+			if (seq !== balanceRequestSeq) return
+			log.debug("[InvoiceCart] Failed to load customer balance:", err)
+			customerNetBalance.value = 0
+		}
+	},
+	{ immediate: true },
 )
 // Use Pinia store for allCustomers (shared with CustomerDialog, synced on customer creation)
 const allCustomers = computed(() => customerSearchStore.allCustomers)
