@@ -131,7 +131,7 @@
 							tabindex="0"
 							@click="openReturnModal(invoice)"
 							@keydown.enter.self="openReturnModal(invoice)"
-							class="w-full text-start bg-white border border-gray-200 rounded-lg px-3 py-2.5 min-h-[44px] hover:border-blue-400 hover:bg-blue-50/30 active:bg-blue-50 cursor-pointer transition-all"
+							class="w-full flex-shrink-0 text-start bg-white border border-gray-200 rounded-lg px-3 py-2.5 min-h-[44px] hover:border-blue-400 hover:bg-blue-50/30 active:bg-blue-50 cursor-pointer transition-all"
 						>
 							<div class="flex items-center justify-between gap-2 sm:gap-3">
 								<!-- Invoice Info (Start Side) -->
@@ -275,7 +275,7 @@
 	<Dialog v-model="returnModal.visible" :options="{ title: __('Process Return'), size: '5xl' }">
 		<template #body-content>
 			<div
-				class="flex flex-col gap-4 max-h-[62vh] sm:max-h-none overflow-y-auto sm:overflow-visible pe-1 sm:pe-0 pb-24 sm:pb-0"
+				class="space-y-4 max-h-[62vh] sm:max-h-none overflow-y-auto sm:overflow-visible pe-1 sm:pe-0 pb-32 sm:pb-0"
 			>
 				<!-- Invoice Details -->
 				<div

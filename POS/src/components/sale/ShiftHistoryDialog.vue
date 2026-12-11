@@ -6,7 +6,7 @@
 		<template #body-content>
 			<div class="flex flex-col gap-5 min-w-0 max-w-full overflow-x-hidden">
 				<!-- Quick Summary Cards — totals come from the server (#11 fix) -->
-				<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+				<div v-if="!isPermissionError" class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
 					<div class="bg-blue-50 border border-blue-100 rounded-xl p-4 flex flex-col justify-between shadow-sm">
 						<span class="text-xs font-semibold text-blue-600">{{ __('Total Sales') }}</span>
 						<span class="text-2xl font-bold text-blue-900 mt-1">{{ formatCurrency(serverTotals.total_sales) }}</span>
@@ -22,7 +22,7 @@
 				</div>
 
 				<!-- Filters Section -->
-				<div class="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 bg-gray-50/50 p-3 sm:p-4 rounded-xl border border-gray-100">
+				<div v-if="!isPermissionError" class="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 bg-gray-50/50 p-3 sm:p-4 rounded-xl border border-gray-100">
 					<div class="w-full sm:w-44">
 						<label class="block text-xs font-bold text-gray-500 mb-1 ms-1">{{ __('From Date') }}</label>
 						<Input
@@ -245,7 +245,7 @@
 
 <script setup>
 import { DEFAULT_CURRENCY, DEFAULT_LOCALE, formatCurrency as formatCurrencyUtil } from "@/utils/currency"
-import { getShiftHistoryErrorKey } from "@/utils/shiftHistoryError"
+import { getShiftHistoryErrorKey, isShiftHistoryPermissionError } from "@/utils/shiftHistoryError"
 import { Button, Dialog, Input, createResource } from "frappe-ui"
 import { ref, watch, reactive, onMounted, computed } from "vue"
 
@@ -263,6 +263,7 @@ const emit = defineEmits(["update:modelValue"])
 const show = ref(props.modelValue)
 const shifts = ref([])
 const loadError = ref("")
+const isPermissionError = ref(false)
 
 // Pagination
 const PAGE_SIZE   = 5
@@ -475,6 +476,7 @@ const shiftsResource = createResource({
 	auto: false,
 	onSuccess(response) {
 		loadError.value = ""
+		isPermissionError.value = false
 		if (response && typeof response === 'object' && !Array.isArray(response) && response.rows) {
 			shifts.value = response.rows || []
 			serverTotals.value = {
@@ -494,6 +496,7 @@ const shiftsResource = createResource({
 	onError(error) {
 		console.error("Error loading shifts:", error)
 		shifts.value = []
+		isPermissionError.value = isShiftHistoryPermissionError(error)
 		loadError.value = __(getShiftHistoryErrorKey(error))
 	},
 })
@@ -512,6 +515,7 @@ watch(
 		show.value = val
 		if (val) {
 			loadError.value = ""
+			isPermissionError.value = false
 			shiftsResource.reload()
 		}
 	},
@@ -525,6 +529,7 @@ watch(show, (val) => {
 function loadShifts() {
 	currentPage.value = 1
 	loadError.value = ""
+	isPermissionError.value = false
 	shiftsResource.reload()
 }
 
