@@ -81,7 +81,9 @@
 					<button
 						@click="$emit('sync-click')"
 						:class="[
-							'min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 sm:p-2 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors relative group touch-manipulation',
+							isOffline
+								? 'min-h-[44px] bg-amber-100 hover:bg-amber-200 active:bg-amber-300 text-amber-900 border border-amber-300 rounded-full px-2 py-1 gap-1.5 flex items-center justify-center transition-colors relative group touch-manipulation flex-shrink-0'
+								: 'min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 sm:p-2 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors relative group touch-manipulation',
 							isSyncing ? 'animate-pulse' : '',
 						]"
 						:title="
@@ -105,7 +107,7 @@
 						</svg>
 						<svg
 							v-else
-							class="w-4 h-4 sm:w-5 sm:h-5 text-orange-600"
+							class="w-4 h-4 sm:w-5 sm:h-5 text-amber-700 flex-shrink-0"
 							fill="none"
 							stroke="currentColor"
 							viewBox="0 0 24 24"
@@ -118,7 +120,13 @@
 							/>
 						</svg>
 						<span
-							v-if="pendingInvoicesCount > 0"
+							v-if="isOffline"
+							class="text-xs font-semibold leading-none whitespace-nowrap"
+						>
+							{{ formatOfflinePillLabel(__("Offline"), pendingInvoicesCount) }}
+						</span>
+						<span
+							v-if="!isOffline && pendingInvoicesCount > 0"
 							class="absolute -top-1 -end-1 bg-orange-600 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-md"
 						>
 							{{ pendingInvoicesCount }}
@@ -392,6 +400,7 @@ import StatusBadge from "@/components/common/StatusBadge.vue";
 import UserMenu from "@/components/common/UserMenu.vue";
 import LanguageSwitcher from "@/components/common/LanguageSwitcher.vue";
 import { DEFAULT_LOCALE } from "@/utils/currency";
+import { formatOfflinePillLabel } from "@/utils/offlineLabel";
 import { ref } from "vue";
 import { version } from "../../../package.json";
 
