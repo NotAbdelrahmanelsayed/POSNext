@@ -117,4 +117,13 @@ describe("isSerialInCart", () => {
 		expect(isSerialInCart([], "350136201757869")).toBe(false);
 		expect(isSerialInCart(cart, "")).toBe(false);
 	});
+
+	it("uses exact identifier matching without normalization", () => {
+		const alphaCart = [
+			{ item_code: "PHONE-2", has_serial_no: 1, serial_no: "COUNT-TRANSFER-2abb338d" },
+		];
+		expect(isSerialInCart(alphaCart, "COUNT-TRANSFER-2abb338d")).toBe(true);
+		expect(isSerialInCart(alphaCart, "count-transfer-2abb338d")).toBe(false);
+		expect(isSerialInCart(alphaCart, "COUNT-TRANSFER")).toBe(false);
+	});
 });

@@ -40,7 +40,6 @@
 							<h3 class="text-sm font-semibold text-gray-900">
 								{{ item.item_name }}
 							</h3>
-							<p class="text-xs text-gray-600">{{ item.item_code }}</p>
 						</div>
 					</div>
 				</div>
@@ -142,7 +141,7 @@
 							v-model="serialSearchQuery"
 							type="text"
 							:placeholder="__('Search serial numbers...')"
-							class="w-full px-3 py-2 ps-9 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+							class="w-full min-h-[44px] px-3 py-2 ps-9 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
 						/>
 						<svg
 							class="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"
@@ -284,11 +283,20 @@
 			</div>
 		</template>
 		<template #actions>
-			<div class="flex gap-2">
-				<Button variant="subtle" @click="show = false">
+			<div class="flex gap-2 w-full sm:w-auto">
+				<Button
+					variant="subtle"
+					class="max-sm:flex-1 max-sm:!min-h-[44px]"
+					@click="show = false"
+				>
 					{{ __("Cancel") }}
 				</Button>
-				<Button variant="solid" @click="handleConfirm" :disabled="!isValid">
+				<Button
+					variant="solid"
+					class="max-sm:flex-1 max-sm:!min-h-[44px]"
+					@click="handleConfirm"
+					:disabled="!isValid"
+				>
 					{{ __("Confirm") }}
 				</Button>
 			</div>
