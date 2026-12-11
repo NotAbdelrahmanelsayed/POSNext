@@ -91,8 +91,15 @@ def check_opening_shift(user=None):
 	shift_data = open_shifts[0]
 	data = {}
 	data["pos_opening_shift"] = frappe.get_doc("POS Opening Shift", shift_data["name"])
-	data["pos_profile"] = frappe.get_doc("POS Profile", shift_data["pos_profile"])
-	data["company"] = frappe.get_doc("Company", data["pos_profile"].company)
+	pos_profile_doc = frappe.get_doc("POS Profile", shift_data["pos_profile"])
+	pos_profile_dict = pos_profile_doc.as_dict()
+	pos_profile_dict["warehouse_name"] = (
+		frappe.get_cached_value("Warehouse", pos_profile_doc.warehouse, "warehouse_name")
+		if pos_profile_doc.warehouse
+		else None
+	)
+	data["pos_profile"] = pos_profile_dict
+	data["company"] = frappe.get_doc("Company", pos_profile_doc.company)
 	# Include server timestamp so frontend can compute shift duration
 	# without timezone mismatch (period_start_date is in server timezone)
 	data["server_now"] = str(get_datetime())
@@ -138,7 +145,14 @@ def create_opening_shift(pos_profile, company, balance_details):
 
 	data = {}
 	data["pos_opening_shift"] = new_pos_opening.as_dict()
-	data["pos_profile"] = frappe.get_doc("POS Profile", pos_profile)
+	pos_profile_doc = frappe.get_doc("POS Profile", pos_profile)
+	pos_profile_dict = pos_profile_doc.as_dict()
+	pos_profile_dict["warehouse_name"] = (
+		frappe.get_cached_value("Warehouse", pos_profile_doc.warehouse, "warehouse_name")
+		if pos_profile_doc.warehouse
+		else None
+	)
+	data["pos_profile"] = pos_profile_dict
 	data["company"] = frappe.get_doc("Company", company)
 
 	return data
