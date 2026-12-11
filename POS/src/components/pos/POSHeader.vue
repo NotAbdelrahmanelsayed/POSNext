@@ -377,9 +377,11 @@
 						:user-name="userName"
 						:profile-name="profileName"
 						:profile-image="userImage"
+						:show-customer-dues="showCustomerDues"
 						@logout="$emit('logout')"
 						@menu-opened="$emit('menu-opened')"
 						@menu-closed="$emit('menu-closed')"
+						@open-customer-dues="$emit('open-customer-dues')"
 					>
 						<template #menu-items>
 							<slot name="menu-items"></slot>
@@ -416,6 +418,7 @@ const emit = defineEmits([
 	"menu-opened",
 	"menu-closed",
 	"clear-cache",
+	"open-customer-dues",
 ]);
 
 function handleClearCacheClick() {
@@ -494,6 +497,10 @@ const props = defineProps({
 		default: false,
 	},
 	qzConnected: {
+		type: Boolean,
+		default: false,
+	},
+	showCustomerDues: {
 		type: Boolean,
 		default: false,
 	},

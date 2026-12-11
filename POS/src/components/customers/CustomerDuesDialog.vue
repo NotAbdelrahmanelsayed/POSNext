@@ -6,30 +6,30 @@
 			class="fixed inset-0 bg-black bg-opacity-50 z-[300]"
 			@click.self="handleClose"
 		>
-			<div class="fixed inset-0 flex items-center justify-center p-4">
-				<div class="w-full h-full max-w-[95vw] max-h-[95vh] bg-white rounded-lg shadow-2xl overflow-hidden flex flex-col">
+			<div class="fixed inset-0 flex items-center justify-center p-2 sm:p-4">
+				<div class="w-full h-full max-w-full sm:max-w-[95vw] max-h-[95vh] bg-white rounded-lg shadow-2xl overflow-hidden flex flex-col">
 
 					<!-- Header -->
-					<div class="flex items-center justify-between px-6 py-4 border-b bg-white flex-shrink-0">
-						<div class="flex items-center gap-3">
-							<div class="p-2 bg-gray-100 rounded-lg">
+					<div class="flex items-center justify-between gap-2 px-3 sm:px-6 py-3 sm:py-4 border-b bg-white flex-shrink-0">
+						<div class="flex items-center gap-2 sm:gap-3 min-w-0">
+							<div class="hidden sm:block p-2 bg-gray-100 rounded-lg flex-shrink-0">
 								<svg class="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/>
 								</svg>
 							</div>
-							<div>
-								<h2 class="text-xl font-bold text-gray-900">{{ __('Customer Account') }}</h2>
-								<p class="text-sm text-gray-600 mt-0.5">
+							<div class="min-w-0">
+								<h2 class="text-lg sm:text-xl font-bold text-gray-900 truncate">{{ __('Customer Account') }}</h2>
+								<p class="text-xs sm:text-sm text-gray-600 mt-0.5 truncate">
 									{{ customerName || customer }}
 								</p>
 							</div>
 						</div>
-						<div class="flex items-center gap-2">
+						<div class="flex items-center gap-1 sm:gap-2 flex-shrink-0">
 							<button
 								type="button"
 								@click="downloadStatementPdf"
 								:disabled="statementItems.length === 0"
-								class="p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+								class="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
 								:title="__('Download PDF')"
 							>
 								<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -40,7 +40,7 @@
 								type="button"
 								@click="shareViaWhatsApp"
 								:disabled="statementItems.length === 0 || !!sharingCustomer || isOffline()"
-								class="p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+								class="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
 								:title="__('Send via WhatsApp')"
 							>
 								<LoadingIndicator v-if="sharingCustomer" class="w-5 h-5"/>
@@ -53,7 +53,7 @@
 								type="button"
 								@click="downloadStatementImageToDevice"
 								:disabled="statementItems.length === 0 || !!downloadingCustomer || isOffline()"
-								class="p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+								class="hidden sm:flex min-w-[44px] min-h-[44px] items-center justify-center p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
 								:title="__('Download Image')"
 							>
 								<LoadingIndicator v-if="downloadingCustomer" class="w-5 h-5"/>
@@ -65,7 +65,7 @@
 								type="button"
 								@click="copyStatementImageToClipboard"
 								:disabled="statementItems.length === 0 || !!copyingCustomer || isOffline()"
-								class="p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+								class="hidden sm:flex min-w-[44px] min-h-[44px] items-center justify-center p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
 								:title="__('Copy Image')"
 							>
 								<LoadingIndicator v-if="copyingCustomer" class="w-5 h-5"/>
@@ -78,7 +78,7 @@
 								type="button"
 								@click="loadStatement"
 								:disabled="loading"
-								class="p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors"
+								class="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors"
 								:title="__('Refresh')"
 							>
 								<svg class="w-5 h-5" :class="{ 'animate-spin': loading }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -88,7 +88,7 @@
 							<button
 								type="button"
 								@click="handleClose"
-								class="p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors"
+								class="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors"
 								:title="__('Close')"
 							>
 								<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -99,7 +99,7 @@
 					</div>
 
 					<!-- Offline banner -->
-					<div v-if="isOffline()" class="px-6 py-2 bg-yellow-50 border-b border-yellow-200 flex items-center gap-2 text-sm text-yellow-800 flex-shrink-0">
+					<div v-if="isOffline()" class="px-4 sm:px-6 py-2 bg-yellow-50 border-b border-yellow-200 flex items-center gap-2 text-sm text-yellow-800 flex-shrink-0">
 						<svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
 						</svg>
@@ -107,7 +107,7 @@
 					</div>
 
 					<!-- Body -->
-					<div class="flex-1 overflow-y-auto">
+					<div class="flex-1 overflow-y-auto overflow-x-hidden">
 
 						<!-- Skeleton -->
 						<div v-if="loading" class="p-6 space-y-4">
@@ -120,14 +120,14 @@
 						</div>
 
 						<!-- Content -->
-						<div v-else-if="statement" class="p-6 space-y-6">
+						<div v-else-if="statement" class="p-4 sm:p-6 space-y-4 sm:space-y-6">
 
 							<!-- Tab switcher -->
 							<div class="flex p-1 bg-gray-200 rounded-lg">
 								<button
 									type="button"
 									@click="activeTab = 'statement'"
-									class="flex-1 px-4 py-2 text-sm font-semibold rounded-md transition-colors"
+									class="flex-1 min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-semibold rounded-md transition-colors"
 									:class="activeTab === 'statement' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
 								>
 									{{ __('Statement') }}
@@ -135,7 +135,7 @@
 								<button
 									type="button"
 									@click="activeTab = 'items'"
-									class="flex-1 px-4 py-2 text-sm font-semibold rounded-md transition-colors"
+									class="flex-1 min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-semibold rounded-md transition-colors"
 									:class="activeTab === 'items' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
 								>
 									{{ __('Items on Credit') }}
@@ -241,7 +241,7 @@
 										:key="chip.value"
 										type="button"
 										@click="activeFilter = chip.value"
-										class="px-3 py-1.5 text-xs font-semibold rounded-full border transition-colors"
+										class="min-h-[44px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-full border transition-colors"
 										:class="activeFilter === chip.value
 											? 'bg-orange-500 text-white border-orange-500'
 											: 'bg-white text-gray-600 border-gray-300 hover:border-orange-300 hover:text-orange-600'"
@@ -252,14 +252,14 @@
 								<div class="flex items-center gap-2">
 									<select
 										v-model="sortOrder"
-										class="text-xs font-medium border border-gray-300 rounded-lg px-2 py-1.5 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-orange-400"
+										class="min-h-[44px] sm:min-h-0 text-xs font-medium border border-gray-300 rounded-lg px-2 py-1.5 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-orange-400"
 									>
 										<option v-for="opt in sortOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
 									</select>
 									<button
 										type="button"
 										@click="expandAll"
-										class="text-xs font-semibold text-gray-500 hover:text-orange-600 transition-colors px-1.5"
+										class="min-h-[44px] sm:min-h-0 text-xs font-semibold text-gray-500 hover:text-orange-600 transition-colors px-2"
 									>
 										{{ __('Expand all') }}
 									</button>
@@ -267,7 +267,7 @@
 									<button
 										type="button"
 										@click="collapseAll"
-										class="text-xs font-semibold text-gray-500 hover:text-orange-600 transition-colors px-1.5"
+										class="min-h-[44px] sm:min-h-0 text-xs font-semibold text-gray-500 hover:text-orange-600 transition-colors px-2"
 									>
 										{{ __('Collapse all') }}
 									</button>
@@ -300,9 +300,9 @@
 														class="px-2 py-0.5 text-xs font-semibold rounded-full bg-red-100 text-red-700"
 													>{{ __('{0}d overdue', [daysOverdue(invoice)]) }}</span>
 												</div>
-												<div class="flex items-center gap-2 mt-1 text-xs text-gray-500">
-													<span class="font-mono">{{ invoice.name }}</span>
-													<span v-if="invoice.return_against">{{ __('vs {0}', [invoice.return_against]) }}</span>
+												<div class="flex items-center gap-2 mt-1 text-xs text-gray-500 flex-wrap">
+													<span class="font-medium">{{ shortInvoiceNo(invoice.name) }}</span>
+													<span v-if="invoice.return_against">{{ __('vs {0}', [shortInvoiceNo(invoice.return_against)]) }}</span>
 												</div>
 											</div>
 											<div class="text-end flex-shrink-0">
@@ -378,13 +378,13 @@
 										</div>
 
 										<!-- Row actions -->
-										<div class="flex items-center gap-2 pt-1">
+										<div class="flex flex-wrap items-center gap-2 pt-1">
 											<button
 												v-if="!invoice.is_return && invoice.outstanding_amount > 0"
 												type="button"
 												@click.stop="openSingleInvoicePayment(invoice)"
 												:disabled="isOffline()"
-												class="px-3 py-1.5 text-xs font-semibold bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+												class="min-h-[44px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
 											>
 												<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
@@ -396,7 +396,7 @@
 												type="button"
 												@click.stop="openReturnModal(invoice)"
 												:disabled="isOffline()"
-												class="px-3 py-1.5 text-xs font-semibold bg-orange-100 text-orange-700 rounded-lg hover:bg-orange-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+												class="min-h-[44px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold bg-orange-100 text-orange-700 rounded-lg hover:bg-orange-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
 												:title="__('Create Return')"
 											>
 												<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -407,7 +407,7 @@
 											<button
 												type="button"
 												@click.stop="$emit('print-invoice', invoice)"
-												class="px-3 py-1.5 text-xs font-semibold bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors flex items-center gap-1"
+												class="min-h-[44px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors flex items-center gap-1"
 											>
 												<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
@@ -418,7 +418,7 @@
 												type="button"
 												@click.stop="copyInvoiceAsImage(invoice)"
 												:disabled="isOffline() || copyingInvoice === invoice.name"
-												class="px-3 py-1.5 text-xs font-semibold bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+												class="min-h-[44px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
 												:title="__('Copy as Image')"
 											>
 												<svg v-if="copyingInvoice === invoice.name" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -482,7 +482,7 @@
 
 								<!-- Items table -->
 								<div v-if="filteredSortedCreditItems.length > 0" class="bg-white border border-gray-200 rounded-xl overflow-hidden">
-									<div class="max-h-[420px] overflow-y-auto">
+									<div class="max-h-[420px] overflow-y-auto overflow-x-auto">
 										<table class="w-full text-sm">
 											<thead class="sticky top-0 z-10">
 												<tr class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
@@ -521,7 +521,7 @@
 																	:key="inv.invoice"
 																	class="px-2.5 py-1 bg-white border border-gray-200 rounded-full text-xs font-medium text-gray-700"
 																>
-																	{{ inv.invoice }} · {{ inv.qty }} {{ item.uom }} · <span class="tabular-nums">{{ formatCurrency(inv.amount) }}</span>
+																	{{ shortInvoiceNo(inv.invoice) }} · {{ inv.qty }} {{ item.uom }} · <span class="tabular-nums">{{ formatCurrency(inv.amount) }}</span>
 																</span>
 															</div>
 														</td>
@@ -572,13 +572,13 @@
 					<!-- Sticky action footer -->
 					<div
 						v-if="statement && activeTab === 'statement' && statement.summary.total_due > 0"
-						class="flex justify-end px-6 py-3 border-t bg-white flex-shrink-0"
+						class="flex justify-end px-4 sm:px-6 py-3 border-t bg-white flex-shrink-0"
 					>
 						<button
 							type="button"
 							@click="openLumpSumPayment"
 							:disabled="isOffline() || payingLump"
-							class="px-6 py-2.5 bg-orange-500 text-white rounded-lg hover:bg-orange-600 active:bg-orange-700 transition-colors font-semibold text-sm flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+							class="w-full sm:w-auto justify-center min-h-[44px] px-6 py-2.5 bg-orange-500 text-white rounded-lg hover:bg-orange-600 active:bg-orange-700 transition-colors font-semibold text-sm flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
 						>
 							<LoadingIndicator v-if="payingLump" class="w-4 h-4"/>
 							<svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -617,7 +617,7 @@
 		:currency="currency"
 		:is-offline="false"
 		:allow-partial-payment="true"
-		:title-suffix="selectedSingleInvoice?.name || ''"
+		:title-suffix="selectedSingleInvoice ? shortInvoiceNo(selectedSingleInvoice.name) : ''"
 		@payment-completed="handleSinglePaymentCompleted"
 	/>
 
@@ -641,9 +641,10 @@ import { useShift } from "@/composables/useShift"
 import {
 	DEFAULT_CURRENCY,
 	formatCurrency as formatCurrencyUtil,
+	formatCurrencyNumber,
 } from "@/utils/currency"
 import { isOffline } from "@/utils/offline/offlineState"
-import { canCreateReturn } from "@/utils/invoice"
+import { canCreateReturn, shortInvoiceNo } from "@/utils/invoice"
 import { copyInvoiceImage } from "@/utils/invoiceImage"
 import { printCustomerStatement } from "@/utils/printCustomerStatement"
 import { useWhatsAppStatement } from "@/composables/useWhatsAppStatement"
@@ -765,7 +766,7 @@ const dueInvoicedTotal = computed(() => {
 const lumpSumTitleSuffix = computed(() => {
 	const due = statement.value?.due_invoices || []
 	if (due.length === 0) return ""
-	if (due.length <= 3) return due.map((i) => i.name).join(", ")
+	if (due.length <= 3) return due.map((i) => shortInvoiceNo(i.name)).join(", ")
 	return __("{0} invoices", [due.length])
 })
 
@@ -1128,7 +1129,11 @@ useDialogSubmit({
 })
 
 function formatCurrency(amount) {
-	return formatCurrencyUtil(Number.parseFloat(amount || 0), props.currency)
+	const num = Number.parseFloat(amount || 0)
+	if (props.currency === "EGP" && __("EGP") !== "EGP") {
+		return `${formatCurrencyNumber(num)} ${__("EGP")}`
+	}
+	return formatCurrencyUtil(num, props.currency)
 }
 
 function formatDate(dateStr) {
