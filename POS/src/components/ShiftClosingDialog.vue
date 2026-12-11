@@ -736,8 +736,10 @@
 												@update:modelValue="
 													(value) => updateClosingAmount(payment, value)
 												"
+												@focusin="handleAmountFocus"
 												type="number"
 												inputmode="decimal"
+												dir="ltr"
 												step="10"
 												min="0"
 												placeholder="0.00"
@@ -747,7 +749,7 @@
 														payment.mode_of_payment,
 													])
 												"
-												class="flex-1 text-base md:text-lg text-center font-semibold [&_input]:min-h-[44px]"
+												class="flex-1 text-base md:text-lg font-semibold [&_input]:min-h-[44px] [&_input]:text-end [&_input]:[direction:ltr]"
 											/>
 											<span class="text-xs font-medium text-gray-500 shrink-0">{{ __("EGP") }}</span>
 										</div>
@@ -937,8 +939,10 @@
 												@update:modelValue="
 													(value) => updateClosingAmount(payment, value)
 												"
+												@focusin="handleAmountFocus"
 												type="number"
 												inputmode="decimal"
+												dir="ltr"
 												step="0.01"
 												min="0"
 												placeholder="0.00"
@@ -946,7 +950,7 @@
 													showSuccessReport || submitResource.loading
 												"
 												:aria-label="`Enter actual amount for ${payment.mode_of_payment}`"
-												class="text-base md:text-lg [&_input]:min-h-[44px]"
+												class="text-base md:text-lg [&_input]:min-h-[44px] [&_input]:text-end [&_input]:[direction:ltr]"
 											/>
 											<div
 												class="text-xs text-gray-500 mt-0.5 md:mt-1 hidden sm:block"
@@ -1309,6 +1313,7 @@ import { printEODReport } from "../utils/printEod";
 import TranslatedHTML from "./common/TranslatedHTML.vue";
 import { splitPaymentRows } from "../utils/closingRows";
 import { formatProfileLabel } from "../utils/profileLabel";
+import { scrollInputIntoViewOnPhone } from "../utils/phoneScroll";
 import { useDialogSubmit } from "../composables/useDialogSubmit";
 
 const props = defineProps({
@@ -1444,6 +1449,10 @@ function updateClosingAmount(payment, value) {
 	payment.closing_amount = value;
 	payment._touched = true;
 	calculateDifference(payment);
+}
+
+function handleAmountFocus(event) {
+	scrollInputIntoViewOnPhone(event?.target);
 }
 
 const canSubmit = computed(() => {
