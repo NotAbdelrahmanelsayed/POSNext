@@ -2123,6 +2123,7 @@ import {
 import { getPaymentIconKind, shouldShowSubtotal } from "@/utils/payment";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { logger } from "@/utils/logger";
+import { canAutoFocus } from "@/utils/phoneLayout";
 import { Dialog, createResource, call } from "frappe-ui";
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { useToast } from "@/composables/useToast";
@@ -3257,6 +3258,7 @@ watch(show, (newVal) => {
 		if (props.grandTotal > 0) {
 			mobileCustomAmount.value = props.grandTotal.toFixed(2);
 			nextTick(() => {
+				if (!canAutoFocus()) return;
 				mobileAmountInputRef.value?.focus();
 				mobileAmountInputRef.value?.select();
 				firstQuickAmountBtnRef.value?.focus();

@@ -37,7 +37,7 @@
 						:placeholder="__('Search customers by name, mobile, or email...')"
 						class="w-full border border-gray-300 rounded-md ps-6 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
 						@keydown="handleKeydown"
-						autofocus
+						:autofocus="canAutoFocus()"
 						autocomplete="off"
 						:aria-label="__('Search customers')"
 					/>
@@ -222,6 +222,7 @@
 
 <script setup>
 import { useCustomerSearchStore } from "@/stores/customerSearch";
+import { canAutoFocus } from "@/utils/phoneLayout";
 import { Button, Dialog } from "frappe-ui";
 import { storeToRefs } from "pinia";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
