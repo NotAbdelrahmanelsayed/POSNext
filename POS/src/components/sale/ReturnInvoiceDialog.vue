@@ -411,7 +411,7 @@
 							:key="index"
 							@click="toggleItemSelection(item)"
 							:class="[
-								'bg-white border rounded-lg p-3 min-h-[44px] transition-all duration-200 cursor-pointer',
+								'flex-shrink-0 bg-white border rounded-lg p-3 min-h-[44px] transition-all duration-200 cursor-pointer',
 								item.selected
 									? 'border-blue-400 shadow-md bg-blue-50/30'
 									: 'border-gray-200 hover:border-gray-300 hover:shadow-sm',
@@ -532,11 +532,11 @@
 							<div class="sm:hidden flex flex-col gap-3">
 								<!-- Item Header with Checkbox and Name -->
 								<label
-									class="flex items-start gap-2 min-h-[44px] cursor-pointer"
+									class="flex items-center gap-2 min-h-[44px] cursor-pointer"
 									@click.stop
 								>
 									<span
-										class="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -ms-2.5 -mt-2 flex-shrink-0"
+										class="inline-flex items-center justify-center min-w-[44px] min-h-[44px] flex-shrink-0"
 									>
 										<input
 											type="checkbox"
@@ -607,12 +607,12 @@
 
 								<!-- Price -->
 								<div
-									class="flex items-center justify-between px-1 pt-2 border-t border-gray-100"
+									class="flex items-start justify-between gap-2 px-1 pt-2 border-t border-gray-100"
 								>
-									<span class="text-xs text-gray-600 text-start">{{
+									<span class="text-xs text-gray-600 text-start pt-1">{{
 										__("Amount:")
 									}}</span>
-									<div class="text-end flex flex-col gap-1">
+									<div class="text-end flex flex-col gap-1 min-w-0">
 										<p class="text-base font-bold text-gray-900 leading-normal">
 											{{
 												formatCurrency(
@@ -1038,7 +1038,7 @@
 						v-if="selectedItems.length > 0"
 						class="text-xs text-gray-500 flex-shrink-0 order-2 sm:order-1"
 					>
-						{{ __("{0} item(s) selected", [selectedItems.length]) }}
+						{{ formatSelectedItemsCount(selectedItems.length) }}
 					</p>
 					<div
 						class="flex gap-2 w-full sm:w-auto sm:ms-auto flex-shrink-0 order-1 sm:order-2"
@@ -1166,6 +1166,7 @@ import {
 	roundCurrency,
 } from "@/utils/currency";
 import { getInvoiceStatusColor, shortInvoiceNo } from "@/utils/invoice";
+import { formatSelectedItemsCount } from "@/utils/arabicCount";
 import { printInvoiceByName } from "@/utils/printInvoice";
 import {
 	RECENT_RETURN_LIMIT,
