@@ -146,6 +146,7 @@
 
 <script setup>
 import { useCountryCodes } from "@/composables/useCountryCodes";
+import { canAutoFocus } from "@/utils/phoneLayout";
 import { computed, onMounted, ref, watch, nextTick } from "vue";
 
 const props = defineProps({
@@ -200,7 +201,7 @@ function toggleDropdown() {
 	isOpen.value = !isOpen.value;
 	if (isOpen.value) {
 		nextTick(() => {
-			searchInputRef.value?.focus();
+			if (canAutoFocus()) searchInputRef.value?.focus();
 		});
 	}
 }
