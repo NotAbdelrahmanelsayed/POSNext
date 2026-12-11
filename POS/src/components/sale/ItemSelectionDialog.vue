@@ -200,7 +200,9 @@
 									type="number"
 									min="1"
 									step="1"
-									inputmode="numeric"
+									:inputmode="keypadOn ? 'none' : 'numeric'"
+									:readonly="keypadOn"
+									@click="switchToKeyboard"
 									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
 									@blur="validateQuantity"
 								/>
@@ -214,6 +216,7 @@
 								+
 							</button>
 						</div>
+						<NumberPad v-if="keypadOn" v-model="quantity" class="mt-3" @done="onKeypadDone" />
 
 						<!-- Quick Quantity Buttons -->
 						<div class="flex gap-2 mt-3">
@@ -287,7 +290,9 @@
 									type="number"
 									min="1"
 									step="1"
-									inputmode="numeric"
+									:inputmode="keypadOn ? 'none' : 'numeric'"
+									:readonly="keypadOn"
+									@click="switchToKeyboard"
 									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
 									@blur="validateQuantity"
 								/>
@@ -299,6 +304,7 @@
 								style="flex: 0 0 40px;"
 							>+</button>
 						</div>
+						<NumberPad v-if="keypadOn" v-model="quantity" class="mt-3" @done="onKeypadDone" />
 						<div class="flex gap-2 mt-3">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -343,7 +349,9 @@
 									type="number"
 									min="1"
 									step="1"
-									inputmode="numeric"
+									:inputmode="keypadOn ? 'none' : 'numeric'"
+									:readonly="keypadOn"
+									@click="switchToKeyboard"
 									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
 									@blur="validateQuantity"
 								/>
@@ -355,6 +363,7 @@
 								style="flex: 0 0 40px;"
 							>+</button>
 						</div>
+						<NumberPad v-if="keypadOn" v-model="quantity" class="mt-3" @done="onKeypadDone" />
 						<div class="flex gap-2 mt-3">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -480,6 +489,7 @@ import { canAutoFocus } from "@/utils/phoneLayout";
 import { createResource } from "frappe-ui";
 import { computed, nextTick, ref, watch } from "vue";
 import TranslatedHTML from "../common/TranslatedHTML.vue";
+import NumberPad from "../common/NumberPad.vue";
 import { offlineState } from "@/utils/offline/offlineState";
 import { getCachedVariants, cacheItems } from "@/utils/offline/items";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
@@ -570,6 +580,23 @@ function validateQuantity() {
 		// Round to nearest integer for UOM quantities
 		quantity.value = Math.max(1, Math.round(quantity.value));
 	}
+}
+
+// Phone-only on-screen keypad (trial). Desktop: never shown.
+const keypadOn = ref(false);
+
+function switchToKeyboard() {
+	if (!keypadOn.value) return;
+	keypadOn.value = false;
+	nextTick(() => {
+		quantityInput.value?.focus();
+		quantityInput.value?.select?.();
+	});
+}
+
+function onKeypadDone() {
+	validateQuantity();
+	confirm();
 }
 
 // Quantity counter functions
@@ -690,6 +717,7 @@ watch(
 			loadOptions();
 		}
 		if (isOpen && (props.mode === "uom" || props.mode === "simple" || props.mode === "cart-edit")) {
+			keypadOn.value = !canAutoFocus();
 			nextTick(() => {
 				setTimeout(() => {
 					if (!canAutoFocus()) return;
