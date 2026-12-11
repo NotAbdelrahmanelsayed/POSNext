@@ -26,10 +26,12 @@
 				:is-refreshing="stockStore.refreshing"
 				:silent-print-enabled="posSettingsStore.silentPrint"
 				:qz-connected="qzConnected"
+				:show-customer-dues="canAccessShiftActions"
 				@sync-click="handleSyncClick"
 				@printer-click="openHistoryDialog"
 				@refresh-click="handleRefresh"
 				@clear-cache="handleClearCache"
+				@open-customer-dues="uiStore.showCreditSalesSummary = true"
 				@logout="uiStore.showLogoutDialog = true"
 			>
 				<template #menu-items>

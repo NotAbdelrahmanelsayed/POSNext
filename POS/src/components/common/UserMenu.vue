@@ -49,6 +49,27 @@
 			<!-- Menu Items -->
 			<div class="py-1">
 				<slot name="menu-items"></slot>
+				<button
+					v-if="showCustomerDues"
+					type="button"
+					@click="handleOpenCustomerDues"
+					class="w-full text-start px-4 py-2.5 min-h-[44px] text-sm text-gray-700 hover:bg-orange-50 flex items-center gap-3 transition-colors"
+				>
+					<svg
+						class="w-5 h-5 text-orange-600"
+						fill="none"
+						stroke="currentColor"
+						viewBox="0 0 24 24"
+					>
+						<path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							stroke-width="2"
+							d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"
+						/>
+					</svg>
+					<span>{{ __("Customer Dues") }}</span>
+				</button>
 			</div>
 
 			<!-- Divider -->
@@ -208,9 +229,13 @@ const props = defineProps({
 		type: Boolean,
 		default: true,
 	},
+	showCustomerDues: {
+		type: Boolean,
+		default: false,
+	},
 });
 
-const emit = defineEmits(["logout", "menu-opened", "menu-closed"]);
+const emit = defineEmits(["logout", "menu-opened", "menu-closed", "open-customer-dues"]);
 
 const menuRef = ref(null);
 const triggerRef = ref(null);
@@ -239,6 +264,11 @@ watch(isOpen, (newValue) => {
 
 function handleMenuItemClick() {
 	isOpen.value = false;
+}
+
+function handleOpenCustomerDues() {
+	isOpen.value = false;
+	emit("open-customer-dues");
 }
 
 function handleLogout() {
