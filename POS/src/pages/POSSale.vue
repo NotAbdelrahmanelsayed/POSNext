@@ -2147,7 +2147,7 @@ async function handleShiftClosed() {
 
 function addExactSerialItem(item, exactSerial) {
 	if (isSerialInCart(cartStore.invoiceItems, exactSerial)) {
-		showWarning(__("Serial number {0} is already in cart", [exactSerial]));
+		showWarning(__("This device is already in the cart"));
 		itemsSelectorRef.value?.clearSearchAndResetInput();
 		return;
 	}

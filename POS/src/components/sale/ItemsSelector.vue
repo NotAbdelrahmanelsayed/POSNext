@@ -1127,6 +1127,7 @@ const {
 	isDesktop: computed(() => uiStore.isDesktop),
 	initialScannerEnabled: settingsStore.defaultScannerEnabled,
 	initialAutoAddEnabled: settingsStore.defaultAutoAddEnabled,
+	getCartItems: () => props.cartItems,
 });
 
 // Apply saved defaults once after settings load (guard against clobbering user clicks)

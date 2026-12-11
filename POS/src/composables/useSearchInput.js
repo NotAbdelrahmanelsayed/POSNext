@@ -3,6 +3,7 @@ import { QueuedMutex } from "@/utils/mutex";
 import { pickAutoAddItem } from "@/utils/searchAutoAdd";
 import { shouldAutoFocusSearch } from "@/utils/phoneLayout";
 import { isBarcodeLike } from "@/utils/barcodeLike";
+import { isSerialInCart } from "@/utils/imei";
 
 /**
  * Composable for search input, barcode scanning, and auto-add logic.
@@ -28,7 +29,8 @@ import { isBarcodeLike } from "@/utils/barcodeLike";
  */
 export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialogOpen,
 	isDesktop = true,
-	initialScannerEnabled = false, initialAutoAddEnabled = false }) {
+	initialScannerEnabled = false, initialAutoAddEnabled = false,
+	getCartItems = null }) {
 	// --- Reactive state (exposed) ---
 	const searchInputRef = ref(null);
 	const scannerEnabled = ref(initialScannerEnabled);
@@ -82,6 +84,13 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// Snapshot the barcode NOW from the DOM input, before anything overwrites it
 			const barcode = searchInputRef.value?.value?.trim() || itemStore.searchTerm?.trim();
 			if (!barcode) return;
+
+			if (isSerialInCart(getCartItems?.(), barcode)) {
+				showWarning(__("This device is already in the cart"));
+				clearSearchAndResetInput();
+				focusSearchInput();
+				return;
+			}
 
 			// If search results are visible, add the first one directly. Guarded
 			// to non-scanner mode: in scanner mode filteredItems can fall back to
@@ -165,6 +174,13 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 	 * @param {boolean} forceAutoAdd - When true, item is added without user click
 	 */
 	function processBarcodeScan(barcode, forceAutoAdd, { barcodeLike = true } = {}) {
+		if (isSerialInCart(getCartItems?.(), barcode)) {
+			showWarning(__("This device is already in the cart"));
+			clearSearchAndResetInput();
+			focusSearchInput();
+			return;
+		}
+
 		const shouldAutoAdd = forceAutoAdd || (scannerEnabled.value && autoAddEnabled.value);
 
 		barcodeQueue.withLock(async () => {
