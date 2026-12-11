@@ -2153,10 +2153,13 @@ function addExactSerialItem(item, exactSerial) {
 	}
 
 	cartStore.setPendingItem(item, 1);
-	const added = handleBatchSerialSelected({
-		serial_no: exactSerial,
-		quantity: 1,
-	});
+	const added = handleBatchSerialSelected(
+		{
+			serial_no: exactSerial,
+			quantity: 1,
+		},
+		{ showToast: false }
+	);
 	if (added) {
 		serialStore.setWarehouse(shiftStore.profileWarehouse);
 		serialStore.consumeSerials(item.item_code, [exactSerial]);
@@ -3080,7 +3083,7 @@ async function handleApplyOffer(offer) {
 	}
 }
 
-function handleBatchSerialSelected(batchSerial) {
+function handleBatchSerialSelected(batchSerial, { showToast = true } = {}) {
 	if (!cartStore.pendingItem) return false;
 	// Use quantity from batchSerial if provided (for multiple serial numbers), otherwise use pendingItemQty
 	const qty = batchSerial.quantity || cartStore.pendingItemQty;
@@ -3092,6 +3095,9 @@ function handleBatchSerialSelected(batchSerial) {
 	try {
 		cartStore.addItem(itemToAdd, qty, false, shiftStore.currentProfile);
 		cartStore.clearPendingItem();
+		if (showToast && batchSerial?.serial_no) {
+			showSuccess(__("Device added to cart"));
+		}
 		return true;
 	} catch (error) {
 		showError(error.message);
