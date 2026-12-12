@@ -214,30 +214,108 @@ def get_taxes(pos_profile):
 		return []
 
 
+_ERPNEXT_DEFAULT_WAREHOUSE_NAMES = frozenset(
+	{
+		"finished goods",
+		"goods in transit",
+		"stores",
+		"work in progress",
+	}
+)
+
+
+def _is_erpnext_system_warehouse(warehouse):
+	"""Return True for ERPNext's built-in non-retail/system warehouses."""
+	if not isinstance(warehouse, dict):
+		return False
+
+	warehouse_type = (warehouse.get("warehouse_type") or "").strip().lower()
+	if warehouse_type == "transit":
+		return True
+
+	for key in ("warehouse_name", "name"):
+		raw = (warehouse.get(key) or "").strip()
+		if not raw:
+			continue
+		lowered = raw.lower()
+		if lowered in _ERPNEXT_DEFAULT_WAREHOUSE_NAMES:
+			return True
+		if " - " in raw:
+			base = raw.rsplit(" - ", 1)[0].strip().lower()
+			if base in _ERPNEXT_DEFAULT_WAREHOUSE_NAMES:
+				return True
+
+	return False
+
+
+def _filter_sellable_warehouses(warehouses, *, company=None):
+	"""Keep only active, non-group, non-system warehouses for the company."""
+	seen = set()
+	result = []
+	for w in warehouses or []:
+		if not isinstance(w, dict):
+			continue
+		name = (w.get("name") or "").strip()
+		if not name or name in seen:
+			continue
+		if cint(w.get("is_group")) or cint(w.get("disabled")):
+			continue
+		if company and w.get("company") and w.get("company") != company:
+			continue
+		if _is_erpnext_system_warehouse(w):
+			continue
+		seen.add(name)
+		result.append(
+			{
+				"name": name,
+				"warehouse_name": (w.get("warehouse_name") or name).strip(),
+			}
+		)
+	return result
+
+
 @frappe.whitelist()
 def get_warehouses(pos_profile):
-	"""Get all warehouses for the company in POS Profile"""
+	"""Get sellable warehouses for a POS Profile (same company, active, non-group, scoped)."""
 	try:
 		if not pos_profile:
 			return []
 
-		# Get the company from POS Profile
-		company = frappe.db.get_value("POS Profile", pos_profile, "company")
-
-		if not company:
+		profile_info = frappe.db.get_value(
+			"POS Profile", pos_profile, ["company", "warehouse"], as_dict=True
+		)
+		if not profile_info or not profile_info.get("company"):
 			return []
 
-		# Get all active warehouses for the company
+		company = profile_info.company
+		profile_warehouse = profile_info.warehouse
+		filters = {"company": company, "disabled": 0, "is_group": 0}
+
+		if profile_warehouse:
+			wh_meta = frappe.db.get_value(
+				"Warehouse",
+				profile_warehouse,
+				["is_group", "parent_warehouse"],
+				as_dict=True,
+			)
+			if wh_meta:
+				if cint(wh_meta.is_group):
+					descendants = frappe.db.get_descendants("Warehouse", profile_warehouse) or []
+					if not descendants:
+						return []
+					filters["name"] = ["in", descendants]
+				elif wh_meta.parent_warehouse:
+					filters["parent_warehouse"] = wh_meta.parent_warehouse
+
 		warehouses = frappe.get_list(
 			"Warehouse",
-			filters={"company": company, "disabled": 0, "is_group": 0},
-			fields=["name", "warehouse_name"],
+			filters=filters,
+			fields=["name", "warehouse_name", "is_group", "disabled", "warehouse_type", "company"],
 			order_by="warehouse_name",
 			limit_page_length=0,
 		)
 
-		# Return warehouses with human-readable names
-		return warehouses
+		return _filter_sellable_warehouses(warehouses, company=company)
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "Get Warehouses Error")
 		return []
