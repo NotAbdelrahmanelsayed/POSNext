@@ -1438,10 +1438,11 @@ async function loadProductManagementPermissions() {
 	}
 }
 
-// Computed for warehouses - returns all warehouses for the company
+// Computed for warehouses - returns sellable warehouses for the profile
 const profileWarehouses = computed(() => {
 	if (warehousesList.value.length > 0) {
 		return warehousesList.value.map((w) => ({
+			...w,
 			name: w.name,
 			warehouse: w.warehouse_name || w.name,
 		}));
