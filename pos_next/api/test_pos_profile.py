@@ -51,13 +51,14 @@ class TestFilterSellableWarehouses(unittest.TestCase):
 class TestGetWarehouses(unittest.TestCase):
 	@patch("pos_next.api.pos_profile.frappe.get_list")
 	@patch("pos_next.api.pos_profile.frappe.db", new_callable=MagicMock)
-	def test_scopes_leaf_profile_warehouse_to_parent_and_excludes_defaults(self, mock_db, mock_get_list):
+	def test_leaf_profile_warehouse_keeps_all_company_branches_and_excludes_defaults(self, mock_db, mock_get_list):
 		mock_db.get_value.side_effect = [
 			MagicMock(company="نور", warehouse="فرع الهرم - المحل - نور", get=lambda k, d=None: "نور" if k == "company" else "فرع الهرم - المحل - نور"),
-			MagicMock(is_group=0, parent_warehouse="All Warehouses - نور"),
+			0,
 		]
 		mock_get_list.return_value = [
 			{"name": "Stores - نور", "warehouse_name": "Stores", "is_group": 0, "disabled": 0, "company": "نور"},
+			{"name": "المخزن الرئيسي - نور", "warehouse_name": "المخزن الرئيسي", "is_group": 0, "disabled": 0, "company": "نور"},
 			{"name": "فرع الهرم - المحل - نور", "warehouse_name": "فرع الهرم - المحل", "is_group": 0, "disabled": 0, "company": "نور"},
 			{"name": "فرع فيصل - المحل - نور", "warehouse_name": "فرع فيصل - المحل", "is_group": 0, "disabled": 0, "company": "نور"},
 		]
@@ -68,10 +69,10 @@ class TestGetWarehouses(unittest.TestCase):
 		self.assertEqual(kwargs["filters"]["company"], "نور")
 		self.assertEqual(kwargs["filters"]["is_group"], 0)
 		self.assertEqual(kwargs["filters"]["disabled"], 0)
-		self.assertEqual(kwargs["filters"]["parent_warehouse"], "All Warehouses - نور")
+		self.assertNotIn("parent_warehouse", kwargs["filters"])
 		self.assertEqual(
 			[w["name"] for w in result],
-			["فرع الهرم - المحل - نور", "فرع فيصل - المحل - نور"],
+			["المخزن الرئيسي - نور", "فرع الهرم - المحل - نور", "فرع فيصل - المحل - نور"],
 		)
 
 	@patch("pos_next.api.pos_profile.frappe.get_list")
@@ -79,7 +80,7 @@ class TestGetWarehouses(unittest.TestCase):
 	def test_expands_group_profile_warehouse_to_descendants(self, mock_db, mock_get_list):
 		mock_db.get_value.side_effect = [
 			MagicMock(company="نور", warehouse="فروع نور - نور", get=lambda k, d=None: "نور" if k == "company" else "فروع نور - نور"),
-			MagicMock(is_group=1, parent_warehouse="All Warehouses - نور"),
+			1,
 		]
 		mock_db.get_descendants.return_value = ["فرع الهرم - المحل - نور", "فرع فيصل - المحل - نور"]
 		mock_get_list.return_value = [

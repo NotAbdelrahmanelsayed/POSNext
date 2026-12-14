@@ -292,20 +292,12 @@ def get_warehouses(pos_profile):
 		filters = {"company": company, "disabled": 0, "is_group": 0}
 
 		if profile_warehouse:
-			wh_meta = frappe.db.get_value(
-				"Warehouse",
-				profile_warehouse,
-				["is_group", "parent_warehouse"],
-				as_dict=True,
-			)
-			if wh_meta:
-				if cint(wh_meta.is_group):
-					descendants = frappe.db.get_descendants("Warehouse", profile_warehouse) or []
-					if not descendants:
-						return []
-					filters["name"] = ["in", descendants]
-				elif wh_meta.parent_warehouse:
-					filters["parent_warehouse"] = wh_meta.parent_warehouse
+			is_group_warehouse = frappe.db.get_value("Warehouse", profile_warehouse, "is_group")
+			if cint(is_group_warehouse):
+				descendants = frappe.db.get_descendants("Warehouse", profile_warehouse) or []
+				if not descendants:
+					return []
+				filters["name"] = ["in", descendants]
 
 		warehouses = frappe.get_list(
 			"Warehouse",

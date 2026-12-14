@@ -583,6 +583,7 @@ const hasStock = ref(true);
 const stockBlockReason = ref("");
 const warehouseAvailableStock = ref(null);
 const isCheckingStock = ref(false);
+const stockCheckRequestId = ref(0);
 const showDiscountSection = ref(false);
 const isInitializingItem = ref(false);
 const uomRateRequestId = ref(0);
@@ -931,9 +932,14 @@ function evaluateStockAvailability() {
 		return;
 	}
 
+	const item = localItem.value;
+	const isNonStock = item.is_stock_item === 0 || item.is_stock_item === false;
+	const allowsNegative = item.allow_negative_stock === 1 || item.allow_negative_stock === true;
 	const enforceStock =
 		settingsStore.shouldEnforceStockValidation() &&
-		shouldValidateItemStock(localItem.value);
+		!isNonStock &&
+		!allowsNegative &&
+		(shouldValidateItemStock(item) || Boolean(item.has_serial_no || item.has_batch_no));
 
 	if (!enforceStock) {
 		hasStock.value = true;
@@ -956,11 +962,13 @@ function evaluateStockAvailability() {
 async function handleWarehouseChange() {
 	if (!localItem.value || !localWarehouse.value) return;
 
+	const requestId = ++stockCheckRequestId.value;
 	isCheckingStock.value = true;
 	stockBlockReason.value = "";
 	try {
 		// Check stock availability in the new warehouse
 		const availableStock = await getItemStock(localItem.value.item_code, localWarehouse.value);
+		if (requestId !== stockCheckRequestId.value) return;
 		warehouseAvailableStock.value = availableStock;
 		evaluateStockAvailability();
 
@@ -970,12 +978,15 @@ async function handleWarehouseChange() {
 			);
 		}
 	} catch (error) {
+		if (requestId !== stockCheckRequestId.value) return;
 		console.error("Error checking warehouse stock:", error);
 		warehouseAvailableStock.value = null;
 		hasStock.value = true; // Allow update if stock check fails
 		stockBlockReason.value = "";
 	} finally {
-		isCheckingStock.value = false;
+		if (requestId === stockCheckRequestId.value) {
+			isCheckingStock.value = false;
+		}
 	}
 }
 
@@ -1037,6 +1048,8 @@ function formatCurrency(amount) {
 }
 
 function updateItem() {
+	if (!hasStock.value || isCheckingStock.value) return;
+
 	// Check if rate was manually edited
 	const isRateManuallyEdited = localRate.value !== originalPriceListRate.value;
 
