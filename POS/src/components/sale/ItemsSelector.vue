@@ -112,6 +112,8 @@
 					<!-- Barcode Scan Icon and Auto-Add Toggle -->
 					<div class="absolute inset-y-0 end-0 pe-1 sm:pe-2 flex items-center gap-0.5">
 						<button
+							v-if="uiStore.isDesktop"
+							data-testid="desktop-barcode-scan-btn"
 							@click="toggleBarcodeScanner"
 							:class="[
 								'p-1 sm:p-1.5 rounded transition-[background-color] duration-75 touch-manipulation',
@@ -436,7 +438,7 @@
 		>
 			<div
 				ref="gridScrollContainer"
-				class="flex-1 overflow-y-auto p-1.5 sm:p-3"
+				class="flex-1 overflow-y-auto p-1.5 sm:p-3 pb-20 lg:pb-3"
 				style="min-height: 0"
 			>
 				<div
@@ -726,7 +728,7 @@
 		>
 			<div
 				ref="listScrollContainer"
-				class="flex-1 overflow-x-auto overflow-y-auto"
+				class="flex-1 overflow-x-auto overflow-y-auto pb-20 lg:pb-0"
 				style="min-height: 0"
 			>
 				<table
@@ -1030,6 +1032,44 @@
 		</div>
 	</div>
 
+	<!-- Phone Thumb-Zone Camera/Barcode Scan FAB -->
+	<button
+		v-if="showScanFab"
+		type="button"
+		data-testid="phone-camera-scan-fab"
+		aria-label="مسح بالكاميرا"
+		:aria-pressed="scannerEnabled ? 'true' : 'false'"
+		@click="toggleBarcodeScanner"
+		:class="[
+			'fixed z-40 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg transition-[background-color,box-shadow,transform] duration-150 touch-manipulation active:scale-95',
+			scannerEnabled
+				? 'bg-green-600 hover:bg-green-700 active:bg-green-800 ring-4 ring-green-200'
+				: 'bg-blue-600 hover:bg-blue-700 active:bg-blue-800',
+		]"
+		:style="scanFabStyle"
+	>
+		<svg
+			class="w-6 h-6"
+			fill="none"
+			stroke="currentColor"
+			viewBox="0 0 24 24"
+			aria-hidden="true"
+		>
+			<path
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				stroke-width="2"
+				d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"
+			/>
+			<path
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				stroke-width="2"
+				d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"
+			/>
+		</svg>
+	</button>
+
 	<!-- Warehouse Availability Dialog -->
 	<WarehouseAvailabilityDialog
 		v-if="warehouseDialogItem"
@@ -1061,7 +1101,11 @@ import {
 } from "@/utils/lowEndOptimizations";
 import { inStockFirst, isPhoneWidth } from "@/utils/quickCashSale";
 import { resolveSearchPlaceholder } from "@/utils/searchPlaceholder";
-import { defaultViewMode } from "@/utils/phoneLayout";
+import {
+	defaultViewMode,
+	shouldShowScanFab,
+	useScanFabPosition,
+} from "@/utils/phoneLayout";
 import { usePOSUIStore } from "@/stores/posUI";
 import { performanceConfig } from "@/utils/performanceConfig";
 import { shouldValidateItemStock } from "@/utils/stockValidator";
@@ -1075,6 +1119,14 @@ const props = defineProps({
 	currency: {
 		type: String,
 		default: DEFAULT_CURRENCY,
+	},
+	hasLocalDialogOpen: {
+		type: Boolean,
+		default: false,
+	},
+	isCameraOpen: {
+		type: Boolean,
+		default: false,
 	},
 });
 
@@ -1161,6 +1213,25 @@ const skipPageReset = ref(false); // Skip page reset when navigating via paginat
 // Warehouse availability dialog state
 const showWarehouseDialog = ref(false);
 const warehouseDialogItem = ref(null);
+
+// Phone thumb-zone scan FAB visibility and physical left/right placement
+const { scanFabLeft } = useScanFabPosition();
+const showScanFab = computed(() =>
+	shouldShowScanFab({
+		isDesktop: uiStore.isDesktop,
+		mobileActiveTab: uiStore.mobileActiveTab,
+		isAnyDialogOpen: isAnyDialogOpen.value,
+		showPaymentDialog: uiStore.showPaymentDialog,
+		showShortcutsDialog: uiStore.showShortcutsDialog,
+		isCameraOpen: props.isCameraOpen,
+		hasLocalDialogOpen: props.hasLocalDialogOpen || showWarehouseDialog.value,
+	}),
+);
+const scanFabStyle = computed(() => ({
+	bottom: "calc(1rem + env(safe-area-inset-bottom, 0px))",
+	left: scanFabLeft.value ? "16px" : "auto",
+	right: scanFabLeft.value ? "auto" : "16px",
+}));
 
 // Infinite scroll refs
 const gridScrollContainer = ref(null);

@@ -408,6 +408,7 @@
 								:pos-profile="shiftStore.profileName"
 								:cart-items="cartStore.invoiceItems"
 								:currency="shiftStore.profileCurrency"
+								:has-local-dialog-open="hasAnyLocalDialogOpen"
 								@item-selected="handleItemSelected"
 								@show-shortcuts="uiStore.showShortcutsDialog = true"
 							/>
@@ -1389,6 +1390,19 @@ const invoiceHistoryData = ref([]);
 
 // Shift History dialog
 const showShiftHistoryDialog = ref(false);
+
+const hasAnyLocalDialogOpen = computed(
+	() =>
+		showClearCacheDialog.value ||
+		showPromotionManagement.value ||
+		showProductManagement.value ||
+		showPOSSettings.value ||
+		showStockLookup.value ||
+		showInvoiceManagement.value ||
+		showCustomerDues.value ||
+		showInvoiceDetail.value ||
+		showShiftHistoryDialog.value,
+);
 
 // Stock sync status
 const isStockSyncActive = ref(false);

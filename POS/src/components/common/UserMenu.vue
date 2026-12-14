@@ -57,6 +57,35 @@
 			<!-- Additional Actions -->
 			<slot name="additional-actions"></slot>
 
+			<!-- Phone Scan Button Position - Mobile Only -->
+			<div class="lg:hidden">
+				<hr class="my-2 border-gray-100" />
+				<button
+					type="button"
+					role="switch"
+					:aria-checked="scanFabLeft ? 'true' : 'false'"
+					data-testid="scan-fab-left-toggle"
+					@click.stop="toggleScanFabLeft"
+					class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center justify-between gap-3 transition-colors"
+				>
+					<span>زر الكاميرا على اليسار</span>
+					<span
+						:class="[
+							'inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors',
+							scanFabLeft ? 'bg-blue-600' : 'bg-gray-300',
+						]"
+						aria-hidden="true"
+					>
+						<span
+							:class="[
+								'block h-4 w-4 rounded-full bg-white shadow transition-transform',
+								scanFabLeft ? 'translate-x-4 rtl:-translate-x-4' : 'translate-x-0',
+							]"
+						></span>
+					</span>
+				</button>
+			</div>
+
 			<!-- Language Switcher - Mobile Only -->
 			<div class="md:hidden">
 				<hr class="my-2 border-gray-100" />
@@ -162,6 +191,7 @@
 <script setup>
 import { computed, h, onUnmounted, ref, watch } from "vue";
 import { useLocale } from "@/composables/useLocale";
+import { useScanFabPosition } from "@/utils/phoneLayout";
 
 // Avatar Sub-component
 const Avatar = (props) => {
@@ -186,6 +216,7 @@ const Avatar = (props) => {
 };
 
 const { locale, supportedLocales, changeLocale } = useLocale();
+const { scanFabLeft, toggleScanFabLeft } = useScanFabPosition();
 
 const props = defineProps({
 	userName: {

@@ -1,3 +1,82 @@
+import { ref } from "vue";
+
+export const SCAN_FAB_LEFT_KEY = "raff-scan-fab-left";
+
+function resolveStorage(storage) {
+	if (storage !== undefined) return storage;
+	try {
+		return typeof window !== "undefined" ? window.localStorage : null;
+	} catch {
+		return null;
+	}
+}
+
+export function readScanFabLeft(storage) {
+	try {
+		const store = resolveStorage(storage);
+		if (!store) return false;
+		const raw = store.getItem(SCAN_FAB_LEFT_KEY);
+		return raw === "1" || raw === "true";
+	} catch {
+		return false;
+	}
+}
+
+export function writeScanFabLeft(isLeft, storage) {
+	try {
+		const store = resolveStorage(storage);
+		if (!store) return;
+		store.setItem(SCAN_FAB_LEFT_KEY, isLeft ? "1" : "0");
+	} catch {
+		// Ignore storage quota / private mode errors.
+	}
+}
+
+/**
+ * Visibility gate for the phone thumb-zone camera/barcode scan FAB.
+ * Phone layout only (!isDesktop), POS item screen only, hidden whenever any
+ * dialog, the payment screen, or the camera scanner is open.
+ */
+export function shouldShowScanFab({
+	isDesktop = false,
+	mobileActiveTab = "items",
+	isAnyDialogOpen = false,
+	showPaymentDialog = false,
+	showShortcutsDialog = false,
+	isCameraOpen = false,
+	hasLocalDialogOpen = false,
+} = {}) {
+	if (isDesktop) return false;
+	if (mobileActiveTab !== "items") return false;
+	if (isAnyDialogOpen || showPaymentDialog || showShortcutsDialog || hasLocalDialogOpen) {
+		return false;
+	}
+	if (isCameraOpen) return false;
+	return true;
+}
+
+const sharedScanFabLeft = ref(false);
+
+export function useScanFabPosition() {
+	sharedScanFabLeft.value = readScanFabLeft();
+
+	function setScanFabLeft(next) {
+		const normalized = Boolean(next);
+		sharedScanFabLeft.value = normalized;
+		writeScanFabLeft(normalized);
+	}
+
+	function toggleScanFabLeft() {
+		setScanFabLeft(!sharedScanFabLeft.value);
+	}
+
+	return {
+		scanFabLeft: sharedScanFabLeft,
+		setScanFabLeft,
+		toggleScanFabLeft,
+	};
+}
+
 /**
  * Phone layout decisions (phone layout = !uiStore.isDesktop).
  *
