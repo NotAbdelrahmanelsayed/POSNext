@@ -80,4 +80,29 @@ describe("UserMenu", () => {
 
 		expect(w.find(".z-\\[250\\]").exists()).toBe(true);
 	});
+
+	it("toggles «زر الكاميرا على اليسار» and remembers it in localStorage", async () => {
+		localStorage.removeItem("raff-scan-fab-left");
+		const w = mountMenu();
+		await w.find("button").trigger("click");
+
+		const toggle = w.find('[data-testid="scan-fab-left-toggle"]');
+		expect(toggle.exists()).toBe(true);
+		expect(toggle.text()).toContain("زر الكاميرا على اليسار");
+		expect(toggle.attributes("aria-checked")).toBe("false");
+
+		await toggle.trigger("click");
+		expect(toggle.attributes("aria-checked")).toBe("true");
+		expect(localStorage.getItem("raff-scan-fab-left")).toBe("1");
+
+		// Remount to confirm the left setting is remembered
+		w.unmount();
+		const w2 = mountMenu();
+		await w2.find("button").trigger("click");
+		expect(
+			w2.find('[data-testid="scan-fab-left-toggle"]').attributes("aria-checked"),
+		).toBe("true");
+
+		localStorage.removeItem("raff-scan-fab-left");
+	});
 });
