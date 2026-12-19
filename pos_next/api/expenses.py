@@ -128,9 +128,7 @@ def validate_expense_amount(amount, pos_profile, pos_opening_shift=None):
 	if flt(amount) <= 0:
 		frappe.throw(_("Amount must be greater than zero"))
 
-	maximum_amount = flt(
-		frappe.db.get_value("POS Profile", pos_profile, "posa_maximum_expense_amount")
-	)
+	maximum_amount = flt(frappe.db.get_value("POS Profile", pos_profile, "posa_maximum_expense_amount"))
 	if maximum_amount <= 0:
 		return
 
@@ -402,3 +400,36 @@ def get_pos_expenses(pos_opening_shift):
 		)
 		for expense in expenses
 	]
+
+
+_JE_BROADER_ROLES = frozenset(
+	{
+		"System Manager",
+		"Accounts Manager",
+		"Accounts User",
+		"Auditor",
+	}
+)
+
+
+def get_journal_entry_permission_query_conditions(user=None):
+	"""Limit Nexus POS Manager JE lists to POS expenses (posa_is_pos_expense = 1).
+
+	The Custom DocPerm fixture grants Nexus POS Manager read/report/print/export
+	on Journal Entry so the POS Expense Report can run. Without this filter that
+	grant would expose the full general ledger.
+	"""
+	if not user:
+		user = frappe.session.user
+
+	if user == "Administrator":
+		return None
+
+	roles = set(frappe.get_roles(user))
+	if "Nexus POS Manager" not in roles:
+		return None
+
+	if roles & _JE_BROADER_ROLES:
+		return None
+
+	return "`tabJournal Entry`.`posa_is_pos_expense` = 1"

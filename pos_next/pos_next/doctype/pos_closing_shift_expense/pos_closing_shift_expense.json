@@ -8,7 +8,9 @@
   "expense_account",
   "amount",
   "employee",
-  "remarks"
+  "remarks",
+  "journal_entry",
+  "cashier"
  ],
  "fields": [
   {
@@ -16,7 +18,8 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Expense Account",
-   "read_only": 1
+   "read_only": 1,
+   "options": "Account"
   },
   {
    "fieldname": "amount",
@@ -38,6 +41,22 @@
    "in_list_view": 1,
    "label": "Remarks",
    "read_only": 1
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Journal Entry",
+   "options": "Journal Entry",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cashier",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Cashier",
+   "read_only": 1,
+   "description": "Display name of the user who recorded the expense (Journal Entry owner). Display-only, not a Link — cashiers are often not resolvable via a User Link for other users."
   }
  ],
  "istable": 1,

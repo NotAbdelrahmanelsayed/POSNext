@@ -302,6 +302,16 @@
 											<span v-else-if="invoice.outstanding_amount > 0" class="px-1.5 py-0.5 text-xs font-medium bg-amber-100 text-amber-800 rounded">
 												{{ Number(invoice.grand_total) > 0 ? __('Partially Paid') : __('On Account') }}
 											</span>
+											<span
+												v-else-if="invoice.outstanding_amount > 0"
+												class="px-1.5 py-0.5 text-xs font-medium bg-amber-100 text-amber-800 rounded"
+											>
+												{{
+													Number(invoice.collected_amount) > 0
+														? __("Partially Paid")
+														: __("On Account")
+												}}
+											</span>
 										</div>
 										<span :class="['text-sm font-semibold', invoice.is_return ? 'text-red-700' : 'text-gray-900']">
 											{{ formatCurrency(invoice.grand_total) }}
@@ -1632,6 +1642,27 @@ const totalTax = computed(() => {
 const grossSales = computed(() => {
 	if (!closingData.value) return 0;
 	return closingData.value.sales_total ?? closingData.value.grand_total ?? 0;
+});
+
+// Sum a cash-basis field off the invoice rows.  The header fields are dropped
+// from as_dict() until `bench migrate` adds them to the doctype, so between
+// deploy and migrate the rows are the only source — and they always carry it.
+function sumTransactions(field) {
+	const rows = closingData.value?.pos_transactions;
+	if (!Array.isArray(rows)) return 0;
+	return rows.reduce((sum, r) => sum + Number(r[field] || 0), 0);
+}
+
+// Money actually taken during the shift.
+const collectedAmount = computed(() => {
+	if (!closingData.value) return 0;
+	return Number(closingData.value.collected_amount ?? sumTransactions("collected_amount"));
+});
+
+// Invoiced value still owed by customers (credit and partially-paid sales).
+const outstandingTotal = computed(() => {
+	if (!closingData.value) return 0;
+	return Number(closingData.value.outstanding_total ?? sumTransactions("outstanding_amount"));
 });
 const getTotalExpected = computed(() => {
 	if (!closingData.value || !closingData.value.payment_reconciliation) return 0;

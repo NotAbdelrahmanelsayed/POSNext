@@ -1,6 +1,7 @@
 <template>
-	<div class="bg-white shadow-sm sticky top-0 z-[200]">
-		<div class="flex py-2 sm:py-3">
+	<div class="bg-white border-b border-gray-200 sticky top-0 z-[200]">
+		<!-- One 52px bar: brand, clock and shift, then status and account controls -->
+		<div class="flex h-[52px]">
 			<!-- POS Icon - Aligned with Management Sidebar (64px) -->
 			<div class="w-16 flex-shrink-0 flex items-center justify-center">
 				<button
@@ -22,28 +23,24 @@
 			>
 				<!-- Left Side: Brand Info -->
 				<div class="flex items-center gap-1 sm:gap-4 min-w-0 flex-1 overflow-hidden">
-					<div class="min-w-0 flex-shrink overflow-hidden">
-						<div class="flex items-center gap-1 sm:gap-2">
-							<h1
-								class="text-xs sm:text-base font-bold text-gray-900 truncate flex-shrink"
-							>
-								{{ "POS Next" }}
-							</h1>
-							<span
-								class="hidden sm:inline-flex relative items-center px-1 sm:px-2 py-0.5 text-[8px] sm:text-[10px] font-bold bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-md shadow-sm hover:shadow-md transition-shadow flex-shrink-0"
-							>
-								<span
-									class="absolute inset-0 bg-white/20 rounded-md animate-pulse"
-								></span>
-								<span class="relative">v{{ appVersion }}</span>
-							</span>
-						</div>
-						<p
+					<div class="min-w-0 flex-shrink overflow-hidden flex items-baseline gap-2">
+						<h1
+							class="text-pos-sm sm:text-pos-md font-bold text-pos-ink truncate flex-shrink"
+						>
+							{{ "POS Next" }}
+						</h1>
+						<span
+							class="hidden sm:inline text-xs font-medium text-gray-500 tabular-nums flex-shrink-0"
+							dir="ltr"
+							>v{{ appVersion }}</span
+						>
+						<span
 							v-if="profileName"
-							class="text-[9px] sm:text-xs text-gray-500 truncate hidden sm:block mt-0.5"
+							dir="auto"
+							class="text-pos-sm text-gray-600 truncate hidden sm:inline border-s border-gray-300 ps-2"
 						>
 							{{ profileName }}
-						</p>
+						</span>
 					</div>
 
 					<!-- Time and Shift Duration - Compact on mobile -->
@@ -69,9 +66,10 @@
 
 					<!-- Mobile Time Display - Very compact -->
 					<div
-						class="flex lg:hidden items-center text-[10px] text-gray-600 font-medium flex-shrink-0 ms-1"
+						class="flex lg:hidden items-center text-xs text-gray-600 font-medium flex-shrink-0 ms-1 tabular-nums"
+						dir="ltr"
 					>
-						<span class="hidden xs:inline whitespace-nowrap">{{ currentTime }}</span>
+						<span class="hidden sm:inline whitespace-nowrap">{{ currentTime }}</span>
 					</div>
 				</div>
 
@@ -153,7 +151,7 @@
 							</svg>
 							<svg
 								v-if="cacheSyncing || isRefreshing"
-								class="w-4 h-4 sm:w-5 sm:h-5 absolute top-2 start-2 animate-spin opacity-70"
+								class="w-4 h-4 sm:w-5 sm:h-5 absolute inset-0 m-auto animate-spin opacity-70"
 								fill="none"
 								stroke="currentColor"
 								viewBox="0 0 24 24"
@@ -341,6 +339,7 @@
 									: __('Print Invoice')
 							"
 							@click="$emit('printer-click')"
+							class="min-h-target min-w-target flex items-center justify-center"
 						/>
 						<span
 							v-if="silentPrintEnabled"
