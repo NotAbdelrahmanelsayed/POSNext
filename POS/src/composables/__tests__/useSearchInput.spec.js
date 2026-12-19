@@ -48,7 +48,7 @@ describe("useSearchInput Enter on a name search", () => {
 		const { onItemFound, showWarning, type, press } = setup();
 		type("شيبسي");
 		press("Enter");
-		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(chipsy, false));
+		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(chipsy, false, "شيبسي"));
 		expect(showWarning).not.toHaveBeenCalled();
 	});
 
@@ -69,7 +69,7 @@ describe("useSearchInput Enter on a name search", () => {
 		const { onItemFound, type, press } = setup({ results: [], barcodeItem: lays });
 		type("6221");
 		press("Enter");
-		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(lays, false));
+		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(lays, false, "6221"));
 	});
 
 	it("tells the cashier what to do when nothing matches", async () => {
@@ -93,7 +93,7 @@ describe("useSearchInput keyboard navigation", () => {
 		press("ArrowUp");
 		expect(search.highlightedCode.value).toBe("CHIPSY");
 		press("Enter");
-		expect(onItemFound).toHaveBeenCalledWith(chipsy, false);
+		expect(onItemFound).toHaveBeenCalledWith(chipsy, false, "chips");
 		expect(search.highlightedCode.value).toBe(null);
 	});
 

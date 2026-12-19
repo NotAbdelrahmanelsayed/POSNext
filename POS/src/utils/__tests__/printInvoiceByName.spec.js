@@ -16,6 +16,8 @@ describe("printInvoiceByName", () => {
 
 	beforeEach(() => {
 		call.mockReset();
+		call.mockImplementation(async (method) => method === "pos_next.api.invoices.get_invoice"
+			? { name: "ACC-SINV-1", items: [] } : {});
 		open = vi.fn().mockReturnValue({});
 		vi.stubGlobal("open", open);
 		vi.stubGlobal("window", { open, __: undefined });
@@ -26,10 +28,10 @@ describe("printInvoiceByName", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("opens the receipt without any request when the print format is known", async () => {
+	it("fetches the invoice before opening a known browser print format", async () => {
 		await printInvoiceByName("ACC-SINV-1", "POS Next Receipt", "Main Head");
 
-		expect(call).not.toHaveBeenCalled();
+		expect(call).toHaveBeenCalledWith("pos_next.api.invoices.get_invoice", { invoice_name: "ACC-SINV-1" });
 		expect(open).toHaveBeenCalledTimes(1);
 		const url = new URL(open.mock.calls[0][0], "http://pos.local");
 		expect(url.pathname).toBe("/printview");
@@ -73,7 +75,7 @@ describe("printInvoiceByName", () => {
 
 		await printInvoiceByName("ACC-SINV-1");
 
-		expect(call).toHaveBeenCalledTimes(2);
+		expect(call).toHaveBeenCalledTimes(3);
 		const url = new URL(open.mock.calls[0][0], "http://pos.local");
 		expect(url.searchParams.get("format")).toBe("Custom");
 	});

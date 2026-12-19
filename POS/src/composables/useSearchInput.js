@@ -1,6 +1,5 @@
 import { computed, ref, watch, nextTick, onUnmounted, unref } from "vue";
 import { QueuedMutex } from "@/utils/mutex";
-import { pickAutoAddItem } from "@/utils/searchAutoAdd";
 import { shouldAutoFocusSearch } from "@/utils/phoneLayout";
 import { isBarcodeLike } from "@/utils/barcodeLike";
 import { isSerialInCart } from "@/utils/imei";
@@ -114,13 +113,11 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 				return;
 			}
 
-			// If search results are visible, add the first one directly. Guarded
-			// to non-scanner mode: in scanner mode filteredItems can fall back to
-			// the wrong cached item, so always do a barcode lookup there.
-			// Name search prefers the first in-stock hit (exact barcode keeps priority).
-			const firstResult = itemStore.filteredItems?.[highlightedIndex.value] || pickAutoAddItem(itemStore.filteredItems, barcode);
-			if (!scannerEnabled.value && firstResult && itemStore.searchTerm) {
-				onItemFound(firstResult, autoAddEnabled.value, barcode);
+			// Only an explicit keyboard selection bypasses exact barcode lookup.
+			const visibleItems = [...(itemStore.filteredItems || [])];
+			const selected = visibleItems[highlightedIndex.value];
+			if (!scannerEnabled.value && selected && itemStore.searchTerm) {
+				onItemFound(selected, autoAddEnabled.value, barcode);
 				clearSearchAndResetInput();
 				focusSearchInput();
 				return;
@@ -135,7 +132,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 				itemStore.clearSearch();
 				if (searchInputRef.value) searchInputRef.value.value = "";
 			}
-			processBarcodeScan(barcode, autoAddEnabled.value, { barcodeLike });
+			processBarcodeScan(barcode, autoAddEnabled.value, { barcodeLike, visibleItems });
 			return;
 		}
 		// All other keys: no special handling needed.
@@ -197,9 +194,9 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 	 *
 	 * @param {string}  barcode      - Pre-captured barcode value
 	 * @param {boolean} forceAutoAdd - When true, item is added without user click
-	 * @param {Array}   [visibleItems] - Results that were visible when Enter was pressed
+	 * @param {Object}  options - Barcode classification and snapshotted visible results
 	 */
-	function processBarcodeScan(barcode, forceAutoAdd, { barcodeLike = true } = {}) {
+	function processBarcodeScan(barcode, forceAutoAdd, { barcodeLike = true, visibleItems = [] } = {}) {
 		if (isSerialInCart(getCartItems?.(), barcode)) {
 			beepError();
 			showWarning(__("This device is already in the cart"));
@@ -231,9 +228,15 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 				console.error("Barcode API error:", error);
 			}
 
-			// Non-barcode text (e.g. a typed item name): keep the search text
-			// and filtered list without showing a barcode-not-found toast.
 			if (!barcodeLike) {
+				if (visibleItems.length === 1) {
+					onItemFound(visibleItems[0], shouldAutoAdd, barcode);
+					clearSearchAndResetInput();
+				} else {
+					showWarning(visibleItems.length
+						? __("Several items match «{0}». Please select an item.", [barcode])
+						: __("No item matches «{0}». Search by name or scan the barcode again.", [barcode]));
+				}
 				return;
 			}
 
