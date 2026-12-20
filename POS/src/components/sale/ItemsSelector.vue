@@ -619,8 +619,8 @@
 										'px-2 sm:px-2.5 py-1 sm:py-1 text-[10px] sm:text-xs font-bold',
 										'border-2 border-white cursor-pointer select-none',
 										'hover:scale-110 hover:shadow-xl transition-all duration-200',
-										getStockStatus(item.actual_qty ?? item.stock_qty ?? 0).color,
-										getStockStatus(item.actual_qty ?? item.stock_qty ?? 0).textColor,
+						getItemStockStatus(item).color,
+						getItemStockStatus(item).textColor,
 									]"
 									:title="__('Check availability in other warehouses')"
 								>
@@ -1285,6 +1285,24 @@ const totalPages = computed(() => {
 	if (!filteredItems.value) return 0;
 	return Math.ceil(filteredItems.value.length / itemsPerPage.value);
 });
+
+function getPaginationRange() {
+	const range = [];
+	const total = totalPages.value;
+	const current = currentPage.value;
+	const delta = 2;
+
+	if (total <= 7) {
+		for (let i = 1; i <= total; i++) range.push(i);
+	} else if (current <= 3) {
+		for (let i = 1; i <= 5; i++) range.push(i);
+	} else if (current >= total - 2) {
+		for (let i = total - 4; i <= total; i++) range.push(i);
+	} else {
+		for (let i = current - delta; i <= current + delta; i++) range.push(i);
+	}
+	return range;
+}
 
 const SEARCH_PLACEHOLDERS = Object.freeze({
 	auto: __("Auto-Add ON - Type or scan barcode"),
