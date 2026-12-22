@@ -343,6 +343,8 @@ def get_item_detail(item, doc=None, warehouse=None, price_list=None, company=Non
 	res = erpnext_get_item_details(args, doc)
 
 	if item.get("is_stock_item") and warehouse:
+		# The item list shows a stock figure only for a row marked as a stock item
+		res["is_stock_item"] = 1
 		res["actual_qty"] = get_stock_availability(item_code, warehouse)
 
 	res["max_discount"] = item_data.get("max_discount")

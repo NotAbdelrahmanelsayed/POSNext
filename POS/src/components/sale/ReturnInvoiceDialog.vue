@@ -133,9 +133,11 @@
 							@keydown.enter.self="openReturnModal(invoice)"
 							class="w-full flex-shrink-0 text-start bg-white border border-gray-200 rounded-lg px-3 py-2.5 min-h-[44px] hover:border-blue-400 hover:bg-blue-50/30 active:bg-blue-50 cursor-pointer transition-all"
 						>
-							<div class="flex items-center justify-between gap-2 sm:gap-3">
+							<div
+								class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3"
+							>
 								<!-- Invoice Info (Start Side) -->
-								<div class="flex-1 min-w-0">
+								<div class="sm:flex-1 min-w-0">
 									<div class="flex items-center gap-2 flex-wrap">
 										<h4 class="text-sm font-bold text-gray-900">
 											{{ shortInvoiceNo(invoice.name) }}
@@ -160,8 +162,10 @@
 									</p>
 								</div>
 								<!-- Amount, Time & Reprint (End Side) -->
-								<div class="flex items-center gap-2 flex-shrink-0">
-									<div class="text-end">
+								<div
+									class="flex items-center justify-between sm:justify-start gap-2 flex-shrink-0"
+								>
+									<div class="text-start sm:text-end">
 										<p class="text-sm font-bold text-gray-900">
 											{{ formatCurrency(invoice.grand_total) }}
 										</p>
@@ -445,6 +449,12 @@
 										{{ item.item_name }}
 									</h4>
 									<p
+										v-if="item.serial_no"
+										class="text-xs text-gray-600 mt-0.5 break-words"
+									>
+										<span dir="ltr">{{ formatSerialNumbers(item.serial_no) }}</span>
+									</p>
+									<p
 										v-if="item.already_returned > 0"
 										class="text-xs text-amber-600 mt-0.5"
 									>
@@ -562,6 +572,14 @@
 										>
 											{{ item.item_name }}
 										</h4>
+										<p
+											v-if="item.serial_no"
+											class="text-xs text-gray-600 mt-1 break-words"
+										>
+											<span dir="ltr">{{
+												formatSerialNumbers(item.serial_no)
+											}}</span>
+										</p>
 										<p
 											v-if="item.already_returned > 0"
 											class="text-xs text-amber-600 mt-1"
@@ -1183,6 +1201,7 @@ import {
 	formatCurrency as formatCurrencyUtil,
 	roundCurrency,
 } from "@/utils/currency";
+import { formatSerialNumbers } from "@/utils/imei";
 import { getInvoiceStatusColor, shortInvoiceNo } from "@/utils/invoice";
 import { formatSelectedItemsCount } from "@/utils/arabicCount";
 import { printInvoiceByName } from "@/utils/printInvoice";
@@ -1793,14 +1812,15 @@ function queueServerSearch(searchTerm) {
 watch(normalizedSearchTerm, queueServerSearch);
 
 // Auto-populate payment amount when return total changes (single payment only)
-watch(returnTotal, (newTotal) => {
-	if (!returnModal.visible || !showDialog.value || isOriginalCreditSale.value) return;
-	if (refundPayments.value.length !== 1 || newTotal <= 0) return;
+function syncSingleRefund() {
+	if (!returnModal.visible || isOriginalCreditSale.value) return;
+	if (refundPayments.value.length !== 1 || returnTotal.value <= 0) return;
 
 	refundPayments.value[0].amount = isPartiallyPaid.value
-		? roundCurrency(maxRefundableAmount.value)
-		: newTotal;
-});
+		? maxRefundableAmount.value
+		: returnTotal.value;
+}
+watch(returnTotal, syncSingleRefund);
 
 // Methods
 function extractErrorMessage(error, fallbackMessage = __("Failed to create return invoice")) {
@@ -1840,7 +1860,9 @@ function normalizeItemQuantity(item) {
 	const maxQuantity = Number(item.quantity) || 0;
 	const currentQuantity = Number(item.return_qty);
 	const validQuantity = Number.isFinite(currentQuantity) ? currentQuantity : 1;
-	item.return_qty = Math.max(1, Math.min(validQuantity, maxQuantity || validQuantity));
+	// Less than one may be left of an item sold by weight or length
+	const minQuantity = maxQuantity ? Math.min(1, maxQuantity) : 1;
+	item.return_qty = Math.max(minQuantity, Math.min(validQuantity, maxQuantity || validQuantity));
 }
 
 function validateSelectedItems() {
@@ -1918,6 +1940,8 @@ function initializePaymentsFromInvoice() {
 			},
 		];
 	}
+	// The original payment is more than what is left to refund after an earlier return
+	syncSingleRefund();
 }
 
 // Resource for checking invoice return validity (defined early for use in helpers)
