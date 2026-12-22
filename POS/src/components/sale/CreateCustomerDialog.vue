@@ -65,6 +65,7 @@
 							</label>
 							<Input
 								v-model="customerData.custom_first_name"
+								@input="customerData.custom_first_name = $event"
 								type="text"
 								:placeholder="__('First name')"
 								data-testid="customer-first-name"
@@ -77,6 +78,7 @@
 							</label>
 							<Input
 								v-model="customerData.custom_last_name"
+								@input="customerData.custom_last_name = $event"
 								type="text"
 								:placeholder="__('Last name')"
 								data-testid="customer-last-name"
