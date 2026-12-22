@@ -22,32 +22,39 @@ BARCODE = "PNXT-ri-000123"
 
 
 class _FakeQuery:
-	"""Rows 0..count-1, read with limit and offset like the real query."""
+	"""Rows 0..count-1, read after a position and with a limit like the real query."""
 
 	def __init__(self, count):
-		self.rows = [{"name": f"S-{i}"} for i in range(count)]
-		self.offsets = []
+		self.rows = [
+			{"name": f"S-{i}", "posting_date": "2026-01-10", "creation": "2026-01-10 10:00:00.000001"}
+			for i in range(count)
+		]
+		self.start = 0
 		self.size = 0
+		self.reads = 0
+
+	def where(self, position):
+		self.start = int(position[2].removeprefix("S-")) + 1
+		return self
 
 	def limit(self, size):
 		self.size = size
 		return self
 
-	def offset(self, start):
-		self.offsets.append(start)
-		return self
-
 	def run(self, as_dict=True):
-		start = self.offsets[-1]
-		return [dict(row) for row in self.rows[start : start + self.size]]
+		self.reads += 1
+		return [dict(row) for row in self.rows[self.start : self.start + self.size]]
 
 
 class TestPagePastReturnedInvoices(_HistoryBase):
 	def _page(self, count, returned, **kwargs):
 		query = _FakeQuery(count)
 		names = {f"S-{i}" for i in returned}
-		with patch.object(
-			invoices, "_filter_fully_returned", lambda rows: [r for r in rows if r["name"] not in names]
+		with (
+			patch.object(
+				invoices, "_filter_fully_returned", lambda rows: [r for r in rows if r["name"] not in names]
+			),
+			patch.object(invoices, "_after_position", lambda position: position),
 		):
 			page = invoices._page_returnable(query, **kwargs)
 		return query, page, [row["name"] for row in page["invoices"]]
@@ -57,7 +64,7 @@ class TestPagePastReturnedInvoices(_HistoryBase):
 
 		self.assertEqual(names, ["S-200", "S-201"])
 		self.assertTrue(page["has_more"])
-		self.assertEqual(page["next_start"], 202)
+		self.assertEqual(json.loads(page["next_cursor"])[2], "S-201")
 
 	def test_no_more_when_only_returned_invoices_are_left(self):
 		_query, page, names = self._page(150, range(2, 150), limit=2)
@@ -76,11 +83,11 @@ class TestPagePastReturnedInvoices(_HistoryBase):
 		query, page, names = self._page(scan + 5, range(0, scan), limit=2)
 
 		self.assertEqual(names, [])
-		self.assertEqual(len(query.offsets), invoices.RETURN_SCAN_MAX)
-		self.assertTrue(page["has_more"])  # not finished: go on from next_start
-		self.assertEqual(page["next_start"], scan)
+		self.assertEqual(query.reads, invoices.RETURN_SCAN_MAX)
+		self.assertTrue(page["has_more"])  # not finished: go on from next_cursor
+		self.assertEqual(json.loads(page["next_cursor"])[2], f"S-{scan - 1}")
 
-		_query, page, names = self._page(scan + 5, range(0, scan), start=scan, limit=2)
+		_query, page, names = self._page(scan + 5, range(0, scan), cursor=page["next_cursor"], limit=2)
 		self.assertEqual(names, [f"S-{scan}", f"S-{scan + 1}"])
 
 	def test_the_page_size_is_kept_between_1_and_the_maximum(self):
@@ -89,11 +96,11 @@ class TestPagePastReturnedInvoices(_HistoryBase):
 
 	def test_pages_follow_each_other_without_gaps_or_repeats(self):
 		returned = [0, 1, 5, 6, 7, 11]
-		seen, start, more = [], 0, True
+		seen, cursor, more = [], "", True
 		for _request in range(20):
-			_query, page, names = self._page(12, returned, start=start, limit=2)
+			_query, page, names = self._page(12, returned, cursor=cursor, limit=2)
 			seen += names
-			start, more = page["next_start"], page["has_more"]
+			cursor, more = page["next_cursor"], page["has_more"]
 			if not more:
 				break
 
@@ -102,21 +109,38 @@ class TestPagePastReturnedInvoices(_HistoryBase):
 
 
 class TestReturnableList(_HistoryBase):
-	def test_without_start_the_answer_is_still_a_list(self):
+	def test_without_a_cursor_the_answer_is_still_a_list(self):
 		rows = invoices.get_returnable_invoices(limit=2)
 
 		self.assertIsInstance(rows, list)
 		self.assertEqual(len(rows), 2)
 		self.assertIsInstance(invoices.search_invoice_by_number(ALPHA), list)
-		self.assertEqual(invoices.search_invoice_by_number("ab"), [])
+		self.assertEqual(invoices.search_invoice_by_number("a"), [])
 
 	def test_the_next_page_has_other_invoices(self):
-		first = invoices.get_returnable_invoices(limit=2, start=0)
-		second = invoices.get_returnable_invoices(limit=2, start=first["next_start"])
+		first = invoices.get_returnable_invoices(limit=2, cursor="")
+		second = invoices.get_returnable_invoices(limit=2, cursor=first["next_cursor"])
 
 		self.assertTrue(first["has_more"])
 		names = [row["name"] for row in first["invoices"] + second["invoices"]]
 		self.assertEqual(len(set(names)), 4)
+
+	def test_a_malformed_cursor_is_refused(self):
+		day, moment = "2026-01-10", "2026-01-10 10:00:00.000001"
+		for cursor in (
+			"50",
+			"not json",
+			"{}",
+			json.dumps([day, moment]),
+			json.dumps(["2026-13-01", moment, "S-1"]),
+			json.dumps([day, "yesterday", "S-1"]),
+			json.dumps([day, moment + "+02:00", "S-1"]),
+			json.dumps([day, moment, 1]),
+			json.dumps([day, moment, ""]),
+			[day, moment, "S-1"],
+		):
+			with self.subTest(cursor=cursor), self.assertRaises(frappe.ValidationError):
+				invoices.get_returnable_invoices(cursor=cursor)
 
 	def test_the_return_period_still_limits_the_list(self):
 		real_get_value = frappe.db.get_value
@@ -125,7 +149,7 @@ class TestReturnableList(_HistoryBase):
 			return 2 if doctype == "POS Settings" else real_get_value(doctype, *args, **kwargs)
 
 		with patch.object(frappe.db, "get_value", two_days):
-			page = invoices.get_returnable_invoices(limit=100, pos_profile=self.profile.name, start=0)
+			page = invoices.get_returnable_invoices(limit=100, pos_profile=self.profile.name, cursor="")
 
 		oldest = getdate(add_days(nowdate(), -2))
 		self.assertTrue(page["invoices"])
@@ -146,7 +170,7 @@ class TestReturnableSearch(_HistoryBase):
 		cls.items = shared_items
 
 	def _search(self, term, **kwargs):
-		page = invoices.search_invoice_by_number(term, start=kwargs.pop("start", 0), **kwargs)
+		page = invoices.search_invoice_by_number(term, cursor=kwargs.pop("cursor", ""), **kwargs)
 		return page, [row["name"] for row in page["invoices"]]
 
 	def _return_all(self, name):
@@ -208,10 +232,43 @@ class TestReturnableSearch(_HistoryBase):
 
 		with patch.object(invoices, "RETURN_SCAN_ROWS", 1):
 			first, first_names = self._search(ALPHA, limit=1)
-			second, second_names = self._search(ALPHA, limit=1, start=first["next_start"])
+			second, second_names = self._search(ALPHA, limit=1, cursor=first["next_cursor"])
 
 		self.assertEqual(first_names, [self.other_profile])
 		self.assertTrue(first["has_more"])
 		self.assertEqual(second_names, [self.a])
 		self.assertFalse(second["has_more"])
 		self.assertEqual(self._search(returned)[1], [])
+
+	def test_two_characters_are_enough(self):
+		self.assertTrue(self._search("GI")[1])
+
+	def test_an_invoice_cancelled_between_pages_hides_no_other(self):
+		first, first_names = self._search(ALPHA, limit=2)
+		self.assertEqual(first_names, [self.other_profile, self.c])
+		frappe.db.set_value("Sales Invoice", self.other_profile, "docstatus", 2)
+
+		second, second_names = self._search(ALPHA, limit=2, cursor=first["next_cursor"])
+
+		self.assertEqual(second_names, [self.a])
+		self.assertFalse(second["has_more"])
+
+	def test_microseconds_and_names_separate_sales_through_the_json_answer(self):
+		moments = {self.a: "000003", self.b: "000002", self.c: "000002", self.other_profile: "000001"}
+		for name, micro in moments.items():
+			values = {
+				"posting_date": nowdate(),
+				"creation": f"2026-01-10 10:00:00.{micro}",
+				"customer_name": "_PNXT GI Same Day",
+			}
+			frappe.db.set_value("Sales Invoice", name, values, update_modified=False)
+
+		seen, cursor = [], ""
+		for _request in range(6):
+			page, names = self._search("GI Same Day", limit=1, cursor=cursor)
+			seen += names
+			if not page["has_more"]:
+				break
+			cursor = json.loads(frappe.as_json(page))["next_cursor"]
+
+		self.assertEqual(seen, [self.a, *sorted((self.b, self.c), reverse=True), self.other_profile])

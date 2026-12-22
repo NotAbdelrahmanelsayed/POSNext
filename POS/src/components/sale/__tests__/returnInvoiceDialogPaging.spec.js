@@ -64,7 +64,7 @@ const sales = (from, to, customer = "Customer") =>
 		grand_total: 10,
 		status: "Paid",
 	}));
-const page = (invoices, has_more, next_start) => ({ invoices, has_more, next_start });
+const page = (invoices, has_more, next_cursor) => ({ invoices, has_more, next_cursor });
 
 describe("ReturnInvoiceDialog paging", () => {
 	let wrapper;
@@ -102,8 +102,8 @@ describe("ReturnInvoiceDialog paging", () => {
 	});
 
 	it("shows the loaded sales first, then adds the next page without repeats", async () => {
-		expect(call(LIST_URL, 0).params).toEqual({ start: 0, limit: 50, pos_profile: "Till" });
-		await answer(LIST_URL, 0, page(sales(1, 8), true, 11));
+		expect(call(LIST_URL, 0).params).toEqual({ cursor: "", limit: 50, pos_profile: "Till" });
+		await answer(LIST_URL, 0, page(sales(1, 8), true, "after-11"));
 		expect(customers()).toHaveLength(5);
 
 		await button().trigger("click");
@@ -111,7 +111,7 @@ describe("ReturnInvoiceDialog paging", () => {
 		expect(resources[LIST_URL]).toHaveLength(1);
 
 		await button().trigger("click");
-		expect(call(LIST_URL, 1).params.start).toBe(11);
+		expect(call(LIST_URL, 1).params.cursor).toBe("after-11");
 		expect(customers()).toHaveLength(8); // rows stay while the next page loads
 		expect(wrapper.findComponent('[data-testid="load-older-invoices"]').props("loading")).toBe(
 			true
@@ -119,21 +119,21 @@ describe("ReturnInvoiceDialog paging", () => {
 		await button().trigger("click");
 		expect(resources[LIST_URL]).toHaveLength(2); // a second press does not ask again
 
-		await answer(LIST_URL, 1, page(sales(8, 10), false, 14)); // T-8 was already shown
+		await answer(LIST_URL, 1, page(sales(8, 10), false, null)); // T-8 was already shown
 		expect(customers()).toEqual(sales(1, 10).map((row) => row.customer_name));
 		expect(button().exists()).toBe(false);
 	});
 
 	it("has no button when every sale is already shown", async () => {
-		await answer(LIST_URL, 0, page(sales(1, 3), false, 3));
+		await answer(LIST_URL, 0, page(sales(1, 3), false, null));
 		expect(customers()).toHaveLength(3);
 		expect(button().exists()).toBe(false);
 	});
 
 	it("goes on when a page is empty but older invoices exist", async () => {
-		await answer(LIST_URL, 0, page([], true, 1000));
-		expect(call(LIST_URL, 1).params.start).toBe(1000);
-		await answer(LIST_URL, 1, page(sales(1, 2), false, 1002));
+		await answer(LIST_URL, 0, page([], true, "after-1000"));
+		expect(call(LIST_URL, 1).params.cursor).toBe("after-1000");
+		await answer(LIST_URL, 1, page(sales(1, 2), false, null));
 		expect(customers()).toHaveLength(2);
 	});
 
@@ -145,7 +145,7 @@ describe("ReturnInvoiceDialog paging", () => {
 	});
 
 	it("keeps the rows and the button when the next page fails", async () => {
-		await answer(LIST_URL, 0, page(sales(1, 2), true, 2));
+		await answer(LIST_URL, 0, page(sales(1, 2), true, "after-2"));
 		await button().trigger("click");
 		call(LIST_URL, 1).reject(new Error("network"));
 		await flushPromises();
@@ -153,23 +153,26 @@ describe("ReturnInvoiceDialog paging", () => {
 		expect(showError).toHaveBeenCalled();
 		expect(customers()).toHaveLength(2);
 		await button().trigger("click");
-		expect(call(LIST_URL, 2).params.start).toBe(2);
+		expect(call(LIST_URL, 2).params.cursor).toBe("after-2");
 	});
 
 	it("searches the server and pages through the matches", async () => {
-		await answer(LIST_URL, 0, page(sales(1, 2), true, 2));
+		await answer(LIST_URL, 0, page(sales(1, 2), true, "after-2"));
 		await search("blue phone");
 		expect(call(SEARCH_URL, 0).params).toEqual({
-			start: 0,
+			cursor: "",
 			limit: 20,
 			search_term: "blue phone",
 			pos_profile: "Till",
 		});
 
-		await answer(SEARCH_URL, 0, page(sales(30, 31), true, 5));
+		await answer(SEARCH_URL, 0, page(sales(30, 31), true, "after-5"));
 		await button().trigger("click");
-		expect(call(SEARCH_URL, 1).params).toMatchObject({ start: 5, search_term: "blue phone" });
-		await answer(SEARCH_URL, 1, page(sales(31, 32), false, 9));
+		expect(call(SEARCH_URL, 1).params).toMatchObject({
+			cursor: "after-5",
+			search_term: "blue phone",
+		});
+		await answer(SEARCH_URL, 1, page(sales(31, 32), false, null));
 
 		expect(customers()).toEqual(sales(30, 32).map((row) => row.customer_name));
 		expect(button().exists()).toBe(false);
@@ -177,29 +180,29 @@ describe("ReturnInvoiceDialog paging", () => {
 	});
 
 	it("starts again from the first page when the search changes", async () => {
-		await answer(LIST_URL, 0, page(sales(1, 2), false, 2));
+		await answer(LIST_URL, 0, page(sales(1, 2), false, null));
 		await search("blue phone");
-		await answer(SEARCH_URL, 0, page(sales(30, 31), true, 5));
+		await answer(SEARCH_URL, 0, page(sales(30, 31), true, "after-5"));
 
 		await search("red phone");
 		expect(customers()).toEqual([]);
-		expect(call(SEARCH_URL, 1).params).toMatchObject({ start: 0, search_term: "red phone" });
+		expect(call(SEARCH_URL, 1).params).toMatchObject({ cursor: "", search_term: "red phone" });
 	});
 
 	it("ignores a late answer from an earlier search", async () => {
-		await answer(LIST_URL, 0, page(sales(1, 2), false, 2));
+		await answer(LIST_URL, 0, page(sales(1, 2), false, null));
 		await search("blue phone");
 		await search("red phone");
 
-		await answer(SEARCH_URL, 1, page(sales(40, 40), false, 1));
-		await answer(SEARCH_URL, 0, page(sales(30, 31), true, 5));
+		await answer(SEARCH_URL, 1, page(sales(40, 40), false, null));
+		await answer(SEARCH_URL, 0, page(sales(30, 31), true, "after-5"));
 
 		expect(customers()).toEqual(["Customer 40"]);
 		expect(button().exists()).toBe(false);
 	});
 
 	it("searches a scanned barcode at once on Enter, without treating it as an invoice number", async () => {
-		await answer(LIST_URL, 0, page(sales(1, 2), false, 2));
+		await answer(LIST_URL, 0, page(sales(1, 2), false, null));
 		await type("6221234567890");
 		await wrapper.find('input[type="text"]').trigger("keydown", { key: "Enter" });
 
@@ -207,5 +210,16 @@ describe("ReturnInvoiceDialog paging", () => {
 		expect(resources[VALIDITY_URL]).toHaveLength(0);
 		vi.advanceTimersByTime(300);
 		expect(resources[SEARCH_URL]).toHaveLength(1);
+	});
+
+	it("shows the name matches of a two-character search on Enter", async () => {
+		await answer(LIST_URL, 0, page(sales(1, 2), false, null));
+		await type("ab");
+		await wrapper.find('input[type="text"]').trigger("keydown", { key: "Enter" });
+
+		expect(call(SEARCH_URL, 0).params.search_term).toBe("ab");
+		await answer(SEARCH_URL, 0, page(sales(30, 31), false, null));
+		expect(customers()).toEqual(["Customer 30", "Customer 31"]);
+		expect(resources[VALIDITY_URL]).toHaveLength(0);
 	});
 });

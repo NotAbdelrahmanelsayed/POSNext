@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 
+from datetime import date, datetime
 from functools import lru_cache
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
 import json
@@ -1986,6 +1987,7 @@ def _returnable_sales_query():
 			si.posting_date,
 			si.grand_total,
 			si.status,
+			si.creation,
 		)
 		.where((si.docstatus == 1) & (si.is_return == 0) & (si.is_pos == 1))
 		.orderby(si.posting_date, order=frappe.qb.desc)
@@ -1995,51 +1997,82 @@ def _returnable_sales_query():
 	return si, query
 
 
-def _page_returnable(query, start=0, limit=50):
+def _read_return_cursor(cursor):
+	"""The (posting_date, creation, name) that ``cursor`` stands for, or None for the first page."""
+	if not cursor:
+		return None
+	try:
+		posting_date, creation, name = json.loads(cursor)
+		valid = (
+			str(date.fromisoformat(posting_date)) == posting_date
+			and str(datetime.fromisoformat(creation).replace(tzinfo=None)) == creation
+			and isinstance(name, str)
+			and name.encode()
+		)
+	except (TypeError, ValueError, RecursionError):
+		valid = False
+	if not valid:
+		frappe.throw(_("Could not load older invoices. Refresh the list and try again."))
+	return posting_date, creation, name
+
+
+def _after_position(position):
+	"""Rows that follow ``position`` in the order of _returnable_sales_query."""
+	posting_date, creation, name = position
+	si = frappe.qb.DocType("Sales Invoice")
+	return (si.posting_date <= posting_date) & (
+		(si.posting_date < posting_date)
+		| (si.creation < creation)
+		| ((si.creation == creation) & (si.name < name))
+	)
+
+
+def _page_returnable(query, cursor=None, limit=50):
 	"""One page of the invoices in ``query`` that still have something to return.
 
 	Fully returned invoices are only known after the rows are read, so a page keeps reading until it
-	is full, the rows end, or the scan limit is reached. ``start`` and ``next_start`` count rows of
-	``query``, not invoices shown, so no older invoice is skipped.
+	is full, the rows end, or the scan limit is reached. ``next_cursor`` is the place of the last row
+	read, not a row count, so an invoice cancelled between two pages does not make the next one skip.
+	``query`` must select posting_date, creation and name, and be ordered by them, newest first.
 
 	Returns:
-	    dict: invoices, has_more, next_start. At the scan limit the page can be short or empty with
-	    has_more set: the caller continues from next_start.
+	    dict: invoices, has_more, next_cursor. At the scan limit the page can be short or empty with
+	    has_more set: the caller continues from next_cursor.
 	"""
-	start = max(cint(start), 0)
+	position = _read_return_cursor(cursor)
 	limit = min(max(cint(limit), 1), RETURN_PAGE_MAX)
 	page = []
 
 	for _scan in range(RETURN_SCAN_MAX):
-		rows = query.limit(RETURN_SCAN_ROWS).offset(start).run(as_dict=True)
+		following = query.where(_after_position(position)) if position else query
+		rows = following.limit(RETURN_SCAN_ROWS).run(as_dict=True)
 		returnable = {row["name"] for row in _filter_fully_returned(rows)}
-		for index, row in enumerate(rows):
-			if row["name"] not in returnable:
-				continue
-			if len(page) == limit:
-				# This invoice opens the next page, so there really is one
-				return {"invoices": page, "has_more": True, "next_start": start + index}
-			page.append(row)
-		start += len(rows)
+		for row in rows:
+			if row["name"] in returnable:
+				if len(page) == limit:
+					# This invoice opens the next page, so there really is one
+					return {"invoices": page, "has_more": True, "next_cursor": json.dumps(position)}
+				page.append(row)
+			position = (str(row["posting_date"]), str(row["creation"]), row["name"])
 		if len(rows) < RETURN_SCAN_ROWS:
-			return {"invoices": page, "has_more": False, "next_start": start}
+			return {"invoices": page, "has_more": False, "next_cursor": None}
 
-	return {"invoices": page, "has_more": True, "next_start": start}
+	return {"invoices": page, "has_more": True, "next_cursor": json.dumps(position)}
 
 
 @frappe.whitelist()
-def get_returnable_invoices(limit=50, pos_profile=None, start=None):
+def get_returnable_invoices(limit=50, pos_profile=None, cursor=None):
 	"""Get list of invoices that have items available for return.
 	Filters by return validity period if configured in POS Settings.
 
 	Args:
 	    limit: Invoices per page
 	    pos_profile: Profile whose return validity period applies
-	    start: Omit for a plain list of the newest invoices. Pass 0, then each ``next_start``, to page
-	        through all of them
+	    cursor: Omit for a plain list of the newest invoices. Pass "", then each ``next_cursor``, to
+	        page through all of them
 
 	Returns:
-	    A list without ``start``, otherwise the dict of _page_returnable
+	    A list without ``cursor``, otherwise the dict of _page_returnable
 	"""
 	from frappe.utils import add_days, today
 
@@ -2055,27 +2088,27 @@ def get_returnable_invoices(limit=50, pos_profile=None, start=None):
 		cutoff_date = add_days(today(), -return_validity_days)
 		query = query.where(si.posting_date >= cutoff_date)
 
-	page = _page_returnable(query, start, limit)
-	return page["invoices"] if start is None else page
+	page = _page_returnable(query, cursor, limit)
+	return page["invoices"] if cursor is None else page
 
 
 @frappe.whitelist()
-def search_invoice_by_number(search_term, pos_profile=None, start=None, limit=10):
+def search_invoice_by_number(search_term, pos_profile=None, cursor=None, limit=10):
 	"""Search returnable invoices across the entire database (no date restrictions) by invoice
 	number, customer name, item name or exact item barcode.
 
 	Args:
-	    search_term: Text to search for (min 3 chars)
+	    search_term: Text to search for (min 2 chars)
 	    pos_profile: Optional POS profile for context (reserved for future use)
-	    start: Omit for a plain list. Pass 0, then each ``next_start``, to page through all matches
+	    cursor: Omit for a plain list. Pass "", then each ``next_cursor``, to page through all matches
 	    limit: Invoices per page
 
 	Returns:
-	    A list without ``start``, otherwise the dict of _page_returnable
+	    A list without ``cursor``, otherwise the dict of _page_returnable
 	"""
 	term = cstr(search_term).strip()
-	if len(term) < 3:
-		return [] if start is None else {"invoices": [], "has_more": False, "next_start": 0}
+	if len(term) < 2:
+		return [] if cursor is None else {"invoices": [], "has_more": False, "next_cursor": None}
 
 	# Escape LIKE wildcards in user input to prevent pattern abuse.
 	# frappe.db.escape() returns a quoted string for raw SQL — not usable with
@@ -2097,8 +2130,8 @@ def search_invoice_by_number(search_term, pos_profile=None, start=None, limit=10
 		| si.name.isin(frappe.qb.from_(sold).select(sold.parent).where(item_match))
 	)
 
-	page = _page_returnable(query, start, limit)
-	return page["invoices"] if start is None else page
+	page = _page_returnable(query, cursor, limit)
+	return page["invoices"] if cursor is None else page
 
 
 @frappe.whitelist()

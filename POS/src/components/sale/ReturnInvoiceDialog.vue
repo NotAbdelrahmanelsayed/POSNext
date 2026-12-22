@@ -1208,7 +1208,7 @@ const { formatTime } = useFormatters();
 const INVOICE_PATTERN = /^(ACC-SINV|SINV|SI|INV|ACC)/i;
 const DATE_FORMAT_OPTIONS = { year: "numeric", month: "short", day: "numeric" };
 const SEARCH_DEBOUNCE_MS = 300;
-const MIN_SERVER_SEARCH_LENGTH = 3; // the server ignores shorter terms
+const MIN_SERVER_SEARCH_LENGTH = 2; // the server ignores shorter terms
 const INVOICE_PAGE_SIZE = 50;
 const SEARCH_PAGE_SIZE = 20;
 
@@ -1288,18 +1288,18 @@ const searchInvoicesResource = createResource({
 const showLoadError = () => showError(__("Failed to load recent invoices"));
 
 const recentPager = createReturnInvoicePager(
-	(start) =>
+	(cursor) =>
 		loadInvoicesResource.submit({
-			start,
+			cursor,
 			limit: INVOICE_PAGE_SIZE,
 			pos_profile: props.posProfile,
 		}),
 	showLoadError
 );
 const searchPager = createReturnInvoicePager(
-	(start, searchTerm) =>
+	(cursor, searchTerm) =>
 		searchInvoicesResource.submit({
-			start,
+			cursor,
 			limit: SEARCH_PAGE_SIZE,
 			search_term: searchTerm,
 			pos_profile: props.posProfile,

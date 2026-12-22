@@ -2319,4 +2319,5 @@ Pay rest on account,تسجيل المتبقي على الحساب
 Type an amount on the numpad,اكتب مبلغًا باستخدام لوحة الأرقام
 Locked (offer applied),مقفل (تم تطبيق العرض)
 Show older invoices,عرض فواتير أقدم
+Could not load older invoices. Refresh the list and try again.,تعذر تحميل الفواتير الأقدم. حدّث القائمة وحاول مرة أخرى.
 "Search by invoice number, customer, item or barcode",ابحث برقم الفاتورة أو العميل أو الصنف أو الباركود

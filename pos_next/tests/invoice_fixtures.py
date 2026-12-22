@@ -9,7 +9,10 @@ import re
 import time
 
 import frappe
-from frappe.utils import flt
+from frappe.utils import add_days, flt, nowdate
+
+# Before the oldest backdated test sale (5 days ago), so every sale finds stock on its own date
+OPENING_STOCK_DAYS_AGO = 7
 
 
 def create_stocked_items(
@@ -44,6 +47,8 @@ def create_stocked_items(
 			"doctype": "Stock Entry",
 			"stock_entry_type": "Material Receipt",
 			"company": profile.company,
+			"set_posting_time": 1,
+			"posting_date": add_days(nowdate(), -OPENING_STOCK_DAYS_AGO),
 			"items": rows,
 		}
 	).submit()
