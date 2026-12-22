@@ -12,9 +12,9 @@ sign a client uses.
 
 import json
 import random
+import unittest
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
 from frappe.utils import flt
 
 from pos_next.api import invoices
@@ -472,7 +472,7 @@ class TestPartialReturns(_AccountingBase):
 		self._assert_nothing_left(sale)
 
 
-class TestReturnedQuantities(FrappeTestCase):
+class TestReturnedQuantities(unittest.TestCase):
 	"""The arithmetic both the return screen and the check of a return use."""
 
 	def _sold(self, name, qty, factor=1):

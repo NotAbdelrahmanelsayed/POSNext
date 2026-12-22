@@ -3,21 +3,20 @@
 
 """A scanned item shows its stock like the same item in the item list."""
 
-import frappe
-from frappe.tests.utils import FrappeTestCase
-
 from pos_next.api import items as items_api
-from pos_next.tests.invoice_fixtures import create_pos_profile, create_stocked_items
+from pos_next.tests.invoice_fixtures import create_stocked_items
+from pos_next.tests.test_invoice_submit_performance import _SubmitPathBase
 
 
-class TestSearchByBarcodeStock(FrappeTestCase):
+class TestSearchByBarcodeStock(_SubmitPathBase):
 	def test_a_scanned_stock_item_carries_the_stock_the_list_shows(self):
-		profile = create_pos_profile()
-		code = create_stocked_items(profile, 1, prefix="_PNXT_SCAN_ITEM")[0].name
+		code = create_stocked_items(self.profile, 1, prefix="_PNXT_SCAN_ITEM")[0].name
 
-		scanned = items_api.search_by_barcode(code, profile.name)
+		scanned = items_api.search_by_barcode(code, self.profile.name)
 		[listed] = [
-			row for row in items_api.get_items(profile.name, search_term=code) if row["item_code"] == code
+			row
+			for row in items_api.get_items(self.profile.name, search_term=code)
+			if row["item_code"] == code
 		]
 
 		self.assertEqual(scanned["is_stock_item"], 1)
