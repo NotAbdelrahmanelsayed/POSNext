@@ -80,7 +80,8 @@ function handleKeydown(event) {
 	const isEnter = event.key === "Enter"
 	const isEscape = event.key === "Escape"
 
-	const allowed = () => !canSubmit || canSubmit()
+	// A key still held down from an earlier screen must not confirm this dialog.
+	const allowed = () => !event.repeat && (!canSubmit || canSubmit())
 
 	if (isCtrlS) {
 		// Always suppress the browser "Save page" dialog, regardless of guard.

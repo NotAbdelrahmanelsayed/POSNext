@@ -709,7 +709,7 @@
 							</div>
 						</div>
 
-						<div class="p-3 md:p-6">
+						<div ref="amountFields" class="p-3 md:p-6">
 							<!-- ENTRY MODE: Simple blind input list (when hideExpectedAmount is enabled and not showing report) -->
 							<div v-if="isInEntryMode" class="flex flex-col gap-3 md:gap-4">
 								<div
@@ -743,7 +743,7 @@
 											<Input
 												:id="`payment-${idx}`"
 												:modelValue="payment.closing_amount"
-												@update:modelValue="
+												@input="
 													(value) => updateClosingAmount(payment, value)
 												"
 												@focusin="handleAmountFocus"
@@ -770,7 +770,7 @@
 									type="button"
 									class="min-h-[44px] self-start px-3 text-sm text-gray-600 underline"
 									:aria-expanded="showOtherMethods"
-									@click="showOtherMethods = !showOtherMethods"
+									@click="toggleOtherMethods"
 								>
 									{{ __("Other payment methods") }} ({{ paymentRowGroups.others.length }})
 									{{ showOtherMethods ? "▲" : "▼" }}
@@ -946,7 +946,7 @@
 											</label>
 											<Input
 												:modelValue="payment.closing_amount"
-												@update:modelValue="
+												@input="
 													(value) => updateClosingAmount(payment, value)
 												"
 												@focusin="handleAmountFocus"
@@ -1038,7 +1038,7 @@
 									type="button"
 									class="min-h-[44px] self-start px-3 text-sm text-gray-600 underline"
 									:aria-expanded="showOtherMethods"
-									@click="showOtherMethods = !showOtherMethods"
+									@click="toggleOtherMethods"
 								>
 									{{ __("Other payment methods") }} ({{ paymentRowGroups.others.length }})
 									{{ showOtherMethods ? "▲" : "▼" }}
@@ -1280,7 +1280,7 @@
 							variant="solid"
 							theme="blue"
 							@click="submitClosing"
-							:loading="closingDataResource.loading || submitResource.loading"
+							:loading="closingDataResource.loading || submitResource.loading || submitting"
 							:disabled="!canSubmit"
 							class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0"
 						>
@@ -1312,7 +1312,7 @@
 
 <script setup>
 import { Button, Dialog, FeatherIcon, Input } from "frappe-ui";
-import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { useShift, shiftState } from "../composables/useShift";
 import { useFormatters } from "../composables/useFormatters";
@@ -1370,6 +1370,9 @@ const showSuccessReport = ref(false); // Track if shift is closed and showing re
 const errorMessage = ref(""); // User-friendly error message
 const eodPrintFailed = ref(null);
 const retryPrintLoading = ref(false);
+const submitting = ref(false); // Covers the request and the report printing after it
+const amountFields = ref(null);
+const amountsEdited = ref(false);
 const showIdleWarning = ref(false);
 let _idleWarningTimer = null;
 
@@ -1409,6 +1412,8 @@ onBeforeUnmount(() => {
 });
 
 async function loadClosingData() {
+	submitting.value = false;
+	amountsEdited.value = false;
 	try {
 		errorMessage.value = ""; // Clear any previous errors
 
@@ -1434,6 +1439,7 @@ async function loadClosingData() {
 		}
 
 		closingData.value = data;
+		groupPaymentRows();
 
 		// Auto-expand invoice details if there are few invoices
 		if (invoiceCount.value > 0 && invoiceCount.value <= 10) {
@@ -1458,6 +1464,7 @@ function calculateDifference(payment) {
 function updateClosingAmount(payment, value) {
 	payment.closing_amount = value;
 	payment._touched = true;
+	amountsEdited.value = true;
 	calculateDifference(payment);
 }
 
@@ -1479,8 +1486,9 @@ const canSubmit = computed(() => {
 });
 
 async function submitClosing() {
-	if (!closingData.value) return;
+	if (!closingData.value || submitting.value) return;
 
+	submitting.value = true;
 	try {
 		errorMessage.value = ""; // Clear any previous errors
 
@@ -1522,6 +1530,8 @@ async function submitClosing() {
 	} catch (error) {
 		console.error("Error submitting closing shift:", error);
 		errorMessage.value = "Failed to close shift. Please verify all amounts and try again.";
+	} finally {
+		submitting.value = false;
 	}
 }
 
@@ -1564,12 +1574,21 @@ const shouldShowSummary = computed(() => !hideExpectedAmount.value || showSucces
 const isInEntryMode = computed(() => hideExpectedAmount.value && !showSuccessReport.value);
 
 const showOtherMethods = ref(false);
-const paymentRowGroups = computed(() =>
-	splitPaymentRows(
+const paymentRowGroups = shallowRef(splitPaymentRows());
+
+// Not on every edit: a row that moves during typing would lose the focus
+function groupPaymentRows() {
+	paymentRowGroups.value = splitPaymentRows(
 		closingData.value?.payment_reconciliation,
 		(closingData.value?.pos_payments || []).map((p) => p.mode_of_payment),
-	),
-);
+	);
+}
+
+function toggleOtherMethods() {
+	groupPaymentRows();
+	showOtherMethods.value = !showOtherMethods.value;
+}
+
 const visiblePaymentRows = computed(() =>
 	showOtherMethods.value
 		? [...paymentRowGroups.value.primary, ...paymentRowGroups.value.others]
@@ -1716,7 +1735,15 @@ function getShiftDuration() {
 useDialogSubmit({
 	isOpen: open,
 	onSubmit: submitClosing,
-	canSubmit: () => !showSuccessReport.value && canSubmit.value && !submitResource.loading,
+	// A stray Enter or a barcode scan must not close the shift: the keyboard only
+	// submits from an amount field, once an amount was typed.
+	canSubmit: () =>
+		!showSuccessReport.value &&
+		canSubmit.value &&
+		!submitting.value &&
+		amountsEdited.value &&
+		document.activeElement?.tagName === "INPUT" &&
+		!!amountFields.value?.contains(document.activeElement),
 });
 
 function getPaymentIcon(method) {

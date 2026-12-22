@@ -47,6 +47,7 @@
 					</label>
 					<Input
 						v-model="form.amount"
+						@input="form.amount = $event"
 						type="number"
 						min="0"
 						step="0.01"
