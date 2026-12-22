@@ -389,6 +389,19 @@ class TestPartialReturns(_AccountingBase):
 		self._give_back(sale, (left, 1))
 		self._assert_nothing_left(sale)
 
+	def test_a_row_sold_with_no_or_a_negative_quantity_is_not_offered(self):
+		for qty in (0, -1):
+			with self.subTest(qty=qty):
+				sale = self._sell_rows({"qty": 2, "rate": 10}, {"qty": 1, "rate": 10}, paid=30)
+				frappe.db.set_value("Sales Invoice Item", sale.items[1].name, "qty", qty)
+
+				[found] = invoices.search_invoices_for_return(
+					invoice_name=sale.name, company=sale.company
+				)["invoices"]
+				self.assertEqual([row["name"] for row in found["items"]], [sale.items[0].name])
+				[row] = self._offered(sale)
+				self._assert_quantities(row, original=2, returned=0, remaining=2)
+
 	def test_a_unit_of_twelve(self):
 		item = frappe.get_doc("Item", self.items[1].name)
 		if not frappe.db.exists("UOM", "_PNXT Dozen"):

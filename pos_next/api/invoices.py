@@ -3408,7 +3408,7 @@ def search_invoices_for_return(
 		filtered_items = []
 		for item in items:
 			# Per item, not per row: what one row uses up is not taken off the next row again
-			already_returned = min(returned_qty.get(item["item_code"], 0), flt(item["qty"]))
+			already_returned = min(returned_qty.get(item["item_code"], 0), max(flt(item["qty"]), 0))
 			if already_returned:
 				returned_qty[item["item_code"]] -= already_returned
 			remaining_qty = flt(item["qty"]) - already_returned
