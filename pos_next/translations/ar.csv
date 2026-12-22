@@ -2318,3 +2318,5 @@ Show a confirmation popup after each successful payment,عرض نافذة تأك
 Pay rest on account,تسجيل المتبقي على الحساب
 Type an amount on the numpad,اكتب مبلغًا باستخدام لوحة الأرقام
 Locked (offer applied),مقفل (تم تطبيق العرض)
+Show older invoices,عرض فواتير أقدم
+"Search by invoice number, customer, item or barcode",ابحث برقم الفاتورة أو العميل أو الصنف أو الباركود
