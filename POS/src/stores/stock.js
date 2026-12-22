@@ -39,11 +39,6 @@ export const useStockStore = defineStore("stock", () => {
 	const warehouse = ref(null); // Current warehouse
 	const refreshing = ref(false); // Loading state
 
-	// Orders server figures by when they were asked for, so a late answer cannot
-	// overwrite a newer one. Not reactive: only compared when figures arrive.
-	let clock = 0;
-	const updatedAt = new Map(); // item_code -> clock
-
 	// ========================================================================
 	// GETTERS - Functions that return reactive computed values
 	// ========================================================================
@@ -75,8 +70,10 @@ export const useStockStore = defineStore("stock", () => {
 			})
 		);
 
-	// Add each cart line's quantity, in stock units, to a map of item_code -> qty
-	const addStockQty = (totals, cartItems) => {
+	// Update reservations from cart
+	const reserve = (cartItems) => {
+		reserved.value.clear();
+
 		// Early return for empty or invalid cart
 		if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
 			return;
@@ -93,54 +90,23 @@ export const useStockStore = defineStore("stock", () => {
 			const factor = Number(cartItem.conversion_factor) || 1;
 			const itemCode = cartItem.item_code;
 
-			const current = totals.get(itemCode) || 0;
-			totals.set(itemCode, current + quantity * factor);
+			const current = reserved.value.get(itemCode) || 0;
+			reserved.value.set(itemCode, current + quantity * factor);
 		});
-	};
-
-	// Update reservations from cart
-	const reserve = (cartItems) => {
-		reserved.value.clear();
-		addStockQty(reserved.value, cartItems);
 	};
 
 	// Apply updates from server or realtime Socket.IO events
 	// Called by: POSSale.vue:770 (realtime), various refresh flows
 	// Does NOT clear reservations - only updates server stock
 	// Pinia reactivity automatically recalculates display stock
-	const update = (stockUpdates, at = ++clock) =>
-		stockUpdates?.forEach((stockUpdate) => {
-			updatedAt.set(stockUpdate.item_code, at);
+	const update = (stockUpdates) =>
+		stockUpdates?.forEach((stockUpdate) =>
 			server.value.set(stockUpdate.item_code, {
 				qty: stockUpdate.actual_qty ?? stockUpdate.stock_qty,
 				warehouse: stockUpdate.warehouse || warehouse.value,
 				ts: Date.now(),
-			});
-		});
-
-	// Call before submitting a sale. The returned function, called once the sale is
-	// saved, takes the sold units off the local figures so they do not look available
-	// again while the refresh is running, or if it fails. Items whose figures already
-	// changed during the submit (realtime update) are left alone.
-	const trackSale = (cartItems) => {
-		const startedAt = ++clock;
-		const sold = new Map();
-		addStockQty(sold, cartItems);
-
-		return () =>
-			update(
-				[...sold]
-					.filter(
-						([itemCode]) =>
-							server.value.has(itemCode) && !(updatedAt.get(itemCode) > startedAt)
-					)
-					.map(([itemCode, qty]) => ({
-						item_code: itemCode,
-						actual_qty: server.value.get(itemCode).qty - qty,
-						warehouse: server.value.get(itemCode).warehouse,
-					}))
-			);
-	};
+			})
+		);
 
 	// Refresh stock from server (direct API call)
 	// Called after invoice submission, manual refresh, or warehouse change
@@ -150,8 +116,6 @@ export const useStockStore = defineStore("stock", () => {
 		if (!targetWarehouse && !warehouse.value) return;
 
 		refreshing.value = true;
-
-		const startedAt = ++clock;
 
 		try {
 			const codesToRefresh = itemCodes || Array.from(server.value.keys());
@@ -165,11 +129,8 @@ export const useStockStore = defineStore("stock", () => {
 				new Promise((_, reject) => setTimeout(reject, 10000)),
 			]);
 
-			// Skip items that got newer figures while this request was running
-			const stockData = (response?.message || response || []).filter(
-				(row) => !(updatedAt.get(row.item_code) > startedAt)
-			);
-			update(stockData, startedAt);
+			const stockData = response?.message || response || [];
+			update(stockData);
 
 			// Update IndexedDB and wait for timestamp update
 			await offlineWorker.updateStockQuantities(stockData).catch(() => {});
@@ -216,7 +177,6 @@ export const useStockStore = defineStore("stock", () => {
 		init,
 		reserve,
 		update,
-		trackSale,
 		refresh,
 		setWarehouse: (targetWarehouse) => (warehouse.value = targetWarehouse),
 		clear: () => reserved.value.clear(),

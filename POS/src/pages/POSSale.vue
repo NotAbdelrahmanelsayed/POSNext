@@ -2770,7 +2770,6 @@ async function processPayment(paymentData) {
 			// Get item codes from cart before clearing
 			const soldItemCodes = cartStore.invoiceItems.map((item) => item.item_code);
 			const soldBatches = cartStore.invoiceItems.filter((item) => item.batch_no);
-			const deductSoldStock = stockStore.trackSale(cartStore.invoiceItems);
 
 			const result = await cartStore.submitInvoice({
 				isCreditSale: Boolean(paymentData.is_credit_sale),
@@ -2778,7 +2777,6 @@ async function processPayment(paymentData) {
 			});
 
 			if (result) {
-				deductSoldStock();
 				uiStore.clearLastOfflinePrintDoc();
 
 				// If this online checkout originated from editing a still-queued
