@@ -6,7 +6,7 @@
 				<div v-if="step === 0" class="flex flex-col gap-4">
 					<template v-if="loadError">
 						<div class="rounded-md bg-red-50 p-4">
-							<p class="text-sm text-red-800">{{ getErrorText(loadError) }}</p>
+							<p class="text-sm text-red-800">{{ parseError(loadError).message }}</p>
 						</div>
 						<Button
 							variant="subtle"
@@ -74,7 +74,7 @@
 
 					<div v-if="dialogDataResource.error" class="rounded-md bg-red-50 p-4">
 						<p class="text-sm text-red-800">
-							{{ getErrorText(dialogDataResource.error) }}
+							{{ parseError(dialogDataResource.error).message }}
 						</p>
 					</div>
 				</div>
@@ -151,7 +151,9 @@
 					</div>
 
 					<div v-if="createShiftResource.error" class="rounded-md bg-red-50 p-4">
-						<p class="text-sm text-red-800">{{ createShiftResource.error }}</p>
+						<p class="text-sm text-red-800">
+							{{ parseError(createShiftResource.error).message }}
+						</p>
 					</div>
 				</div>
 
@@ -297,14 +299,11 @@ import { useFormatters } from "../composables/useFormatters";
 import ShiftClosingDialog from "./ShiftClosingDialog.vue";
 import TranslatedHTML from "./common/TranslatedHTML.vue";
 import { useDialogSubmit } from "../composables/useDialogSubmit";
+import { parseError } from "../utils/errorHandler";
 import { formatProfileLabel } from "../utils/profileLabel";
 
 function getProfileLabel(profile) {
 	return formatProfileLabel(profile, __("POS Branch"));
-}
-
-function getErrorText(error) {
-	return error?.messages?.[0] || error?.message || String(error);
 }
 
 const props = defineProps({
@@ -422,12 +421,8 @@ async function initDialog(profileToRestore = null) {
 	} catch (error) {
 		if (currentSession !== session) return;
 		console.error("Error initializing shift dialog:", error);
-		if (profilesResource.value.data && !hasSingleProfile.value) {
-			step.value = 1;
-		} else {
-			loadError.value = error;
-			restartProfileName.value = profileToRestore; // kept for "Retry"
-		}
+		loadError.value = error;
+		restartProfileName.value = profileToRestore; // kept for "Retry"
 	}
 }
 
@@ -506,7 +501,14 @@ useDialogSubmit({
 	},
 	canSubmit: () => {
 		if (step.value === 1) return !!selectedProfile.value;
-		if (step.value === 2) return !createShiftResource.value.loading;
+		// The dialog can open by itself: a stray Enter or a barcode scan must not open
+		// a shift, so the keyboard only submits from an amount field.
+		if (step.value === 2) {
+			return (
+				!createShiftResource.value.loading &&
+				!!amountFields.value?.contains(document.activeElement)
+			);
+		}
 		return false;
 	},
 });

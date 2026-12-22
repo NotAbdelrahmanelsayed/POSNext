@@ -16,7 +16,17 @@ vi.mock("frappe-ui", async () => {
 	const { reactive } = await import("vue");
 	return {
 		Button: { name: "Button", template: `<button type="button"><slot /></button>` },
-		Input: { name: "Input", props: ["modelValue"], template: `<input :value="modelValue" />` },
+		// Like the frappe-ui Input: v-model is updated by the DOM "change" event only
+		Input: {
+			name: "Input",
+			props: ["modelValue"],
+			emits: ["input", "change", "update:modelValue"],
+			template: `<input
+				:value="modelValue"
+				@input="$emit('input', $event.target.value)"
+				@change="$emit('change', $event.target.value); $emit('update:modelValue', $event.target.value)"
+			/>`,
+		},
 		Dialog: {
 			name: "Dialog",
 			props: ["modelValue", "options"],
@@ -94,6 +104,7 @@ let wrapper;
 
 async function openDialog() {
 	wrapper = mount(ShiftOpeningDialog, {
+		attachTo: document.body, // focus only works inside the document
 		props: {
 			modelValue: true,
 			"onUpdate:modelValue": (value) => wrapper.setProps({ modelValue: value }),
@@ -108,6 +119,22 @@ const button = (label) => wrapper.findAll("button").find((btn) => btn.text() ===
 async function click(label) {
 	await button(label).trigger("click");
 	await flushPromises();
+}
+
+async function press(key, target) {
+	target.dispatchEvent(
+		new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...key })
+	);
+	await flushPromises();
+}
+
+// Typing fires "input"; "change" only comes once the field is left
+async function typeAmount(value) {
+	const field = wrapper.find("input");
+	field.element.focus();
+	field.element.value = value;
+	await field.trigger("input");
+	return field;
 }
 
 async function toggle(modelValue) {
@@ -167,18 +194,48 @@ describe("ShiftOpeningDialog", () => {
 			expect(wrapper.emitted("dialog-closed")).toEqual([[{ reason: "shift-opened" }]]);
 		});
 
-		it("ignores a held Enter key and submits on a fresh press", async () => {
+		it.each([
+			["Enter", { key: "Enter" }],
+			["Ctrl+S", { key: "s", ctrlKey: true }],
+		])("submits with %s only from an amount field", async (_, key) => {
 			await openDialog();
-			const pressEnter = async (repeat) => {
-				window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat }));
-				await flushPromises();
-			};
 
-			await pressEnter(true);
+			// Focus on the auto-focused button, then on nothing at all
+			for (const element of [button("Cancel").element, document.body]) {
+				element.focus();
+				await press(key, element);
+			}
 			expect(server[CREATE]).not.toHaveBeenCalled();
 
-			await pressEnter(false);
+			const field = await typeAmount("250.5");
+			await press({ ...key, repeat: true }, field.element);
+			expect(server[CREATE]).not.toHaveBeenCalled();
+
+			await press(key, field.element);
 			expect(server[CREATE]).toHaveBeenCalledTimes(1);
+			expect(server[CREATE].mock.calls[0][0].balance_details).toEqual([
+				{ mode_of_payment: "Cash", opening_amount: 250.5 },
+			]);
+		});
+
+		it("does not open a shift when a barcode is scanned into the untouched dialog", async () => {
+			await openDialog();
+			button("Cancel").element.focus();
+			for (const key of [..."6221234567890", "Enter"]) {
+				await press({ key }, document.activeElement);
+			}
+
+			expect(server[CREATE]).not.toHaveBeenCalled();
+			expectBalanceStep("Cash");
+		});
+
+		it("shows a readable message when the network fails", async () => {
+			server[PROFILES].mockRejectedValueOnce(new TypeError("Failed to fetch"));
+			await openDialog();
+
+			expect(wrapper.text()).toContain("Unable to connect to server.");
+			expect(wrapper.text()).not.toContain("Failed to fetch");
+			expect(button("Retry")).toBeTruthy();
 		});
 
 		it("hides Change Profile and Back but can still be cancelled", async () => {
@@ -223,16 +280,16 @@ describe("ShiftOpeningDialog", () => {
 		it.each([PROFILES, CHECK, DIALOG_DATA])(
 			"shows the error and retries when %s fails",
 			async (url) => {
-				server[url].mockRejectedValueOnce(new Error("Connection lost"));
+				server[url].mockRejectedValueOnce(new Error("Server is busy"));
 				await openDialog();
 
-				expect(wrapper.text()).toContain("Connection lost");
+				expect(wrapper.text()).toContain("Server is busy");
 				expect(wrapper.text()).not.toContain("Select POS Profile");
 				expect(button("Open Shift")).toBeFalsy();
 
 				await click("Retry");
 				expectBalanceStep("Cash");
-				expect(wrapper.text()).not.toContain("Connection lost");
+				expect(wrapper.text()).not.toContain("Server is busy");
 			}
 		);
 	});
@@ -271,13 +328,13 @@ describe("ShiftOpeningDialog", () => {
 
 		it("stays on the profile step with the error when the dialog data fails", async () => {
 			server[PROFILES].mockResolvedValue([profile("Counter A"), profile("Counter B")]);
-			server[DIALOG_DATA].mockRejectedValueOnce(new Error("Connection lost"));
+			server[DIALOG_DATA].mockRejectedValueOnce(new Error("Server is busy"));
 			await openDialog();
 			await wrapper.find("h3").trigger("click");
 
 			await click("Next");
 			expectProfileStep();
-			expect(wrapper.text()).toContain("Connection lost");
+			expect(wrapper.text()).toContain("Server is busy");
 
 			await click("Next");
 			expectBalanceStep("Cash");
@@ -306,17 +363,21 @@ describe("ShiftOpeningDialog", () => {
 			expect(button("Back")).toBeTruthy();
 		});
 
-		it("still restores the profile when loading fails once and is retried", async () => {
-			server[PROFILES].mockResolvedValue([profile("Counter A"), profile("Counter B")]);
-			server[CHECK].mockResolvedValueOnce(openShiftOn("Counter B"));
-			await openDialog();
-			server[PROFILES].mockRejectedValueOnce(new Error("Connection lost"));
-			await closeExistingShift();
-			expect(wrapper.text()).toContain("Connection lost");
+		it.each([PROFILES, CHECK, DIALOG_DATA])(
+			"still restores the profile when %s fails once and is retried",
+			async (url) => {
+				server[PROFILES].mockResolvedValue([profile("Counter A"), profile("Counter B")]);
+				server[CHECK].mockResolvedValueOnce(openShiftOn("Counter B"));
+				await openDialog();
+				server[url].mockRejectedValueOnce(new Error("Server is busy"));
+				await closeExistingShift();
+				expect(wrapper.text()).toContain("Server is busy");
+				expect(wrapper.text()).not.toContain("Select POS Profile");
 
-			await click("Retry");
-			expectBalanceStep("Card");
-		});
+				await click("Retry");
+				expectBalanceStep("Card");
+			}
+		);
 
 		it("uses the single profile after Close & Open New when none was stored", async () => {
 			server[CHECK].mockResolvedValueOnce(openShiftOn(null));
@@ -361,11 +422,11 @@ describe("ShiftOpeningDialog", () => {
 			await toggle(true);
 			expectBalanceStep("Cash");
 
-			late.reject(new Error("Connection lost"));
+			late.reject(new Error("Server is busy"));
 			await flushPromises();
 
 			expectBalanceStep("Cash");
-			expect(wrapper.text()).not.toContain("Connection lost");
+			expect(wrapper.text()).not.toContain("Server is busy");
 		});
 
 		it("does not continue loading once the dialog is closed", async () => {
