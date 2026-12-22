@@ -284,6 +284,14 @@ describe("ReturnInvoiceDialog items", () => {
 		expect(refund()).toBe("270");
 	});
 
+	it("shows the serial numbers not returned yet, left to right", async () => {
+		await open({ serial_no: "350136201757869\n35999d3d0902X" });
+		const shown = wrapper
+			.findAll('span[dir="ltr"]')
+			.filter((span) => span.text() === "350136201757869, 35999d3d0902X");
+		expect(shown).toHaveLength(2); // the phone and the desktop layout
+	});
+
 	it("offers a last part smaller than one", async () => {
 		await open({ original_qty: 1.5, remaining_qty: 0.5 });
 		expect(quantity().element.value).toBe("0.5");
