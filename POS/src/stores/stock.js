@@ -14,7 +14,7 @@
  * 2. Direct Refresh (API):
  *    - Own invoice submission → calls refresh() with sold items
  *    - Manual refresh / warehouse change → calls refresh() with all items
- *    - Clears reservations + fetches fresh stock (50-200ms)
+ *    - Fetches fresh stock (50-200ms); reservations always follow the live cart
  *
  * Everything else is just Pinia reactivity doing its job.
  */
@@ -38,6 +38,11 @@ export const useStockStore = defineStore("stock", () => {
 	const reserved = ref(new Map()); // item_code -> qty
 	const warehouse = ref(null); // Current warehouse
 	const refreshing = ref(false); // Loading state
+
+	// Orders server figures by when they were asked for, so a late answer cannot
+	// overwrite a newer one. Not reactive: only compared when figures arrive.
+	let clock = 0;
+	const updatedAt = new Map(); // item_code -> clock
 
 	// ========================================================================
 	// GETTERS - Functions that return reactive computed values
@@ -70,10 +75,8 @@ export const useStockStore = defineStore("stock", () => {
 			})
 		);
 
-	// Update reservations from cart
-	const reserve = (cartItems) => {
-		reserved.value.clear();
-
+	// Add each cart line's quantity, in stock units, to a map of item_code -> qty
+	const addStockQty = (totals, cartItems) => {
 		// Early return for empty or invalid cart
 		if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
 			return;
@@ -90,35 +93,65 @@ export const useStockStore = defineStore("stock", () => {
 			const factor = Number(cartItem.conversion_factor) || 1;
 			const itemCode = cartItem.item_code;
 
-			const current = reserved.value.get(itemCode) || 0;
-			reserved.value.set(itemCode, current + quantity * factor);
+			const current = totals.get(itemCode) || 0;
+			totals.set(itemCode, current + quantity * factor);
 		});
+	};
+
+	// Update reservations from cart
+	const reserve = (cartItems) => {
+		reserved.value.clear();
+		addStockQty(reserved.value, cartItems);
 	};
 
 	// Apply updates from server or realtime Socket.IO events
 	// Called by: POSSale.vue:770 (realtime), various refresh flows
 	// Does NOT clear reservations - only updates server stock
 	// Pinia reactivity automatically recalculates display stock
-	const update = (stockUpdates) =>
-		stockUpdates?.forEach((stockUpdate) =>
+	const update = (stockUpdates, at = ++clock) =>
+		stockUpdates?.forEach((stockUpdate) => {
+			updatedAt.set(stockUpdate.item_code, at);
 			server.value.set(stockUpdate.item_code, {
 				qty: stockUpdate.actual_qty ?? stockUpdate.stock_qty,
 				warehouse: stockUpdate.warehouse || warehouse.value,
 				ts: Date.now(),
-			})
-		);
+			});
+		});
+
+	// Call before submitting a sale. The returned function, called once the sale is
+	// saved, takes the sold units off the local figures so they do not look available
+	// again while the refresh is running, or if it fails. Items whose figures already
+	// changed during the submit (realtime update) are left alone.
+	const trackSale = (cartItems) => {
+		const startedAt = ++clock;
+		const sold = new Map();
+		addStockQty(sold, cartItems);
+
+		return () =>
+			update(
+				[...sold]
+					.filter(
+						([itemCode]) =>
+							server.value.has(itemCode) && !(updatedAt.get(itemCode) > startedAt)
+					)
+					.map(([itemCode, qty]) => ({
+						item_code: itemCode,
+						actual_qty: server.value.get(itemCode).qty - qty,
+						warehouse: server.value.get(itemCode).warehouse,
+					}))
+			);
+	};
 
 	// Refresh stock from server (direct API call)
 	// Called after invoice submission, manual refresh, or warehouse change
-	// Snapshots reservations before fetching to prevent UI flicker
+	// Never touches reservations: the cart may be cleared or refilled while fetching
 	// This is the fallback when realtime Socket.IO is down
 	const refresh = async (itemCodes, targetWarehouse) => {
 		if (!targetWarehouse && !warehouse.value) return;
 
 		refreshing.value = true;
 
-		// Snapshot current reservations to restore after fetch
-		const reservationSnapshot = new Map(reserved.value);
+		const startedAt = ++clock;
 
 		try {
 			const codesToRefresh = itemCodes || Array.from(server.value.keys());
@@ -132,20 +165,18 @@ export const useStockStore = defineStore("stock", () => {
 				new Promise((_, reject) => setTimeout(reject, 10000)),
 			]);
 
-			const stockData = response?.message || response || [];
-			update(stockData);
+			// Skip items that got newer figures while this request was running
+			const stockData = (response?.message || response || []).filter(
+				(row) => !(updatedAt.get(row.item_code) > startedAt)
+			);
+			update(stockData, startedAt);
 
 			// Update IndexedDB and wait for timestamp update
 			await offlineWorker.updateStockQuantities(stockData).catch(() => {});
 
-			// Restore reservations after fetch completes
-			reserved.value = reservationSnapshot;
-
 			log.success(`Refreshed ${stockData.length} items`);
 		} catch (error) {
 			log.error("Refresh failed", error);
-			// Restore reservations even on error
-			reserved.value = reservationSnapshot;
 		} finally {
 			refreshing.value = false;
 		}
@@ -185,6 +216,7 @@ export const useStockStore = defineStore("stock", () => {
 		init,
 		reserve,
 		update,
+		trackSale,
 		refresh,
 		setWarehouse: (targetWarehouse) => (warehouse.value = targetWarehouse),
 		clear: () => reserved.value.clear(),
