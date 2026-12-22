@@ -111,7 +111,11 @@
 							></div>
 						</div>
 
-						<div v-else-if="paymentMethods.length > 0" class="flex flex-col gap-3">
+						<div
+							v-else-if="paymentMethods.length > 0"
+							ref="amountFields"
+							class="flex flex-col gap-3"
+						>
 							<div
 								v-for="method in paymentMethods"
 								:key="method.name"
@@ -125,6 +129,7 @@
 								<div class="w-32">
 									<Input
 										v-model="openingBalances[method.mode_of_payment]"
+										@input="openingBalances[method.mode_of_payment] = $event"
 										type="number"
 										placeholder="0.00"
 										step="0.01"
@@ -320,6 +325,7 @@ const step = ref(0);
 const loadError = ref(null);
 const selectedProfile = ref(null);
 const openingBalances = ref({});
+const amountFields = ref(null);
 const existingShift = ref(null);
 const showClosingDialog = ref(false);
 const closingExistingShift = ref(false);
@@ -457,6 +463,15 @@ async function nextStep() {
 
 async function openShift() {
 	if (!selectedProfile.value) return;
+
+	// The browser reads a half-typed number such as "25e" as empty: it must not be sent as 0
+	const unreadable = Array.from(amountFields.value?.querySelectorAll("input") || []).find(
+		(input) => input.validity.badInput
+	);
+	if (unreadable) {
+		unreadable.reportValidity();
+		return;
+	}
 
 	const currentSession = session;
 
