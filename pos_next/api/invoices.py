@@ -1967,30 +1967,15 @@ def _filter_fully_returned(invoices):
 	return [inv for inv in invoices if inv["total_original_qty"] > inv["total_returned_qty"]]
 
 
-@frappe.whitelist()
-def get_returnable_invoices(limit=50, pos_profile=None):
-	"""Get list of invoices that have items available for return.
-	Filters by return validity period if configured in POS Settings.
+# Paging of returnable sales: invoices per page, rows read per query, queries per request
+RETURN_PAGE_MAX = 100
+RETURN_SCAN_ROWS = 100
+RETURN_SCAN_MAX = 10
 
-	Two-step approach for performance:
-	1. Fetch recent POS invoices (fast indexed query, no JOINs)
-	2. Filter out fully-returned ones via _filter_fully_returned
-	"""
-	from frappe.utils import add_days, today
 
-	# Check return validity days from POS Settings
-	return_validity_days = 0
-	if pos_profile:
-		return_validity_days = cint(
-			frappe.db.get_value("POS Settings", {"pos_profile": pos_profile}, "return_validity_days") or 0
-		)
-
+def _returnable_sales_query():
+	"""Submitted POS sales, newest first, in an order that is the same on every page."""
 	si = frappe.qb.DocType("Sales Invoice")
-
-	# Over-fetch to compensate for fully-returned invoices removed in step 2
-	fetch_limit = cint(limit) * 2
-
-	# Step 1: fetch candidates (lightweight, no JOINs)
 	query = (
 		frappe.qb.from_(si)
 		.select(
@@ -2005,66 +1990,115 @@ def get_returnable_invoices(limit=50, pos_profile=None):
 		.where((si.docstatus == 1) & (si.is_return == 0) & (si.is_pos == 1))
 		.orderby(si.posting_date, order=frappe.qb.desc)
 		.orderby(si.creation, order=frappe.qb.desc)
-		.limit(fetch_limit)
+		.orderby(si.name, order=frappe.qb.desc)
 	)
+	return si, query
 
+
+def _page_returnable(query, start=0, limit=50):
+	"""One page of the invoices in ``query`` that still have something to return.
+
+	Fully returned invoices are only known after the rows are read, so a page keeps reading until it
+	is full, the rows end, or the scan limit is reached. ``start`` and ``next_start`` count rows of
+	``query``, not invoices shown, so no older invoice is skipped.
+
+	Returns:
+	    dict: invoices, has_more, next_start. At the scan limit the page can be short or empty with
+	    has_more set: the caller continues from next_start.
+	"""
+	start = max(cint(start), 0)
+	limit = min(max(cint(limit), 1), RETURN_PAGE_MAX)
+	page = []
+
+	for _scan in range(RETURN_SCAN_MAX):
+		rows = query.limit(RETURN_SCAN_ROWS).offset(start).run(as_dict=True)
+		returnable = {row["name"] for row in _filter_fully_returned(rows)}
+		for index, row in enumerate(rows):
+			if row["name"] not in returnable:
+				continue
+			if len(page) == limit:
+				# This invoice opens the next page, so there really is one
+				return {"invoices": page, "has_more": True, "next_start": start + index}
+			page.append(row)
+		start += len(rows)
+		if len(rows) < RETURN_SCAN_ROWS:
+			return {"invoices": page, "has_more": False, "next_start": start}
+
+	return {"invoices": page, "has_more": True, "next_start": start}
+
+
+@frappe.whitelist()
+def get_returnable_invoices(limit=50, pos_profile=None, start=None):
+	"""Get list of invoices that have items available for return.
+	Filters by return validity period if configured in POS Settings.
+
+	Args:
+	    limit: Invoices per page
+	    pos_profile: Profile whose return validity period applies
+	    start: Omit for a plain list of the newest invoices. Pass 0, then each ``next_start``, to page
+	        through all of them
+
+	Returns:
+	    A list without ``start``, otherwise the dict of _page_returnable
+	"""
+	from frappe.utils import add_days, today
+
+	# Check return validity days from POS Settings
+	return_validity_days = 0
+	if pos_profile:
+		return_validity_days = cint(
+			frappe.db.get_value("POS Settings", {"pos_profile": pos_profile}, "return_validity_days") or 0
+		)
+
+	si, query = _returnable_sales_query()
 	if return_validity_days > 0:
 		cutoff_date = add_days(today(), -return_validity_days)
 		query = query.where(si.posting_date >= cutoff_date)
 
-	candidates = query.run(as_dict=True)
-
-	# Step 2: filter out fully-returned invoices, then trim to requested limit
-	return _filter_fully_returned(candidates)[: cint(limit)]
+	page = _page_returnable(query, start, limit)
+	return page["invoices"] if start is None else page
 
 
 @frappe.whitelist()
-def search_invoice_by_number(search_term, pos_profile=None):
-	"""Search for invoices by invoice number across the entire database.
-	No date restrictions - searches all returnable invoices matching the term.
-
-	Two-step approach for performance:
-	1. Find matching POS invoices by name (fast indexed LIKE query)
-	2. Filter out fully-returned ones via _filter_fully_returned
+def search_invoice_by_number(search_term, pos_profile=None, start=None, limit=10):
+	"""Search returnable invoices across the entire database (no date restrictions) by invoice
+	number, customer name, item name or exact item barcode.
 
 	Args:
-	    search_term: Invoice number or partial number to search for (min 3 chars)
+	    search_term: Text to search for (min 3 chars)
 	    pos_profile: Optional POS profile for context (reserved for future use)
+	    start: Omit for a plain list. Pass 0, then each ``next_start``, to page through all matches
+	    limit: Invoices per page
 
 	Returns:
-	    List of matching invoices with return availability info (max 10 results)
+	    A list without ``start``, otherwise the dict of _page_returnable
 	"""
-	if not search_term or len(search_term) < 3:
-		return []
+	term = cstr(search_term).strip()
+	if len(term) < 3:
+		return [] if start is None else {"invoices": [], "has_more": False, "next_start": 0}
 
 	# Escape LIKE wildcards in user input to prevent pattern abuse.
 	# frappe.db.escape() returns a quoted string for raw SQL — not usable with
 	# frappe.qb's .like() which parameterizes internally. Manual escaping needed.
-	search_term = cstr(search_term).strip().replace("%", r"\%").replace("_", r"\_")
-	si = frappe.qb.DocType("Sales Invoice")
+	pattern = "%" + term.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_") + "%"
 
-	# Step 1: find matching invoices (lightweight, no JOINs)
-	candidates = (
-		frappe.qb.from_(si)
-		.select(
-			si.name,
-			si.customer,
-			si.customer_name,
-			si.contact_mobile,
-			si.posting_date,
-			si.grand_total,
-			si.status,
-		)
-		.where(
-			(si.docstatus == 1) & (si.is_return == 0) & (si.is_pos == 1) & (si.name.like(f"%{search_term}%"))
-		)
-		.orderby(si.posting_date, order=frappe.qb.desc)
-		.orderby(si.creation, order=frappe.qb.desc)
-		.limit(10)
-	).run(as_dict=True)
+	sold = frappe.qb.DocType("Sales Invoice Item")
+	item_match = sold.item_name.like(pattern)
+	# The database compares without case; a barcode must be exactly the one scanned
+	barcodes = frappe.get_all("Item Barcode", filters={"barcode": term}, fields=["parent", "barcode"])
+	barcode_items = [row.parent for row in barcodes if row.barcode == term]
+	if barcode_items:
+		item_match = item_match | sold.item_code.isin(barcode_items)
 
-	# Step 2: filter out fully-returned invoices
-	return _filter_fully_returned(candidates)
+	si, query = _returnable_sales_query()
+	query = query.where(
+		si.name.like(pattern)
+		| si.customer_name.like(pattern)
+		| si.name.isin(frappe.qb.from_(sold).select(sold.parent).where(item_match))
+	)
+
+	page = _page_returnable(query, start, limit)
+	return page["invoices"] if start is None else page
 
 
 @frappe.whitelist()
