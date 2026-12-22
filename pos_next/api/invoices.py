@@ -481,7 +481,6 @@ def _validate_return_items(original_invoice_name, return_items, doctype="Sales I
 	wait. (A locking read would, but it takes gap locks on the return_against index: two returns of
 	neighbouring invoices then deadlock on their inserts, and the return dialog has no retry.)
 	"""
-	from frappe.query_builder.functions import Abs, Sum
 	from frappe.utils import date_diff, getdate
 
 	if isinstance(return_items, str):
@@ -522,34 +521,16 @@ def _validate_return_items(original_invoice_name, return_items, doctype="Sales I
 					).format(original_invoice_name, days_since_invoice, return_validity_days),
 				}
 
-	# Aggregate original item quantities by item_code and by row name
+	# The original invoice's rows
 	si_item = frappe.qb.DocType(f"{doctype} Item")
 	original_items = (
 		frappe.qb.from_(si_item)
-		.select(si_item.name, si_item.item_code, si_item.qty)
+		.select(si_item.name, si_item.item_code, si_item.item_name, si_item.qty, si_item.conversion_factor)
 		.where(si_item.parent == original_invoice_name)
+		.orderby(si_item.idx)
 	).run(as_dict=True)
 
-	# Aggregate quantities already returned from previous return invoices
-	ret_si = frappe.qb.DocType(doctype)
-	ret_item = frappe.qb.DocType(f"{doctype} Item")
-
-	returned_qty_query = (
-		frappe.qb.from_(ret_si)
-		.inner_join(ret_item)
-		.on(ret_item.parent == ret_si.name)
-		.select(
-			ret_item.item_code,
-			ret_item.sales_invoice_item,
-			Sum(Abs(ret_item.qty)).as_("returned_qty"),
-		)
-		.where(
-			(ret_si.return_against == original_invoice_name)
-			& (ret_si.docstatus == 1)
-			& (ret_si.is_return == 1)
-		)
-		.groupby(ret_item.item_code, ret_item.sales_invoice_item)
-	)
+	returned_qty_query = _returned_qty_query(original_invoice_name, doctype)
 	if lock and frappe.db.db_type == "mariadb":
 		returned_qty_data = _read_committed(returned_qty_query)
 	else:
@@ -577,32 +558,86 @@ def _read_committed(query):
 		connection.close()
 
 
+def _returned_qty_query(original_invoice_name, doctype="Sales Invoice"):
+	"""Quantities on submitted returns of an invoice, per original row and unit (for ``_returned_per_row``)."""
+	from frappe.query_builder.functions import Abs, Sum
+
+	ret_si = frappe.qb.DocType(doctype)
+	ret_item = frappe.qb.DocType(f"{doctype} Item")
+	return (
+		frappe.qb.from_(ret_si)
+		.inner_join(ret_item)
+		.on(ret_item.parent == ret_si.name)
+		.select(
+			ret_item.item_code,
+			ret_item.sales_invoice_item,
+			ret_item.conversion_factor,
+			Sum(Abs(ret_item.qty)).as_("returned_qty"),
+		)
+		.where(
+			(ret_si.return_against == original_invoice_name)
+			& (ret_si.docstatus == 1)
+			& (ret_si.is_return == 1)
+		)
+		.groupby(ret_item.item_code, ret_item.sales_invoice_item, ret_item.conversion_factor)
+	)
+
+
+# More digits than any quantity is stored with: removes only float noise (0.3 - 0.1 = 0.19999999999999998)
+QTY_NOISE_DIGITS = 9
+
+
+def _returned_per_row(original_items, returned_qty_data):
+	"""{original row name: quantity already returned}, in the unit the row was sold in.
+
+	``original_items``: rows of the original invoice (name, item_code, qty, conversion_factor), in order.
+	``returned_qty_data``: rows of ``_returned_qty_query``. A return row linked to an original row counts
+	against that row; an older one without the link counts against the item's rows, first row first.
+	"""
+	# In stock units while adding up: a return may use another unit than the sale
+	linked = {item.name: 0.0 for item in original_items}
+	unlinked = {}
+	for row in returned_qty_data:
+		stock_qty = flt(row.returned_qty) * (flt(row.conversion_factor) or 1)
+		if row.sales_invoice_item in linked:
+			linked[row.sales_invoice_item] += stock_qty
+		else:
+			unlinked[row.item_code] = unlinked.get(row.item_code, 0) + stock_qty
+
+	returned = {}
+	for item in original_items:
+		factor = flt(item.conversion_factor) or 1
+		left = max(flt(item.qty) * factor - linked[item.name], 0)
+		from_unlinked = min(unlinked.get(item.item_code, 0), left)
+		if from_unlinked:
+			unlinked[item.item_code] -= from_unlinked
+		returned[item.name] = flt((linked[item.name] + from_unlinked) / factor, QTY_NOISE_DIGITS)
+	return returned
+
+
 def _check_return_quantities(original_invoice_name, original_items, returned_qty_data, return_items):
 	"""Pure row / item quantity checks for ``validate_return_items`` (no DB access).
 
-	``original_items``: rows of the original invoice (name, item_code, qty).
-	``returned_qty_data``: already-returned qty grouped by (item_code, sales_invoice_item).
+	``original_items`` and ``returned_qty_data``: see ``_returned_per_row``.
 	``return_items``: the new return's rows (item_code, qty, sales_invoice_item).
 	"""
 	original_item_qty = {}
 	original_row_qty = {}
 	original_row_item = {}
+	item_names = {}
+	returned = _returned_per_row(original_items, returned_qty_data)
 	for item in original_items:
-		original_item_qty[item.item_code] = original_item_qty.get(item.item_code, 0) + flt(item.qty)
-		original_row_qty[item.name] = flt(item.qty)
+		remaining = flt(flt(item.qty) - returned[item.name], QTY_NOISE_DIGITS)
+		original_item_qty[item.item_code] = original_item_qty.get(item.item_code, 0) + remaining
+		original_row_qty[item.name] = remaining
 		original_row_item[item.name] = item.item_code
-
-	# Subtract returned quantities (by row when linked, else by item_code)
-	for row in returned_qty_data:
-		qty = flt(row.returned_qty)
-		if row.sales_invoice_item and row.sales_invoice_item in original_row_qty:
-			original_row_qty[row.sales_invoice_item] -= qty
-		if row.item_code in original_item_qty:
-			original_item_qty[row.item_code] -= qty
+		item_names[item.item_code] = item.get("item_name")
 
 	# Validate new return items
 	for item in return_items:
 		item_code = item.get("item_code")
+		# What the cashier reads: the name, never the code
+		item_name = item_names.get(item_code) or item.get("item_name") or _("this item")
 		return_qty = abs(flt(item.get("qty", 0)))
 		row_ref = item.get("sales_invoice_item")
 
@@ -617,26 +652,26 @@ def _check_return_quantities(original_invoice_name, original_items, returned_qty
 			if item_code and original_row_item[row_ref] != item_code:
 				return {
 					"valid": False,
-					"message": _("Return item {0} does not match original row {1} ({2})").format(
-						item_code, row_ref, original_row_item[row_ref]
+					"message": _("{0} is not the item sold on that line of the invoice ({1}).").format(
+						item_name, item_names.get(original_row_item[row_ref]) or _("this item")
 					),
 				}
 			remaining_row = original_row_qty.get(row_ref, 0)
-			if return_qty > remaining_row:
+			if flt(return_qty - remaining_row, QTY_NOISE_DIGITS) > 0:
 				return {
 					"valid": False,
 					"message": _(
 						"You are trying to return more quantity for item {0} than remains on that line."
-					).format(item_code),
+					).format(item_name),
 				}
 			original_row_qty[row_ref] = remaining_row - return_qty
 
 		remaining = original_item_qty.get(item_code, 0)
-		if return_qty > remaining:
+		if flt(return_qty - remaining, QTY_NOISE_DIGITS) > 0:
 			return {
 				"valid": False,
 				"message": _("You are trying to return more quantity for item {0} than was sold.").format(
-					item_code
+					item_name
 				),
 			}
 		original_item_qty[item_code] = remaining - return_qty
@@ -2222,6 +2257,59 @@ def _build_item_tax_map(taxes: list) -> dict:
 	return dict(tax_map)
 
 
+def _tax_per_row(original) -> dict:
+	"""{row name: tax on the whole quantity of that row} of a submitted invoice, in its currency."""
+	conversion_rate = flt(original.conversion_rate) or 1
+	tax_by_row = {row.name: 0.0 for row in original.items}
+
+	if original.meta.has_field("item_wise_tax_details"):  # ERPNext 16: one record per row and tax
+		# A fixed charge is not part of a unit's price
+		fixed_charges = {tax.name for tax in original.taxes if tax.charge_type == "Actual"}
+		for detail in original.item_wise_tax_details:
+			if detail.item_row in tax_by_row and detail.tax_row not in fixed_charges:
+				tax_by_row[detail.item_row] += flt(detail.amount) / conversion_rate
+		return tax_by_row
+
+	# Before: one amount per item code, shared by all the rows of the item
+	tax_by_item = _build_item_tax_map(original.taxes)
+	net_by_item = {}
+	for row in original.items:
+		net_by_item[row.item_code] = net_by_item.get(row.item_code, 0) + flt(row.net_amount)
+	for row in original.items:
+		if net_by_item[row.item_code]:
+			share = flt(row.net_amount) / net_by_item[row.item_code]
+			tax_by_row[row.name] = tax_by_item.get(row.item_code, 0) * share / conversion_rate
+	return tax_by_row
+
+
+def _remaining_serial_nos(original) -> dict:
+	"""{row name: serial numbers sold on it and not returned yet}, for the rows sold with serial numbers."""
+	from erpnext.stock.doctype.serial_no.serial_no import get_serial_nos
+	from erpnext.stock.serial_batch_bundle import get_serial_nos as get_bundle_serial_nos
+
+	def serials_of(row):
+		return get_serial_nos(row.serial_no) or get_bundle_serial_nos(row.serial_and_batch_bundle)
+
+	sold = {row.name: serials for row in original.items if (serials := serials_of(row))}
+	if not sold:
+		return {}
+
+	returns = frappe.get_all(
+		"Sales Invoice",
+		filters={"return_against": original.name, "is_return": 1, "docstatus": 1},
+		pluck="name",
+	)
+	returned = set()
+	if returns:
+		for row in frappe.get_all(
+			"Sales Invoice Item",
+			filters={"parent": ["in", returns]},
+			fields=["serial_no", "serial_and_batch_bundle"],
+		):
+			returned.update(serials_of(row))
+	return {name: [serial for serial in serials if serial not in returned] for name, serials in sold.items()}
+
+
 def _remap_foreign_payment_modes(payments_data, current_profile, original_profile):
 	"""Remap payment modes that don't belong to the current POS profile.
 
@@ -2374,7 +2462,6 @@ def prepare_return_invoice(invoice_name, pos_opening_shift=None):
 	        - Each item includes original_qty, already_returned, and remaining_qty
 	"""
 	from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
-	from frappe.query_builder.functions import Abs, Coalesce, Sum
 	from frappe.utils import date_diff, getdate
 
 	# Validate invoice and get fields needed for return period check
@@ -2442,23 +2529,14 @@ def prepare_return_invoice(invoice_name, pos_opening_shift=None):
 	return_doc.is_pos = invoice_info.is_pos
 	return_doc.pos_profile = invoice_info.pos_profile
 
-	# Aggregate quantities already returned from previous return invoices
-	ret_si = frappe.qb.DocType("Sales Invoice")
-	ret_item = frappe.qb.DocType("Sales Invoice Item")
-
-	returned_qty_results = (
-		frappe.qb.from_(ret_si)
-		.inner_join(ret_item)
-		.on(ret_item.parent == ret_si.name)
-		.select(
-			Coalesce(ret_item.sales_invoice_item, ret_item.item_code).as_("key_field"),
-			Sum(Abs(ret_item.qty)).as_("returned_qty"),
-		)
-		.where((ret_si.return_against == invoice_name) & (ret_si.docstatus == 1) & (ret_si.is_return == 1))
-		.groupby(Coalesce(ret_item.sales_invoice_item, ret_item.item_code))
-	).run(as_dict=True)
-
-	returned_qty_map = {row["key_field"]: flt(row["returned_qty"]) for row in returned_qty_results}
+	# Quantities, prices and taxes per unit come from the original invoice. make_sales_return already
+	# takes earlier returns off its quantities, and its taxes and discount are then no longer the
+	# original's either.
+	original = frappe.get_doc("Sales Invoice", invoice_name)
+	sold_rows = {row.name: row for row in original.items}
+	returned_qty = _returned_per_row(original.items, _returned_qty_query(invoice_name).run(as_dict=True))
+	tax_by_row = _tax_per_row(original)
+	remaining_serials = _remaining_serial_nos(original)
 
 	# Convert to dict and update items with remaining quantities
 	return_dict = return_doc.as_dict()
@@ -2505,8 +2583,6 @@ def prepare_return_invoice(invoice_name, pos_opening_shift=None):
 		"total_taxes_and_charges": invoice_info.total_taxes_and_charges,
 	}
 
-	item_tax_map = _build_item_tax_map(return_dict.get("taxes", []))
-
 	# Check if taxes are inclusive by inspecting the tax rows copied from the original
 	# invoice (immutable after submission, unlike POS Settings which can change later).
 	# Only consider percentage-based taxes (On Net Total, etc.) — Actual charge types
@@ -2520,25 +2596,27 @@ def prepare_return_invoice(invoice_name, pos_opening_shift=None):
 
 	def process_return_item(item):
 		"""Process single item for return, returns None if not returnable."""
-		item_ref = item.get("sales_invoice_item") or item.get("item_code")
-		original_qty = abs(flt(item.get("qty", 0)))
-		remaining_qty = original_qty - returned_qty_map.get(item_ref, 0)
+		sold = sold_rows[item.get("sales_invoice_item")]
+		original_qty = flt(sold.qty)
+		already_returned = returned_qty[sold.name]
+		remaining_qty = flt(original_qty - already_returned, QTY_NOISE_DIGITS)
 
 		if remaining_qty <= 0:
 			return None
 
 		# Get rate breakdown for display
-		price_list_rate = flt(item.get("price_list_rate") or item.get("rate"), precision)
-		net_rate = flt(item.get("net_rate") or item.get("rate"), precision)
-		tax_per_unit = (
-			flt(item_tax_map.get(item.get("item_code"), 0) / original_qty, precision) if original_qty else 0
-		)
+		price_list_rate = flt(sold.price_list_rate or sold.rate, precision)
+		net_rate = flt(sold.net_rate or sold.rate, precision)
+		tax_per_unit = flt(tax_by_row[sold.name] / original_qty, precision)
 
 		# For inclusive taxes, use the original rate (already includes tax) to prevent
 		# ERPNext from back-calculating and double-reducing the tax.
 		# For exclusive taxes, use net_rate as before.
 		if tax_inclusive:
-			item_rate = flt(item.get("rate"), precision)
+			item_rate = flt(sold.rate, precision)
+			if flt(original.discount_amount):
+				# The row's own rate is from before the discount on the whole invoice
+				item_rate = flt((flt(sold.net_amount) + tax_by_row[sold.name]) / original_qty, precision)
 			rate_with_tax = item_rate
 			# Both price_list_rate and rate are tax-inclusive, so discount is their difference
 			discount_per_unit = flt(price_list_rate - item_rate, precision)
@@ -2550,9 +2628,11 @@ def prepare_return_invoice(invoice_name, pos_opening_shift=None):
 		return {
 			**item,
 			"original_qty": original_qty,
-			"already_returned": original_qty - remaining_qty,
+			"already_returned": already_returned,
 			"remaining_qty": remaining_qty,
 			"qty": -remaining_qty,
+			"stock_qty": -remaining_qty * (flt(sold.conversion_factor) or 1),
+			"serial_no": "\n".join(remaining_serials.get(sold.name, [])) or None,
 			"price_list_rate": price_list_rate,
 			"rate": item_rate,
 			"discount_per_unit": discount_per_unit,
@@ -3327,7 +3407,10 @@ def search_invoices_for_return(
 		# Calculate remaining quantities
 		filtered_items = []
 		for item in items:
-			already_returned = returned_qty.get(item["item_code"], 0)
+			# Per item, not per row: what one row uses up is not taken off the next row again
+			already_returned = min(returned_qty.get(item["item_code"], 0), flt(item["qty"]))
+			if already_returned:
+				returned_qty[item["item_code"]] -= already_returned
 			remaining_qty = flt(item["qty"]) - already_returned
 
 			if remaining_qty > 0:

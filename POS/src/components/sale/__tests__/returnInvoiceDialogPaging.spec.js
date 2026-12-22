@@ -27,6 +27,7 @@ vi.mock("frappe-ui", () => ({
 			(params) =>
 				new Promise((resolve, reject) => calls.push({ params, resolve, reject }))
 		);
+		calls.onSuccess = opts.onSuccess;
 		resources[opts.url] = calls;
 		return { loading: false, data: null, submit: request, reload: request, fetch: request };
 	},
@@ -221,5 +222,71 @@ describe("ReturnInvoiceDialog paging", () => {
 		await answer(SEARCH_URL, 0, page(sales(30, 31), false, null));
 		expect(customers()).toEqual(["Customer 30", "Customer 31"]);
 		expect(resources[VALIDITY_URL]).toHaveLength(0);
+	});
+});
+
+describe("ReturnInvoiceDialog items", () => {
+	const PREPARE_URL = "pos_next.api.invoices.prepare_return_invoice";
+	const PROFILE_URL = "frappe.client.get";
+	let wrapper;
+
+	/** Open the return form of a sale of 4 at 90, one of them already returned. */
+	const open = async (row = {}) => {
+		await wrapper.find('[role="button"]').trigger("click");
+		resources[PREPARE_URL].onSuccess({
+			return_against: "T-1",
+			items: [
+				{
+					item_code: "CODE-1",
+					item_name: "Blue phone",
+					sales_invoice_item: "row-1",
+					original_qty: 4,
+					already_returned: 1,
+					remaining_qty: 3,
+					rate: 90,
+					rate_with_tax: 90,
+					...row,
+				},
+			],
+			_original_invoice: {
+				grand_total: 360,
+				paid_amount: 360,
+				outstanding_amount: 0,
+				payments: [{ mode_of_payment: "Cash", amount: 360 }],
+			},
+		});
+		await flushPromises();
+	};
+	const quantity = () => wrapper.find('input[type="number"]');
+	const refund = () => wrapper.find('input[inputmode="decimal"]').element.value;
+
+	beforeEach(async () => {
+		wrapper = mount(ReturnInvoiceDialog, {
+			props: { modelValue: false, posProfile: "Till", posOpeningShift: "Shift" },
+			global: { mocks: { __: t } },
+		});
+		await wrapper.setProps({ modelValue: true });
+		resources[LIST_URL][0].resolve(page(sales(1, 1), false, null));
+		await flushPromises();
+	});
+
+	afterEach(() => wrapper.unmount());
+
+	it("offers and refunds what is left, not the original payment", async () => {
+		await open();
+		expect(quantity().attributes("max")).toBe("3");
+		expect(quantity().element.value).toBe("3");
+		expect(refund()).toBe("270");
+
+		// The payment methods can arrive after the invoice and fill the rows again
+		resources[PROFILE_URL].onSuccess({ payments: [{ mode_of_payment: "Cash" }] });
+		await flushPromises();
+		expect(refund()).toBe("270");
+	});
+
+	it("offers a last part smaller than one", async () => {
+		await open({ original_qty: 1.5, remaining_qty: 0.5 });
+		expect(quantity().element.value).toBe("0.5");
+		expect(refund()).toBe("45");
 	});
 });

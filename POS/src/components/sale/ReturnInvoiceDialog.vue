@@ -1793,14 +1793,15 @@ function queueServerSearch(searchTerm) {
 watch(normalizedSearchTerm, queueServerSearch);
 
 // Auto-populate payment amount when return total changes (single payment only)
-watch(returnTotal, (newTotal) => {
-	if (!returnModal.visible || !showDialog.value || isOriginalCreditSale.value) return;
-	if (refundPayments.value.length !== 1 || newTotal <= 0) return;
+function syncSingleRefund() {
+	if (!returnModal.visible || isOriginalCreditSale.value) return;
+	if (refundPayments.value.length !== 1 || returnTotal.value <= 0) return;
 
 	refundPayments.value[0].amount = isPartiallyPaid.value
-		? roundCurrency(maxRefundableAmount.value)
-		: newTotal;
-});
+		? maxRefundableAmount.value
+		: returnTotal.value;
+}
+watch(returnTotal, syncSingleRefund);
 
 // Methods
 function extractErrorMessage(error, fallbackMessage = __("Failed to create return invoice")) {
@@ -1840,7 +1841,9 @@ function normalizeItemQuantity(item) {
 	const maxQuantity = Number(item.quantity) || 0;
 	const currentQuantity = Number(item.return_qty);
 	const validQuantity = Number.isFinite(currentQuantity) ? currentQuantity : 1;
-	item.return_qty = Math.max(1, Math.min(validQuantity, maxQuantity || validQuantity));
+	// Less than one may be left of an item sold by weight or length
+	const minQuantity = maxQuantity ? Math.min(1, maxQuantity) : 1;
+	item.return_qty = Math.max(minQuantity, Math.min(validQuantity, maxQuantity || validQuantity));
 }
 
 function validateSelectedItems() {
@@ -1918,6 +1921,8 @@ function initializePaymentsFromInvoice() {
 			},
 		];
 	}
+	// The original payment is more than what is left to refund after an earlier return
+	syncSingleRefund();
 }
 
 // Resource for checking invoice return validity (defined early for use in helpers)

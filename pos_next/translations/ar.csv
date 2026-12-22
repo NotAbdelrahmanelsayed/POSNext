@@ -2321,3 +2321,11 @@ Locked (offer applied),مقفل (تم تطبيق العرض)
 Show older invoices,عرض فواتير أقدم
 Could not load older invoices. Refresh the list and try again.,تعذر تحميل الفواتير الأقدم. حدّث القائمة وحاول مرة أخرى.
 "Search by invoice number, customer, item or barcode",ابحث برقم الفاتورة أو العميل أو الصنف أو الباركود
+You are trying to return more quantity for item {0} than remains on that line.,الكمية المطلوب إرجاعها من {0} أكبر من الكمية المتبقية في الفاتورة.
+You are trying to return more quantity for item {0} than was sold.,الكمية المطلوب إرجاعها من {0} أكبر من الكمية المباعة في الفاتورة.
+{0} is not the item sold on that line of the invoice ({1}).,{0} ليس الصنف المباع في هذه الفاتورة ({1}).
+Return item link {0} does not belong to invoice {1},هذا الصنف ليس من أصناف الفاتورة {1}.
+this item,هذا الصنف
+Invoice {0} not found,لم يتم العثور على الفاتورة {0}
+Return period has expired,انتهت مهلة الإرجاع
+Return period has expired. Invoice {0} was created {1} days ago. Returns are only allowed within {2} days of purchase.,انتهت مهلة إرجاع الفاتورة {0}. مضى على الشراء {1} يوم، والمهلة {2} يوم.
