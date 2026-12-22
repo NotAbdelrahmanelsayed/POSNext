@@ -2,19 +2,35 @@
 	<Dialog v-model="open" :options="{ title: __('Open POS Shift'), size: 'xl' }">
 		<template #body-content>
 			<div class="flex flex-col gap-6">
+				<!-- Step 0: Loading, or a failed load that can be retried -->
+				<div v-if="step === 0" class="flex flex-col gap-4">
+					<template v-if="loadError">
+						<div class="rounded-md bg-red-50 p-4">
+							<p class="text-sm text-red-800">{{ getErrorText(loadError) }}</p>
+						</div>
+						<Button
+							variant="subtle"
+							class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
+							@click="initDialog(restartProfileName)"
+						>
+							{{ __("Retry") }}
+						</Button>
+					</template>
+					<div v-else class="text-center py-4">
+						<div
+							class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"
+						></div>
+					</div>
+				</div>
+
 				<!-- Step 1: Select POS Profile -->
 				<div v-if="step === 1" class="flex flex-col gap-4">
 					<div>
 						<label class="block text-sm font-medium text-gray-700 mb-2 text-start">
 							{{ __("Select POS Profile") }}
 						</label>
-						<div v-if="profilesResource.loading" class="text-center py-4">
-							<div
-								class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"
-							></div>
-						</div>
 						<div
-							v-else-if="profilesResource.data && profilesResource.data.length > 0"
+							v-if="profilesResource.data && profilesResource.data.length > 0"
 							class="grid grid-cols-1 gap-3"
 						>
 							<div
@@ -56,8 +72,10 @@
 						</div>
 					</div>
 
-					<div v-if="profilesResource.error" class="rounded-md bg-red-50 p-4">
-						<p class="text-sm text-red-800">{{ profilesResource.error }}</p>
+					<div v-if="dialogDataResource.error" class="rounded-md bg-red-50 p-4">
+						<p class="text-sm text-red-800">
+							{{ getErrorText(dialogDataResource.error) }}
+						</p>
 					</div>
 				</div>
 
@@ -72,6 +90,7 @@
 								<p class="text-sm text-gray-500">{{ selectedProfile?.company }}</p>
 							</div>
 							<Button
+								v-if="!hasSingleProfile"
 								variant="subtle"
 								class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
 								@click="step = 1"
@@ -213,10 +232,10 @@
 		<template #actions>
 			<div class="flex justify-between w-full">
 				<Button
-					v-if="step > 1 && step !== 3"
+					v-if="step === 2 && !hasSingleProfile"
 					variant="subtle"
 					class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
-					@click="step--"
+					@click="step = 1"
 				>
 					{{ __("Back") }}
 				</Button>
@@ -267,7 +286,7 @@
 <script setup>
 import { Button, Dialog, Input } from "frappe-ui";
 import { createResource } from "frappe-ui";
-import { computed, ref, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import { useShift } from "../composables/useShift";
 import { useFormatters } from "../composables/useFormatters";
 import ShiftClosingDialog from "./ShiftClosingDialog.vue";
@@ -277,6 +296,10 @@ import { formatProfileLabel } from "../utils/profileLabel";
 
 function getProfileLabel(profile) {
 	return formatProfileLabel(profile, __("POS Branch"));
+}
+
+function getErrorText(error) {
+	return error?.messages?.[0] || error?.message || String(error);
 }
 
 const props = defineProps({
@@ -290,10 +313,11 @@ const open = computed({
 	set: (value) => emit("update:modelValue", value),
 });
 
-const { createOpeningShift, getOpeningDialogData, checkOpeningShift } = useShift();
+const { checkOpeningShift } = useShift();
 const { formatDateTime } = useFormatters();
 
-const step = ref(1);
+const step = ref(0);
+const loadError = ref(null);
 const selectedProfile = ref(null);
 const openingBalances = ref({});
 const existingShift = ref(null);
@@ -301,26 +325,38 @@ const showClosingDialog = ref(false);
 const closingExistingShift = ref(false);
 const restartProfileName = ref(null);
 
+// Bumped whenever the dialog restarts or closes, so late responses can be ignored
+let session = 0;
+
+// Resources are replaced on every reset: a request still running then writes its
+// data, error and loading state to the old object, not to the new dialog state.
+
 // Get POS Profiles
-const profilesResource = createResource({
-	url: "pos_next.api.pos_profile.get_pos_profiles",
-	auto: false,
-});
+const createProfilesResource = () =>
+	createResource({
+		url: "pos_next.api.pos_profile.get_pos_profiles",
+		auto: false,
+	});
+const profilesResource = shallowRef(createProfilesResource());
 
 // Get dialog data (payment methods)
-const dialogDataResource = createResource({
-	url: "pos_next.api.shifts.get_opening_dialog_data",
-	auto: false,
-});
+const createDialogDataResource = () =>
+	createResource({
+		url: "pos_next.api.shifts.get_opening_dialog_data",
+		auto: false,
+	});
+const dialogDataResource = shallowRef(createDialogDataResource());
 
 // Create shift resource
-const createShiftResource = createOpeningShift;
+const createShiftResource = shallowRef(useShift().createOpeningShift);
+
+const hasSingleProfile = computed(() => profilesResource.value.data?.length === 1);
 
 // Computed payment methods for selected profile
 const paymentMethods = computed(() => {
-	if (!dialogDataResource.data || !selectedProfile.value) return [];
+	if (!dialogDataResource.value.data || !selectedProfile.value) return [];
 
-	return (dialogDataResource.data.payments_method || []).filter(
+	return (dialogDataResource.value.data.payments_method || []).filter(
 		(method) => method.parent === selectedProfile.value.name
 	);
 });
@@ -347,37 +383,59 @@ watch(showClosingDialog, (isOpen) => {
 	}
 });
 
-async function initDialog() {
-	step.value = 1;
-	selectedProfile.value = null;
-	existingShift.value = null;
-	openingBalances.value = {};
-	dialogDataResource.reset();
+async function initDialog(profileToRestore = null) {
+	resetDialog();
+	const currentSession = session;
 
 	try {
-		// Await profile fetch to ensure data is loaded before proceeding
-		await profilesResource.fetch();
+		const profiles = (await profilesResource.value.fetch()) || [];
+		if (currentSession !== session) return;
 
 		// Check if user already has an open shift
 		const checkResult = await checkOpeningShift.fetch();
+		if (currentSession !== session) return;
 		if (checkResult) {
 			existingShift.value = checkResult;
 			step.value = 3;
+			return;
 		}
+
+		// With a single profile there is nothing to choose
+		selectedProfile.value =
+			profiles.length === 1
+				? profiles[0]
+				: profiles.find((profile) => profile.name === profileToRestore) || null;
+		if (!selectedProfile.value) {
+			step.value = 1;
+			return;
+		}
+
+		await dialogDataResource.value.fetch();
+		if (currentSession !== session) return;
+		step.value = 2;
 	} catch (error) {
+		if (currentSession !== session) return;
 		console.error("Error initializing shift dialog:", error);
-		// Error will be displayed via profilesResource.error in the UI
+		if (profilesResource.value.data && !hasSingleProfile.value) {
+			step.value = 1;
+		} else {
+			loadError.value = error;
+			restartProfileName.value = profileToRestore; // kept for "Retry"
+		}
 	}
 }
 
 function resetDialog() {
-	step.value = 1;
+	session++;
+	step.value = 0;
+	loadError.value = null;
 	selectedProfile.value = null;
 	openingBalances.value = {};
 	existingShift.value = null;
-	profilesResource.reset();
-	dialogDataResource.reset();
-	createShiftResource.reset();
+	showClosingDialog.value = false;
+	profilesResource.value = createProfilesResource();
+	dialogDataResource.value = createDialogDataResource();
+	createShiftResource.value = useShift().createOpeningShift;
 }
 
 function selectPosProfile(profile) {
@@ -385,14 +443,22 @@ function selectPosProfile(profile) {
 }
 
 async function nextStep() {
-	if (step.value === 1 && selectedProfile.value) {
-		await dialogDataResource.fetch();
-		step.value = 2;
+	if (step.value !== 1 || !selectedProfile.value || dialogDataResource.value.loading) return;
+
+	const currentSession = session;
+	try {
+		await dialogDataResource.value.fetch();
+		if (currentSession === session) step.value = 2;
+	} catch (error) {
+		// Shown via dialogDataResource.error; "Next" retries
+		console.error("Error loading shift dialog data:", error);
 	}
 }
 
 async function openShift() {
 	if (!selectedProfile.value) return;
+
+	const currentSession = session;
 
 	// Prepare balance details
 	const balance_details = paymentMethods.value.map((method) => ({
@@ -401,14 +467,14 @@ async function openShift() {
 	}));
 
 	try {
-		await createShiftResource.submit({
+		await createShiftResource.value.submit({
 			pos_profile: selectedProfile.value.name,
 			company: selectedProfile.value.company,
 			balance_details,
 		});
 
 		emit("shift-opened");
-		closeDialog("shift-opened");
+		if (currentSession === session) closeDialog("shift-opened");
 	} catch (error) {
 		console.error("Error opening shift:", error);
 	}
@@ -425,7 +491,7 @@ useDialogSubmit({
 	},
 	canSubmit: () => {
 		if (step.value === 1) return !!selectedProfile.value;
-		if (step.value === 2) return !createShiftResource.loading;
+		if (step.value === 2) return !createShiftResource.value.loading;
 		return false;
 	},
 });
@@ -450,29 +516,8 @@ function closeDialog(reason) {
 }
 
 async function handleExistingShiftClosed() {
-	showClosingDialog.value = false;
 	const profileToRestore = restartProfileName.value;
 	restartProfileName.value = null;
-	existingShift.value = null;
-	step.value = 1;
-	openingBalances.value = {};
-
-	await checkOpeningShift.fetch();
-
-	if (!profilesResource.data || profilesResource.data.length === 0) {
-		await profilesResource.fetch();
-	}
-
-	if (profileToRestore) {
-		const matchedProfile = profilesResource.data?.find(
-			(profile) => profile.name === profileToRestore
-		);
-
-		if (matchedProfile) {
-			selectedProfile.value = matchedProfile;
-			await dialogDataResource.fetch();
-			step.value = 2;
-		}
-	}
+	await initDialog(profileToRestore);
 }
 </script>
