@@ -298,5 +298,17 @@ class TestEndpoint(_HistoryBase):
 		parameters = set(inspect.signature(invoices.get_invoices).parameters)
 
 		self.assertEqual(
-			parameters, {"pos_profile", "search", "limit", "offset", "from_date", "to_date", "docstatus"}
+			parameters,
+			{
+				"pos_profile",
+				"limit",
+				# InvoiceHistoryDialog.vue pages with start and searches with search_term
+				"start",
+				"search_term",
+				"search",
+				"offset",
+				"from_date",
+				"to_date",
+				"docstatus",
+			},
 		)
