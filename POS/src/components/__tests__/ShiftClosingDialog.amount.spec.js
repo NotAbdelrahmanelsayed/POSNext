@@ -34,6 +34,7 @@ vi.mock("frappe-ui", () => ({
 
 vi.mock("../../composables/useShift", async () => {
 	const { reactive, ref } = await import("vue");
+	mocks.shiftState = ref({});
 	const resource = (respond) => {
 		const out = reactive({ data: null, loading: false, error: null });
 		out.submit = async (params) => {
@@ -48,7 +49,7 @@ vi.mock("../../composables/useShift", async () => {
 		return out;
 	};
 	return {
-		shiftState: ref({}),
+		shiftState: mocks.shiftState,
 		useShift: () => ({
 			getClosingShiftData: resource(() => mocks.load()),
 			submitClosingShift: resource((params) => mocks.close(params)),
@@ -73,7 +74,7 @@ vi.mock("../../composables/useFormatters", () => {
 		useFormatters: () => ({
 			formatCurrency: text,
 			formatQuantity: text,
-			formatDateTime: text,
+			formatDateTime: (value) => (value ? `formatted:${value}` : ""),
 			formatTime: text,
 		}),
 	};
@@ -140,6 +141,7 @@ describe.each([
 	beforeEach(() => {
 		sent = [];
 		mocks.hideExpectedAmount.value = hideExpected;
+		mocks.shiftState.value = {};
 		mocks.print = vi.fn(async () => {});
 		mocks.load = async () => ({
 			payment_reconciliation: [
@@ -163,6 +165,7 @@ describe.each([
 	});
 
 	afterEach(() => {
+		vi.useRealTimers();
 		wrapper?.unmount();
 		wrapper = null;
 	});
@@ -179,6 +182,50 @@ describe.each([
 		await flushPromises();
 
 		expect(sent).toEqual([{ Cash: 250.5, Card: 40.25, Bank: 0, Wallet: 0 }]);
+	});
+
+	it("shows the drawer label, formatted opening time, and profile fallback", async () => {
+		mocks.hideExpectedAmount.value = false;
+		mocks.load = async () => ({
+			pos_profile: "Internal POS Profile",
+			period_start_date: "2026-12-23 09:00:00",
+			payment_reconciliation: [],
+		});
+		mocks.shiftState.value = {
+			pos_opening_shift: { raff_drawer_label: "Front Counter" },
+			_initialElapsedMs: 0,
+			_receivedAt: Date.now(),
+		};
+		await openDialog();
+
+		expect(wrapper.text()).toContain("Front Counter");
+		expect(wrapper.text()).toContain("formatted:2026-12-23 09:00:00");
+
+		await wrapper.setProps({ modelValue: false });
+		mocks.shiftState.value = {};
+		mocks.load = async () => ({
+			pos_profile: "Internal POS Profile",
+			period_start_date: "2026-12-23 09:00:00",
+			payment_reconciliation: [],
+		});
+		await wrapper.setProps({ modelValue: true });
+		await flushPromises();
+		expect(wrapper.text()).toContain("Internal POS Profile");
+	});
+
+	it("derives duration from server timestamps when the timer baseline is missing", async () => {
+		mocks.hideExpectedAmount.value = false;
+		mocks.load = async () => ({
+			pos_profile: "Main POS",
+			period_start_date: "2026-12-23 09:00:00",
+			period_end_date: "2026-12-23 13:00:00",
+			payment_reconciliation: [],
+		});
+		mocks.shiftState.value = { _initialElapsedMs: 0, _receivedAt: 0 };
+
+		await openDialog();
+
+		expect(wrapper.text()).toContain("4h 0m");
 	});
 
 	it("keeps an idle method in place while its amount is typed", async () => {
