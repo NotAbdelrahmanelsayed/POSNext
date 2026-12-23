@@ -2332,3 +2332,4 @@ this item,هذا الصنف
 Invoice {0} not found,لم يتم العثور على الفاتورة {0}
 Return period has expired,انتهت مهلة الإرجاع
 Return period has expired. Invoice {0} was created {1} days ago. Returns are only allowed within {2} days of purchase.,انتهت مهلة إرجاع الفاتورة {0}. مضى على الشراء {1} يوم، والمهلة {2} يوم.
+Could not download the statement image.,تعذر تنزيل صورة كشف الحساب.

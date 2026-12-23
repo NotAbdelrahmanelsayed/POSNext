@@ -212,7 +212,7 @@ export async function shareStatementImage({
 export async function downloadStatementImage(imageUrl, fileName) {
 	const response = await fetch(imageUrl)
 	if (!isPngResponse(response))
-		throw new Error("Statement image request did not return a PNG")
+		throw new Error(__("Could not download the statement image."))
 	const blob = await response.blob()
 	const objectUrl = URL.createObjectURL(blob)
 

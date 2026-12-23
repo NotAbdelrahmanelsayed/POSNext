@@ -1,4 +1,9 @@
-import { formatCurrency, formatCurrencyNumber } from "@/utils/currency"
+import {
+	DEFAULT_LOCALE,
+	formatCurrency,
+	formatCurrencyNumber,
+	getCurrencySymbol,
+} from "@/utils/currency"
 import { __ } from "@/utils/translation"
 import { BRAND_FOOTER_TEXT } from "@/utils/statementConstants"
 
@@ -19,6 +24,23 @@ export function formatStatementQuantity(value) {
 	return quantity.toFixed(12).replace(/\.?0+$/, "")
 }
 
+function formatStatementCurrencyHTML(value, currency) {
+	const amount = Number.parseFloat(value || 0)
+	if (!Number.isFinite(amount)) return ""
+	const number = formatCurrencyNumber(Math.abs(amount))
+	const signedNumber = `${amount < 0 ? "-" : ""}${number}`
+	const translatedEGP = currency === "EGP" && __("EGP") !== "EGP"
+	const currencyLabel = translatedEGP ? __("EGP") : getCurrencySymbol(currency)
+	const currencyBefore = translatedEGP
+		? false
+		: !DEFAULT_LOCALE.startsWith("ar")
+	const numberHtml = `<bdi dir="ltr">${signedNumber}</bdi>`
+	const currencyHtml = `<bdi dir="auto">${currencyLabel}</bdi>`
+	return currencyBefore
+		? `${currencyHtml} ${numberHtml}`
+		: `${numberHtml} ${currencyHtml}`
+}
+
 export function buildCustomerStatementHTML({
 	companyName,
 	customerName,
@@ -31,7 +53,7 @@ export function buildCustomerStatementHTML({
 	const textAlign = isRTL ? "right" : "left"
 	const textAlignEnd = isRTL ? "left" : "right"
 
-	const fmt = (val) => formatStatementCurrency(val, currency)
+	const fmt = (val) => formatStatementCurrencyHTML(val, currency)
 
 	const totalAmount = creditItems.reduce(
 		(sum, item) => sum + Number.parseFloat(item.total_amount || 0),
@@ -47,7 +69,7 @@ export function buildCustomerStatementHTML({
 		<tr>
 			<td class="item-name" style="padding:8px 12px;border-bottom:1px solid #f0f0f0;"><bdi dir="auto">${item.item_name || item.item_code}</bdi></td>
 			<td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:${textAlignEnd};">${item.is_cash_loan ? "" : `<bdi dir="ltr">${formatStatementQuantity(item.total_qty)}</bdi>${item.uom ? ` <bdi dir="auto">${item.uom}</bdi>` : ""}`}</td>
-			<td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:${textAlignEnd};font-weight:600;"><bdi dir="auto">${fmt(item.total_amount)}</bdi></td>
+			<td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:${textAlignEnd};font-weight:600;">${fmt(item.total_amount)}</td>
 		</tr>`,
 		)
 		.join("")

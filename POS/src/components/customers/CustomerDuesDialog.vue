@@ -515,7 +515,7 @@
 															<div class="truncate font-medium text-gray-900" :title="item.item_name">{{ item.item_name }}</div>
 															<div class="text-xs text-gray-500 truncate">{{ item.item_code }}</div>
 														</td>
-													<td class="px-4 py-2.5 text-end whitespace-nowrap tabular-nums"><bdi dir="ltr">{{ formatQuantity(item.total_qty) }}</bdi><template v-if="item.uom"> <bdi dir="auto">{{ item.uom }}</bdi></template></td>
+													<td class="px-4 py-2.5 text-end whitespace-nowrap tabular-nums"><bdi dir="ltr">{{ formatStatementQuantity(item.total_qty) }}</bdi><template v-if="item.uom"> <bdi dir="auto">{{ item.uom }}</bdi></template></td>
 														<td class="px-4 py-2.5 text-end whitespace-nowrap tabular-nums">{{ item.invoices.length }}</td>
 														<td class="px-4 py-2.5 text-end font-semibold whitespace-nowrap tabular-nums">{{ formatCurrency(item.total_amount) }}</td>
 														<td class="px-4 py-2.5">
@@ -658,8 +658,7 @@ import {
 import { isOffline } from "@/utils/offline/offlineState"
 import { canCreateReturn, shortInvoiceNo } from "@/utils/invoice"
 import { copyInvoiceImage } from "@/utils/invoiceImage"
-import { printCustomerStatement } from "@/utils/printCustomerStatement"
-import { useFormatters } from "@/composables/useFormatters"
+import { formatStatementQuantity, printCustomerStatement } from "@/utils/printCustomerStatement"
 import { useWhatsAppStatement } from "@/composables/useWhatsAppStatement"
 import { call, LoadingIndicator } from "frappe-ui"
 import { computed, ref, watch } from "vue"
@@ -681,8 +680,6 @@ const props = defineProps({
 		default: "",
 	},
 })
-
-const { formatQuantity } = useFormatters()
 
 const emit = defineEmits([
 	"update:modelValue",

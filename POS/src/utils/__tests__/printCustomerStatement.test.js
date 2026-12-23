@@ -8,6 +8,7 @@ import {
 	formatStatementCurrency,
 	formatStatementQuantity,
 } from "@/utils/printCustomerStatement"
+import { setLocale } from "@/utils/currency"
 
 const statement = (creditItems) =>
 	buildCustomerStatementHTML({
@@ -30,6 +31,25 @@ describe("customer statement image HTML", () => {
 
 	it("formats money with the currency formatter used by the dialog", () => {
 		expect(formatStatementCurrency(220.8, "USD")).toBe("$ 220.80")
+	})
+
+	it("keeps signed amounts LTR and the currency separate in both directions", () => {
+		setLocale("en")
+		const latinHtml = statement([
+			{ item_name: "Latin currency", total_qty: 1, total_amount: -220.8 },
+		])
+		expect(latinHtml).toContain('<bdi dir="auto">$</bdi> <bdi dir="ltr">-220.80</bdi>')
+
+		setLocale("ar")
+		const arabicHtml = buildCustomerStatementHTML({
+			companyName: "Example Company",
+			customerName: "عميل",
+			currency: "EGP",
+			summary: { total_due: -220.8 },
+			creditItems: [{ item_name: "صنف", total_qty: 1, total_amount: -220.8 }],
+		})
+		expect(arabicHtml).toContain('<bdi dir="ltr">-220.80</bdi> <bdi dir="auto">ج.م</bdi>')
+		setLocale("en")
 	})
 
 	it("uses direction-isolated mixed text and a wrapping item column", () => {

@@ -99,7 +99,9 @@ describe("copyStatementImage", () => {
 				pngResponse({ ok: false, headers: { get: () => "text/html" } }),
 			)
 
-		await expect(downloadStatementImage("/statement.png")).rejects.toThrow()
+		await expect(downloadStatementImage("/statement.png")).rejects.toThrow(
+			"Could not download the statement image.",
+		)
 		expect(createObjectURL).not.toHaveBeenCalled()
 		createObjectURL.mockRestore()
 	})

@@ -68,10 +68,12 @@ def share_customer_statement(customer, pos_profile=None, company=None):
 	is_rtl = (frappe.local.lang or "en").startswith("ar")
 
 	def fmt(val):
-		amount = f"{flt(val):,.2f}"
-		if currency == "EGP":
-			return f"{amount} {_('EGP')}" if is_rtl else f"E£ {amount}"
-		return f"{amount} {currency}"
+		currency_label = _("EGP") if currency == "EGP" and is_rtl else ("E£" if currency == "EGP" else currency)
+		return {
+			"number": f"{flt(val):,.2f}",
+			"currency": currency_label,
+			"currency_before": currency == "EGP" and not is_rtl,
+		}
 
 	for item in credit_items:
 		item["total_amount_formatted"] = fmt(item["total_amount"])

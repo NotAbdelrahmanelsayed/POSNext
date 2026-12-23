@@ -39,6 +39,7 @@ td.item-name { word-wrap: break-word; word-break: break-word; white-space: norma
 </style>
 </head>
 <body>
+{% macro amount(value) %}{% if value.currency_before %}<bdi dir="auto">{{ value.currency }}</bdi> {% endif %}<bdi dir="ltr">{{ value.number }}</bdi>{% if not value.currency_before %} <bdi dir="auto">{{ value.currency }}</bdi>{% endif %}{% endmacro %}
 <div class="page">
   <table class="header"><tr>
     <td><div class="company">{{ company_name or "" }}</div><div class="doc-title">{{ _("Customer Statement") }}</div></td>
@@ -58,21 +59,21 @@ td.item-name { word-wrap: break-word; word-break: break-word; white-space: norma
         <tr>
           <td class="item-name" style="padding:8px 12px;border-bottom:1px solid #f0f0f0;"><bdi dir="auto">{{ item.item_name or item.item_code }}</bdi></td>
           <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;">{% if not item.is_cash_loan %}<bdi dir="ltr">{{ item.total_qty_formatted }}</bdi>{% if item.uom and item.uom != "Nos" %} <bdi dir="auto">{{ item.uom }}</bdi>{% endif %}{% endif %}</td>
-          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;font-weight:600;"><bdi dir="auto">{{ item.total_amount_formatted }}</bdi></td>
+          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;font-weight:600;">{{ amount(item.total_amount_formatted) }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   <table class="summary">
-    <tr class="summary-row"><td class="summary-label">{{ _("Total") }}</td><td class="summary-value"><bdi dir="auto">{{ total_amount_formatted }}</bdi></td></tr>
+    <tr class="summary-row"><td class="summary-label">{{ _("Total") }}</td><td class="summary-value">{{ amount(total_amount_formatted) }}</td></tr>
     {% if paid_amount > 0.01 %}
-    <tr class="summary-row"><td class="summary-label">{{ _("Paid") }}</td><td class="summary-value"><bdi dir="auto">{{ paid_formatted }}</bdi></td></tr>
+    <tr class="summary-row"><td class="summary-label">{{ _("Paid") }}</td><td class="summary-value">{{ amount(paid_formatted) }}</td></tr>
     {% endif %}
     {% if returned_amount > 0.01 %}
-    <tr class="summary-row"><td class="summary-label">{{ _("Returned") }}</td><td class="summary-value"><bdi dir="auto">{{ returned_formatted }}</bdi></td></tr>
+    <tr class="summary-row"><td class="summary-label">{{ _("Returned") }}</td><td class="summary-value">{{ amount(returned_formatted) }}</td></tr>
     {% endif %}
-    <tr class="summary-row net"><td class="summary-label">{{ _("Remaining") }}</td><td class="summary-value"><bdi dir="auto">{{ outstanding_formatted }}</bdi></td></tr>
+    <tr class="summary-row net"><td class="summary-label">{{ _("Remaining") }}</td><td class="summary-value">{{ amount(outstanding_formatted) }}</td></tr>
   </table>
   <div class="doc-footer" dir="ltr"><bdi dir="ltr">Powered by Raff</bdi></div>
 </div>
