@@ -232,7 +232,6 @@ describe.each([
 		mocks.hideExpectedAmount.value = false;
 		mocks.load = async () => ({
 			pos_profile: "Cashier POS",
-			raff_drawer_label: "Cashier Drawer",
 			period_start_date: "2026-12-23 09:00:00",
 			period_end_date: "2026-12-23 13:30:00",
 			payment_reconciliation: [],
@@ -245,7 +244,7 @@ describe.each([
 
 		await openDialog();
 
-		expect(wrapper.text()).toContain("Cashier Drawer");
+		expect(wrapper.text()).toContain("Cashier POS");
 		expect(wrapper.text()).not.toContain("Owner Drawer");
 		expect(wrapper.text()).toContain("4h 30m");
 	});

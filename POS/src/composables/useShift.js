@@ -1,5 +1,6 @@
 import { createResource } from "frappe-ui";
 import { computed, ref } from "vue";
+import { parseServerTimestamp } from "../utils/serverTimestamp";
 
 export const shiftState = ref({
 	pos_opening_shift: null,
@@ -23,9 +24,9 @@ export function useShift() {
 				// (avoids timezone mismatch between server and browser)
 				let initialElapsedMs = 0;
 				if (data.server_now && data.pos_opening_shift?.period_start_date) {
-					const serverNow = new Date(data.server_now).getTime();
+					const serverNow = new Date(parseServerTimestamp(data.server_now)).getTime();
 					const shiftStart = new Date(
-						data.pos_opening_shift.period_start_date
+						parseServerTimestamp(data.pos_opening_shift.period_start_date)
 					).getTime();
 					initialElapsedMs = Math.max(0, serverNow - shiftStart);
 				}

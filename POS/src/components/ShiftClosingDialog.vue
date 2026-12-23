@@ -1330,6 +1330,7 @@ import { printEODReport } from "../utils/printEod";
 import TranslatedHTML from "./common/TranslatedHTML.vue";
 import { splitPaymentRows } from "../utils/closingRows";
 import { formatProfileLabel } from "../utils/profileLabel";
+import { parseServerTimestamp } from "../utils/serverTimestamp";
 import { scrollInputIntoViewOnPhone } from "../utils/phoneScroll";
 import { useDialogSubmit } from "../composables/useDialogSubmit";
 
@@ -1755,11 +1756,6 @@ function getShiftDuration() {
 		return __("{0}h {1}m", [hours, minutes]);
 	}
 	return __("{0}m", [minutes]);
-}
-
-function parseServerTimestamp(value) {
-	// ERP timestamps are UTC-naive and may include microseconds; Date parses milliseconds.
-	return `${value.replace(" ", "T").replace(/\.(\d{3})\d+$/, ".$1")}Z`;
 }
 
 useDialogSubmit({
