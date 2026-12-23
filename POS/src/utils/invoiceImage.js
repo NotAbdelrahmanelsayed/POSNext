@@ -14,6 +14,117 @@ const log = logger.create("InvoiceImage")
 
 const FRAME_WIDTH_PX = 420
 const FRAME_LOAD_TIMEOUT_MS = 20000
+const CAPTURE_MARGIN_PX = 12
+
+export function measureCaptureBounds({ left, top = 0, right, bottom, descendants }) {
+	const captureLeft = Math.min(left, ...descendants.map((rect) => rect.left))
+	const captureTop = Math.min(top, ...descendants.map((rect) => rect.top ?? top))
+	const captureRight = Math.max(right, ...descendants.map((rect) => rect.right))
+	const captureBottom = Math.max(
+		bottom ?? top,
+		...descendants.map((rect) => rect.bottom ?? rect.top ?? top),
+	)
+	return {
+		left: captureLeft,
+		top: captureTop,
+		width: Math.ceil(captureRight - captureLeft),
+		height: Math.ceil(captureBottom - captureTop),
+	}
+}
+
+function measureTarget(target) {
+	const rect = target.getBoundingClientRect()
+	const top = rect.top ?? 0
+	const descendants = Array.from(target.querySelectorAll("*"))
+		.map((element) => element.getBoundingClientRect())
+		.filter((child) => child.width > 0 && child.height > 0)
+	return measureCaptureBounds({
+		left: rect.left,
+		top,
+		right: rect.right,
+		bottom: rect.bottom ?? top + rect.height,
+		descendants,
+	})
+}
+
+function layoutSize(target, style, dimension) {
+	const value = Number.parseFloat(style[dimension])
+	if (Number.isFinite(value)) {
+		if (style.boxSizing === "border-box") return value
+		const sides = dimension === "width" ? ["Left", "Right"] : ["Top", "Bottom"]
+		return (
+			value +
+			sides.reduce(
+				(total, side) =>
+					total +
+					Number.parseFloat(style[`padding${side}`] || 0) +
+					Number.parseFloat(style[`border${side}Width`] || 0),
+				0,
+			)
+		)
+	}
+	return (
+		target[dimension === "width" ? "offsetWidth" : "offsetHeight"] ||
+		target.getBoundingClientRect()[dimension]
+	)
+}
+
+function transformedOffset(style, width, height) {
+	if (!style.transform || style.transform === "none") return { left: 0, top: 0 }
+	const matrix = new DOMMatrix(style.transform)
+	const [originX, originY] = style.transformOrigin.split(/\s+/).map((value, index) => {
+		if (value.endsWith("%")) return Number.parseFloat(value) / 100 * (index ? height : width)
+		return Number.parseFloat(value) || 0
+	})
+	const corners = [[0, 0], [width, 0], [0, height], [width, height]].map(([x, y]) => ({
+		x: matrix.a * (x - originX) + matrix.c * (y - originY) + matrix.e + originX,
+		y: matrix.b * (x - originX) + matrix.d * (y - originY) + matrix.f + originY,
+	}))
+	return {
+		left: Math.min(...corners.map(({ x }) => x)),
+		top: Math.min(...corners.map(({ y }) => y)),
+	}
+}
+
+export async function captureInvoiceElement(target, frame) {
+	let bounds = measureTarget(target)
+	const frameWidth = frame.clientWidth || Number.parseFloat(frame.style.width)
+	if (bounds.width > frameWidth) {
+		frame.style.width = `${bounds.width}px`
+		bounds = measureTarget(target)
+	}
+	frame.style.height = `${bounds.height}px`
+	bounds = measureTarget(target)
+	const targetRect = target.getBoundingClientRect()
+	const computed = target.ownerDocument.defaultView.getComputedStyle(target)
+	const width = layoutSize(target, computed, "width")
+	const height = layoutSize(target, computed, "height")
+	const visualOffset = transformedOffset(computed, width, height)
+	const layoutLeft = targetRect.left - visualOffset.left
+	const layoutTop = (targetRect.top ?? 0) - visualOffset.top
+	const transform = computed.transform && computed.transform !== "none"
+		? ` ${computed.transform}`
+		: ""
+
+	return toCanvas(target, {
+		width: bounds.width + CAPTURE_MARGIN_PX * 2,
+		height: bounds.height + CAPTURE_MARGIN_PX * 2,
+		pixelRatio: 2,
+		backgroundColor: "#ffffff",
+		style: {
+			width: `${width}px`,
+			height: `${height}px`,
+			boxSizing: "border-box",
+			minWidth: `${width}px`,
+			maxWidth: `${width}px`,
+			minHeight: `${height}px`,
+			maxHeight: `${height}px`,
+			margin: "0",
+			transform: `translate(${layoutLeft - bounds.left + CAPTURE_MARGIN_PX}px, ${layoutTop - bounds.top + CAPTURE_MARGIN_PX}px)${transform}`,
+			transformOrigin: computed.transformOrigin || "top left",
+		},
+	})
+}
 
 /**
  * Describe what to render for an invoice: the same /printview page the Print
@@ -143,13 +254,7 @@ export async function renderInvoiceImage(invoiceData, type = "image/png") {
 			boxShadow: "none",
 			margin: "0",
 		})
-		// Size the frame to the content so nothing is clipped.
-		frame.style.height = `${doc.documentElement.scrollHeight}px`
-
-		const canvas = await toCanvas(target, {
-			pixelRatio: 2,
-			backgroundColor: "#ffffff",
-		})
+		const canvas = await captureInvoiceElement(target, frame)
 		// Encode here: html-to-image's toBlob ignores `type` and always emits PNG.
 		const blob = await new Promise((resolve) =>
 			canvas.toBlob(resolve, type, 0.92),

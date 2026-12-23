@@ -94,7 +94,11 @@ export function useWhatsAppStatement() {
 			const result = await fetchStatement(customerId, { company, posProfile })
 			await downloadStatementImage(result.image_url, result.file_name)
 		} catch (error) {
-			showError(error.message || __("Failed to download image"))
+			showError(
+				error?.message === "Failed to fetch"
+					? __("Failed to download image")
+					: error.message || __("Failed to download image"),
+			)
 		} finally {
 			downloadingCustomer.value = null
 		}
@@ -121,7 +125,11 @@ export function useWhatsAppStatement() {
 			}
 			showSuccess(__("Image copied to clipboard"))
 		} catch (error) {
-			showError(error.message || __("Failed to copy image"))
+			showError(
+				error?.message === "Failed to fetch"
+					? __("Failed to copy image")
+					: error.message || __("Failed to copy image"),
+			)
 		} finally {
 			copyingCustomer.value = null
 		}
