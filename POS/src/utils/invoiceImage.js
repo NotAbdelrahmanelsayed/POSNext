@@ -14,6 +14,7 @@ const log = logger.create("InvoiceImage")
 
 const FRAME_WIDTH_PX = 420
 const FRAME_LOAD_TIMEOUT_MS = 20000
+const CAPTURE_MARGIN_PX = 12
 
 export function measureCaptureBounds({ left, top = 0, right, bottom, descendants }) {
 	const captureLeft = Math.min(left, ...descendants.map((rect) => rect.left))
@@ -106,8 +107,8 @@ export async function captureInvoiceElement(target, frame) {
 		: ""
 
 	return toCanvas(target, {
-		width: bounds.width,
-		height: bounds.height,
+		width: bounds.width + CAPTURE_MARGIN_PX * 2,
+		height: bounds.height + CAPTURE_MARGIN_PX * 2,
 		pixelRatio: 2,
 		backgroundColor: "#ffffff",
 		style: {
@@ -119,7 +120,7 @@ export async function captureInvoiceElement(target, frame) {
 			minHeight: `${height}px`,
 			maxHeight: `${height}px`,
 			margin: "0",
-			transform: `translate(${layoutLeft - bounds.left}px, ${layoutTop - bounds.top}px)${transform}`,
+			transform: `translate(${layoutLeft - bounds.left + CAPTURE_MARGIN_PX}px, ${layoutTop - bounds.top + CAPTURE_MARGIN_PX}px)${transform}`,
 			transformOrigin: computed.transformOrigin || "top left",
 		},
 	})

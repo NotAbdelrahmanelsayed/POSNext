@@ -83,7 +83,7 @@ describe("invoice image capture bounds", () => {
 			maxWidth: "300px",
 			minHeight: "100px",
 			maxHeight: "100px",
-			transform: `translate(${dx}px, ${dy}px) scale(0.8)`,
+			transform: `translate(${dx + 12}px, ${dy + 12}px) scale(0.8)`,
 			transformOrigin: origin,
 		})
 	})
@@ -105,8 +105,8 @@ describe("invoice image capture bounds", () => {
 
 		expect(target.parentNode).toBe(parent)
 		expect(toCanvas).toHaveBeenCalledWith(target, expect.objectContaining({
-			width: 324,
-			height: 400,
+			width: 348,
+			height: 424,
 			style: expect.objectContaining({
 				width: "300px",
 				height: "400px",
@@ -114,7 +114,7 @@ describe("invoice image capture bounds", () => {
 				minWidth: "300px",
 				maxWidth: "300px",
 				margin: "0",
-				transform: "translate(24px, 0px)",
+				transform: "translate(36px, 12px)",
 			}),
 		}))
 	})
@@ -130,9 +130,9 @@ describe("invoice image capture bounds", () => {
 		await captureInvoiceElement(target, makeFrame())
 
 		const options = toCanvas.mock.calls[0][1]
-		expect(options.width).toBe(324)
+		expect(options.width).toBe(348)
 		expect(options.style.width).toBe("300px")
-		expect(options.style.transform).toBe("translate(0px, 0px)")
+		expect(options.style.transform).toBe("translate(12px, 12px)")
 	})
 
 	it("widens the frame for a wide format and measures again", async () => {
@@ -150,7 +150,7 @@ describe("invoice image capture bounds", () => {
 		await captureInvoiceElement(target, frame)
 
 		expect(frame.style.width).toBe("530px")
-		expect(toCanvas).toHaveBeenCalledWith(target, expect.objectContaining({ width: 510 }))
+		expect(toCanvas).toHaveBeenCalledWith(target, expect.objectContaining({ width: 534 }))
 	})
 
 	it("keeps the frame size when a normal receipt fits", async () => {
@@ -160,7 +160,7 @@ describe("invoice image capture bounds", () => {
 		await captureInvoiceElement(target, frame)
 
 		expect(frame.style.width).toBe("420px")
-		expect(toCanvas).toHaveBeenCalledWith(target, expect.objectContaining({ width: 300 }))
+		expect(toCanvas).toHaveBeenCalledWith(target, expect.objectContaining({ width: 324 }))
 	})
 
 	it("measures both the target and nonzero descendant bounds", () => {
@@ -187,9 +187,9 @@ describe("invoice image capture bounds", () => {
 		await captureInvoiceElement(target, makeFrame())
 
 		const options = toCanvas.mock.calls[0][1]
-		expect(options.width).toBe(310)
-		expect(options.height).toBe(201)
+		expect(options.width).toBe(334)
+		expect(options.height).toBe(225)
 		expect(options.style.width).toBe("300px")
-		expect(options.style.transform).toBe("translate(9.75px, 0px)")
+		expect(options.style.transform).toBe("translate(21.75px, 12px)")
 	})
 })
