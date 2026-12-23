@@ -99,9 +99,22 @@ async function copyImageToClipboard(blob) {
 
 /** Fetch a statement image and copy it to the system clipboard. */
 export async function copyStatementImage(imageUrl) {
-	const response = await fetch(imageUrl)
-	const blob = await response.blob()
-	return copyImageToClipboard(blob)
+	if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined")
+		return false
+	try {
+		// Start clipboard.write during the original tap. Safari requires the item
+		// to be created before awaiting the image fetch, with the blob supplied as
+		// a promise so the asynchronous request can finish afterward.
+		const imageBlob = Promise.resolve(imageUrl)
+			.then((url) => fetch(url))
+			.then((response) => response.blob())
+		await navigator.clipboard.write([
+			new ClipboardItem({ "image/png": imageBlob }),
+		])
+		return true
+	} catch {
+		return false
+	}
 }
 
 /**
