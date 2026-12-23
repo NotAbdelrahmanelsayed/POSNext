@@ -443,7 +443,11 @@ async function copyAsImage(invoice) {
 		}
 	} catch (error) {
 		console.error("Error copying invoice image:", error);
-		showError(error?.message || __("Failed to create invoice image"));
+		showError(
+			error?.message === "Failed to fetch"
+				? __("Failed to create invoice image")
+				: error?.message || __("Failed to create invoice image"),
+		);
 	} finally {
 		copyingInvoice.value = null;
 	}

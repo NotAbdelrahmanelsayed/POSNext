@@ -15,6 +15,17 @@ const log = logger.create("InvoiceImage")
 const FRAME_WIDTH_PX = 420
 const FRAME_LOAD_TIMEOUT_MS = 20000
 
+export function measureCaptureBounds({ left, right, contentRight, scrollHeight }) {
+	const captureLeft = Math.min(0, left)
+	const captureRight = Math.max(right, contentRight)
+	return {
+		left: captureLeft,
+		top: 0,
+		width: captureRight - captureLeft,
+		height: scrollHeight,
+	}
+}
+
 /**
  * Describe what to render for an invoice: the same /printview page the Print
  * button opens, or the built-in receipt for offline/local-only invoices.
@@ -143,10 +154,35 @@ export async function renderInvoiceImage(invoiceData, type = "image/png") {
 			boxShadow: "none",
 			margin: "0",
 		})
-		// Size the frame to the content so nothing is clipped.
-		frame.style.height = `${doc.documentElement.scrollHeight}px`
+		// html-to-image sizes its canvas from clientWidth, which is limited by
+		// the iframe viewport. Measure the rendered content, including RTL
+		// overflow to the left, and give the clone a canvas that covers it all.
+		const targetRect = target.getBoundingClientRect()
+		const bounds = measureCaptureBounds({
+			left: targetRect.left,
+			right: targetRect.right,
+			contentRight: targetRect.left + target.scrollWidth,
+			scrollHeight: target.scrollHeight,
+		})
+		const capture = doc.createElement("div")
+		Object.assign(capture.style, {
+			position: "relative",
+			width: `${bounds.width}px`,
+			height: `${bounds.height}px`,
+			overflow: "visible",
+		})
+		target.parentNode.insertBefore(capture, target)
+		capture.appendChild(target)
+		Object.assign(target.style, {
+			position: "relative",
+			left: `${-bounds.left}px`,
+			top: "0",
+		})
+		frame.style.height = `${bounds.height}px`
 
-		const canvas = await toCanvas(target, {
+		const canvas = await toCanvas(capture, {
+			width: bounds.width,
+			height: bounds.height,
 			pixelRatio: 2,
 			backgroundColor: "#ffffff",
 		})
