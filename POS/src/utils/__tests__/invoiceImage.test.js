@@ -15,16 +15,17 @@ vi.mock("html-to-image", () => ({ toCanvas: vi.fn() }))
 import { toCanvas } from "html-to-image"
 import { captureInvoiceElement, measureCaptureBounds } from "@/utils/invoiceImage"
 
-function makeElement({ left, right, scrollWidth, scrollHeight, children = [] }) {
+function makeElement({ left, right, top = 0, scrollHeight, children = [] }) {
 	const element = document.createElement("div")
 	element.getBoundingClientRect = () => ({
 		left,
+		top,
 		right,
+		bottom: top + scrollHeight,
 		width: right - left,
 		height: scrollHeight,
 	})
 	Object.defineProperties(element, {
-		scrollWidth: { configurable: true, get: () => scrollWidth },
 		scrollHeight: { configurable: true, get: () => scrollHeight },
 	})
 	for (const childRect of children) {
@@ -50,11 +51,10 @@ describe("invoice image capture bounds", () => {
 		toCanvas.mockResolvedValue({})
 	})
 
-	it("includes a negative left overflow without moving the receipt", async () => {
+	it("keeps the receipt width while capturing left overflow", async () => {
 		const target = makeElement({
 			left: 0,
 			right: 300,
-			scrollWidth: 300,
 			scrollHeight: 400,
 			children: [
 				{ left: -24, right: 300, width: 324, height: 80 },
@@ -70,13 +70,37 @@ describe("invoice image capture bounds", () => {
 		expect(toCanvas).toHaveBeenCalledWith(target, expect.objectContaining({
 			width: 324,
 			height: 400,
-			style: { transform: "translateX(24px)", transformOrigin: "top left" },
+			style: expect.objectContaining({
+				width: "300px",
+				height: "400px",
+				boxSizing: "border-box",
+				minWidth: "300px",
+				maxWidth: "300px",
+				margin: "0",
+				transform: "translate(24px, 0px)",
+			}),
 		}))
+	})
+
+	it("captures right overflow while keeping the 300px receipt box", async () => {
+		const target = makeElement({
+			left: 0,
+			right: 300,
+			scrollHeight: 400,
+			children: [{ left: 0, right: 324, width: 324, height: 80 }],
+		})
+
+		await captureInvoiceElement(target, makeFrame())
+
+		const options = toCanvas.mock.calls[0][1]
+		expect(options.width).toBe(324)
+		expect(options.style.width).toBe("300px")
+		expect(options.style.transform).toBe("translate(0px, 0px)")
 	})
 
 	it("widens the frame for a wide format and measures again", async () => {
 		let targetRight = 530
-		const target = makeElement({ left: 0, right: 0, scrollWidth: 0, scrollHeight: 500 })
+		const target = makeElement({ left: 0, right: 0, scrollHeight: 500 })
 		target.getBoundingClientRect = () => ({ left: 0, right: targetRight, width: targetRight, height: 500 })
 		Object.defineProperty(target, "scrollWidth", { get: () => targetRight })
 		const frame = makeFrame()
@@ -93,7 +117,7 @@ describe("invoice image capture bounds", () => {
 	})
 
 	it("keeps the frame size when a normal receipt fits", async () => {
-		const target = makeElement({ left: 0, right: 300, scrollWidth: 300, scrollHeight: 400 })
+		const target = makeElement({ left: 0, right: 300, scrollHeight: 400 })
 		const frame = makeFrame()
 
 		await captureInvoiceElement(target, frame)
@@ -106,11 +130,29 @@ describe("invoice image capture bounds", () => {
 		expect(
 			measureCaptureBounds({
 				left: -24,
+				top: 0,
 				right: 300,
-				scrollWidth: 350,
-				descendants: [{ left: -40, right: 380 }, { left: 0, right: 0 }],
-				scrollHeight: 600,
+				bottom: 600,
+				descendants: [{ left: -40, right: 380, top: 10, bottom: 610 }, { left: 0, right: 0 }],
 			}),
-		).toEqual({ left: -40, top: 0, width: 420, height: 600 })
+		).toEqual({ left: -40, top: 0, width: 420, height: 610 })
+	})
+
+	it("offsets the target from its page position and rounds bounds up", async () => {
+		const target = makeElement({
+			left: 50.25,
+			right: 350.25,
+			top: 20.25,
+			scrollHeight: 200.25,
+			children: [{ left: 40.5, right: 350.5, top: 20.25, bottom: 220.5, width: 310, height: 200 }],
+		})
+
+		await captureInvoiceElement(target, makeFrame())
+
+		const options = toCanvas.mock.calls[0][1]
+		expect(options.width).toBe(310)
+		expect(options.height).toBe(201)
+		expect(options.style.width).toBe("300px")
+		expect(options.style.transform).toBe("translate(9.75px, 0px)")
 	})
 })

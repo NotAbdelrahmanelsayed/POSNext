@@ -15,32 +15,34 @@ const log = logger.create("InvoiceImage")
 const FRAME_WIDTH_PX = 420
 const FRAME_LOAD_TIMEOUT_MS = 20000
 
-export function measureCaptureBounds({ left, right, scrollWidth, descendants, scrollHeight }) {
-	const captureLeft = Math.min(0, left, ...descendants.map((rect) => rect.left))
-	const captureRight = Math.max(
-		right,
-		left + scrollWidth,
-		...descendants.map((rect) => rect.right),
+export function measureCaptureBounds({ left, top = 0, right, bottom, descendants }) {
+	const captureLeft = Math.min(left, ...descendants.map((rect) => rect.left))
+	const captureTop = Math.min(top, ...descendants.map((rect) => rect.top ?? top))
+	const captureRight = Math.max(right, ...descendants.map((rect) => rect.right))
+	const captureBottom = Math.max(
+		bottom ?? top,
+		...descendants.map((rect) => rect.bottom ?? rect.top ?? top),
 	)
 	return {
 		left: captureLeft,
-		top: 0,
-		width: captureRight - captureLeft,
-		height: scrollHeight,
+		top: captureTop,
+		width: Math.ceil(captureRight - captureLeft),
+		height: Math.ceil(captureBottom - captureTop),
 	}
 }
 
 function measureTarget(target) {
 	const rect = target.getBoundingClientRect()
+	const top = rect.top ?? 0
 	const descendants = Array.from(target.querySelectorAll("*"))
 		.map((element) => element.getBoundingClientRect())
 		.filter((child) => child.width > 0 && child.height > 0)
 	return measureCaptureBounds({
 		left: rect.left,
+		top,
 		right: rect.right,
-		scrollWidth: target.scrollWidth,
+		bottom: rect.bottom ?? top + rect.height,
 		descendants,
-		scrollHeight: target.scrollHeight,
 	})
 }
 
@@ -53,6 +55,7 @@ export async function captureInvoiceElement(target, frame) {
 	}
 	frame.style.height = `${bounds.height}px`
 	bounds = measureTarget(target)
+	const targetRect = target.getBoundingClientRect()
 
 	return toCanvas(target, {
 		width: bounds.width,
@@ -60,7 +63,15 @@ export async function captureInvoiceElement(target, frame) {
 		pixelRatio: 2,
 		backgroundColor: "#ffffff",
 		style: {
-			transform: `translateX(${-bounds.left}px)`,
+			width: `${targetRect.width}px`,
+			height: `${targetRect.height}px`,
+			boxSizing: "border-box",
+			minWidth: `${targetRect.width}px`,
+			maxWidth: `${targetRect.width}px`,
+			minHeight: `${targetRect.height}px`,
+			maxHeight: `${targetRect.height}px`,
+			margin: "0",
+			transform: `translate(${targetRect.left - bounds.left}px, ${(targetRect.top ?? 0) - bounds.top}px)`,
 			transformOrigin: "top left",
 		},
 	})
