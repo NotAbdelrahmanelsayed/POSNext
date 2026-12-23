@@ -102,6 +102,65 @@ describe("useSearchInput Enter on a name search", () => {
 		expect(onItemFound).not.toHaveBeenCalled();
 	});
 
+	it("keeps a short scanned code miss out of visible name results and clears it", async () => {
+		const cases = [
+			[false, "Enter"], [true, "Enter"],
+			[false, "Tab"], [true, "Tab"],
+			[true, "timer"],
+		];
+		for (const [autoAddEnabled, submit] of cases) {
+			if (submit === "timer") vi.useFakeTimers();
+			const { onItemFound, showWarning, type, press, input, search } = setup({
+				results: [chipsy],
+				scannerEnabled: true,
+				autoAddEnabled,
+				searchByBarcode: vi.fn().mockResolvedValue({}),
+			});
+			try {
+				type("P0751");
+				if (submit === "timer") await vi.advanceTimersByTimeAsync(500);
+				else press(submit);
+				await vi.waitFor(() => expect(showWarning).toHaveBeenCalledWith(
+					"Item Not Found: No item found with barcode: P0751"
+				));
+				expect(onItemFound).not.toHaveBeenCalled();
+				expect(input.value).toBe("");
+			} finally {
+				search.cleanup();
+				if (submit === "timer") vi.useRealTimers();
+			}
+		}
+	});
+
+	it("looks up the next short scan by itself after a short-code miss", async () => {
+		const { type, press, itemStore, showWarning } = setup({
+			results: [chipsy],
+			scannerEnabled: true,
+			searchByBarcode: vi.fn().mockResolvedValue({}),
+		});
+		type("P0751");
+		press("Enter");
+		await vi.waitFor(() => expect(showWarning).toHaveBeenCalledWith(
+			"Item Not Found: No item found with barcode: P0751"
+		));
+		type("AB12");
+		press("Enter");
+		await vi.waitFor(() => expect(itemStore.searchByBarcode).toHaveBeenCalledTimes(2));
+		expect(itemStore.searchByBarcode.mock.calls.map(([code]) => code)).toEqual(["P0751", "AB12"]);
+	});
+
+	it.each(["شيبسي", "samsung"])("still selects the single visible result for typed name %s", async (name) => {
+		const { onItemFound, type, press } = setup({
+			scannerEnabled: true,
+			searchByBarcode: vi.fn().mockResolvedValue({}),
+		});
+		type(name);
+		press("Enter");
+		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(
+			chipsy, false, name, expect.any(Function)
+		));
+	});
+
 	it("adds the single visible result when the barcode lookup misses", async () => {
 		const { onItemFound, showWarning, type, press } = setup();
 		type("شيبسي");

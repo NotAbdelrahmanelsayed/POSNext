@@ -1,7 +1,7 @@
 import { computed, ref, watch, nextTick, onUnmounted, unref } from "vue";
 import { QueuedMutex } from "@/utils/mutex";
 import { shouldAutoFocusSearch } from "@/utils/phoneLayout";
-import { isBarcodeLike } from "@/utils/barcodeLike";
+import { isBarcodeLike, isScannedCode } from "@/utils/barcodeLike";
 import { isSerialInCart } from "@/utils/imei";
 import { beepOk, beepError } from "@/utils/scanSound";
 
@@ -143,7 +143,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// For barcode-like input, clear immediately so the next rapid scan starts clean.
 			// For non-barcode text (e.g. Arabic item name), keep the text and filtered list
 			// unless an exact barcode/IMEI hit is actually found.
-			const barcodeLike = isBarcodeLike(barcode);
+			const barcodeLike = scannerEnabled.value ? isScannedCode(barcode) : isBarcodeLike(barcode);
 			if (barcodeLike) {
 				itemStore.clearSearch();
 				if (searchInputRef.value) searchInputRef.value.value = "";
@@ -185,7 +185,8 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 				if (barcode) {
 					itemStore.clearSearch();
 					if (searchInputRef.value) searchInputRef.value.value = "";
-					processBarcodeScan(barcode, true, { submittedRevision: inputRevision });
+					const barcodeLike = scannerEnabled.value ? isScannedCode(barcode) : isBarcodeLike(barcode);
+					processBarcodeScan(barcode, true, { barcodeLike, submittedRevision: inputRevision });
 				}
 			}, 500);
 		}

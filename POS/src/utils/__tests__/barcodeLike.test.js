@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isBarcodeLike } from "../barcodeLike";
+import { isBarcodeLike, isScannedCode } from "../barcodeLike";
 
 describe("isBarcodeLike", () => {
 	it("accepts digit-only barcodes and IMEIs of length >= 6", () => {
@@ -35,5 +35,20 @@ describe("isBarcodeLike", () => {
 		expect(isBarcodeLike("   ")).toBe(false);
 		expect(isBarcodeLike(null)).toBe(false);
 		expect(isBarcodeLike(undefined)).toBe(false);
+	});
+});
+
+describe("isScannedCode", () => {
+	it("accepts short printable ASCII codes containing a digit", () => {
+		expect(isScannedCode("P0751")).toBe(true);
+		expect(isScannedCode("AB12")).toBe(true);
+	});
+
+	it("accepts barcode-like codes and rejects names or whitespace", () => {
+		expect(isScannedCode("ABC-DEF")).toBe(true);
+		expect(isScannedCode("samsung")).toBe(false);
+		expect(isScannedCode("samsung 12")).toBe(false);
+		expect(isScannedCode("شيبسي")).toBe(false);
+		expect(isScannedCode("AB\t12")).toBe(false);
 	});
 });
