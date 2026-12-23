@@ -525,6 +525,7 @@ import { usePOSSettingsStore } from "@/stores/posSettings";
 import { useSerialNumberStore } from "@/stores/serialNumber";
 import { getItemStock } from "@/utils/stockValidator";
 import {
+	discountedLine,
 	formatCurrency as formatCurrencyUtil,
 	getCurrencySymbol,
 	roundCurrency,
@@ -957,21 +958,22 @@ function calculateDiscount() {
 		if (discountValue.value > 100) {
 			discountValue.value = 100;
 		}
-		calculatedDiscount.value = roundCurrency(
-			(calculatedSubtotal.value * discountValue.value) / 100
-		);
 	} else {
 		// Ensure amount doesn't exceed subtotal
 		if (discountValue.value > calculatedSubtotal.value) {
 			discountValue.value = roundCurrency(calculatedSubtotal.value);
 		}
-		calculatedDiscount.value = roundCurrency(discountValue.value);
 	}
-	calculatedTotal.value = roundCurrency(calculatedSubtotal.value - calculatedDiscount.value);
+	// Same rounding as the cart line and the saved invoice
+	const line = discountedLine(localRate.value, localQuantity.value, {
+		[discountType.value === "percentage" ? "percentage" : "amount"]: discountValue.value,
+	});
+	calculatedDiscount.value = line.discountAmount;
+	calculatedTotal.value = line.lineAmount;
 }
 
 function calculateTotals() {
-	calculatedSubtotal.value = localRate.value * localQuantity.value;
+	calculatedSubtotal.value = discountedLine(localRate.value, localQuantity.value).baseAmount;
 	calculateDiscount();
 }
 

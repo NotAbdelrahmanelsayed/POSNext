@@ -7,7 +7,7 @@ import { shiftState } from "@/composables/useShift";
 import { SKIPPED, SkipIfBusyMutex } from "@/utils/mutex";
 import { call } from "@/utils/apiWrapper";
 import { logger } from "@/utils/logger";
-import { formatCurrency, getPrecision, roundCurrency } from "@/utils/currency";
+import { discountedLine, formatCurrency, roundCurrency } from "@/utils/currency";
 import { fnfLockedDiscountAmount } from "@/utils/friendsAndFamily";
 import { preCouponLineDiscount } from "@/utils/couponLines";
 import { checkoutAttempts } from "@/utils/checkoutAttempts";
@@ -37,21 +37,6 @@ function logDeadlockRetry(attempt, error) {
 	log.warn(`Database ${kind} during checkout (attempt ${attempt}); retrying automatically`, {
 		kind,
 	});
-}
-
-function roundUnitRate(value) {
-	const { currency: precision, rounding_method: roundingMethod } = getPrecision();
-	const multiplier = 10 ** precision;
-	const scaled = Math.abs(value) * multiplier;
-	const floor = Math.floor(scaled);
-	const fraction = scaled - floor;
-	let rounded;
-	if (roundingMethod === "Banker's Rounding" && fraction === 0.5) {
-		rounded = floor % 2 === 0 ? floor : floor + 1;
-	} else {
-		rounded = Math.floor(scaled + 0.5);
-	}
-	return (value < 0 ? -rounded : rounded) / multiplier;
 }
 
 // One idempotency key per unchanged checkout payload, shared by all instances.
@@ -232,7 +217,7 @@ export function useInvoice() {
 		} else {
 			// Tax exclusive: Add tax on top of subtotal
 			// Use roundCurrency to match ERPNext's currency precision (from System Settings)
-			return roundCurrency(_cachedSubtotal.value + _cachedTotalTax.value - discount);
+			return roundCurrency(_cachedSubtotal.value + totalTax.value - discount);
 		}
 	});
 	const totalPaid = computed(() => _cachedTotalPaid.value);
@@ -256,12 +241,13 @@ export function useInvoice() {
 
 		if (existingItem) {
 			// Store old values before update for incremental cache adjustment
-			// Use price_list_rate for subtotal calculations (before discount)
+			// Use the rate before discount (manually edited rate or price_list_rate)
 			// IMPORTANT: Calculate oldAmount using same rounding as cache to ensure consistency
-			const oldPriceListRate = existingItem.price_list_rate || existingItem.rate;
-			const oldAmount = roundCurrency(
-				existingItem.quantity * roundCurrency(oldPriceListRate)
-			);
+			const effectiveRate =
+				existingItem.is_rate_manually_edited === 1
+					? existingItem.rate
+					: existingItem.price_list_rate || existingItem.rate;
+			const oldAmount = roundCurrency(existingItem.quantity * roundCurrency(effectiveRate));
 			const oldTax = existingItem.tax_amount || 0;
 			const oldDiscount = existingItem.discount_amount || 0;
 
@@ -282,10 +268,8 @@ export function useInvoice() {
 			recalculateItem(existingItem);
 
 			// Update cache incrementally (new values - old values)
-			// Use rounded price_list_rate for subtotal to match ERPNext
-			const priceListRate = existingItem.price_list_rate || existingItem.rate;
 			_cachedSubtotal.value +=
-				roundCurrency(existingItem.quantity * roundCurrency(priceListRate)) - oldAmount;
+				roundCurrency(existingItem.quantity * roundCurrency(effectiveRate)) - oldAmount;
 			_cachedTotalTax.value += (existingItem.tax_amount || 0) - oldTax;
 			_cachedTotalDiscount.value += (existingItem.discount_amount || 0) - oldDiscount;
 		} else {
@@ -648,6 +632,8 @@ export function useInvoice() {
 		_cachedTotalDiscount.value = 0;
 
 		for (const item of invoiceItems.value) {
+			// A cart restored from an older draft: price it before it is shown or sent
+			if (item.discounted_rate === undefined && !item.is_free_item) recalculateItem(item);
 			// Use manually edited rate if set, otherwise use price_list_rate
 			const isManuallyEdited = item.is_rate_manually_edited === 1;
 			const effectiveRate = isManuallyEdited ? item.rate : item.price_list_rate || item.rate;
@@ -670,7 +656,8 @@ export function useInvoice() {
 	 *
 	 * Calculation Flow:
 	 * 1. Base Amount    = price_list_rate × quantity
-	 * 2. Discount       = Applied based on percentage or fixed amount
+	 * 2. Discounted rate = Unit rate after the discount, rounded once (item.discounted_rate)
+	 *    Discount        = Base Amount - Discounted rate × quantity
 	 * 3. Net Amount     = Base Amount - Discount (may include/exclude tax)
 	 * 4. Tax Amount     = Calculated based on tax_inclusive mode
 	 * 5. Final Amount   = Stored in item.amount for backend processing
@@ -679,7 +666,7 @@ export function useInvoice() {
 	 * - item.rate always reflects the original list price (price_list_rate)
 	 * - Discounts are stored separately (discount_amount, discount_percentage)
 	 * - This allows UI to display original prices with clear discount visibility
-	 * - Backend receives calculated net rate (amount/quantity) for accurate totals
+	 * - Backend receives item.discounted_rate, the rate the screen total is made of
 	 *
 	 * Tax Modes:
 	 * - Tax Inclusive: Price includes tax. Extract net = gross / (1 + tax_rate)
@@ -692,8 +679,7 @@ export function useInvoice() {
 		// If rate was manually edited, use the edited rate; otherwise use price_list_rate
 		const isManuallyEdited = item.is_rate_manually_edited === 1;
 		const effectiveRate = isManuallyEdited ? item.rate : item.price_list_rate || item.rate;
-		const roundedRate = roundCurrency(effectiveRate);
-		const baseAmount = roundCurrency(item.quantity * roundedRate);
+		const { baseAmount } = discountedLine(effectiveRate, item.quantity);
 
 		// Calculate discount from either percentage or fixed amount
 		// A fixed-amount discount also gets a derived percentage (for display and
@@ -706,31 +692,41 @@ export function useInvoice() {
 			item.discount_amount > 0 &&
 			(!(item.discount_percentage > 0) ||
 				item.discount_percentage === item._derived_discount_percentage);
-		let discountAmount = 0;
+		let discount = {};
 		// Friends & Family (PN-130): the server's line amount is authoritative —
 		// a capped line carries an unrounded %, so recomputing would drift.
 		const fnfAmount = isManuallyEdited ? null : fnfLockedDiscountAmount(item, baseAmount);
 		if (fnfAmount !== null) {
-			discountAmount = fnfAmount;
+			discount = { amount: fnfAmount };
 		} else if (!amountMode && item.discount_percentage > 0) {
-			// Match ERPNext calculate_item_values: round the discounted unit rate,
-			// then the line amount. Derive the discount from those rounded amounts.
-			const discountedUnitRate = roundUnitRate(
-				roundedRate * (1 - item.discount_percentage / 100)
-			);
-			const lineAmount = roundCurrency(discountedUnitRate * item.quantity);
-			discountAmount = roundCurrency(baseAmount - lineAmount);
+			discount = { percentage: item.discount_percentage };
 			item.discount_mode = "percentage";
 		} else if (item.discount_amount > 0) {
-			discountAmount = roundCurrency(item.discount_amount);
-			// Sync percentage when amount is provided directly
-			item.discount_percentage = baseAmount > 0 ? (discountAmount / baseAmount) * 100 : 0;
+			// The line can carry a cent more or less than the amount typed: start from the
+			// typed amount every time, so a qty change does not add up those cents.
+			const isDerived =
+				amountMode &&
+				item.discount_percentage > 0 &&
+				item.discount_amount === item._derived_discount_amount;
+			if (!isDerived) item._typed_discount_amount = roundCurrency(item.discount_amount);
+			discount = { amount: item._typed_discount_amount };
 			item.discount_mode = "amount";
-			item._derived_discount_percentage = item.discount_percentage;
 		} else {
 			item.discount_mode = null;
 		}
+		const { unitRate, lineAmount, discountAmount } = discountedLine(
+			effectiveRate,
+			item.quantity,
+			discount
+		);
+		item.discounted_rate = unitRate;
 		item.discount_amount = discountAmount;
+		if (item.discount_mode === "amount" && fnfAmount === null) {
+			// Sync percentage when amount is provided directly
+			item.discount_percentage = baseAmount > 0 ? (discountAmount / baseAmount) * 100 : 0;
+			item._derived_discount_percentage = item.discount_percentage;
+			item._derived_discount_amount = discountAmount;
+		}
 
 		// Calculate tax based on inclusive/exclusive mode
 		// Use currency precision for all monetary calculations to match ERPNext
@@ -740,13 +736,13 @@ export function useInvoice() {
 
 		if (taxInclusive.value && totalTaxRate > 0) {
 			// Tax-inclusive: Work backwards from gross to extract net and tax
-			const grossAmount = roundCurrency(baseAmount - discountAmount);
-			netAmount = roundCurrency(grossAmount / (1 + totalTaxRate / 100));
-			taxAmount = roundCurrency(grossAmount - netAmount);
+			netAmount = roundCurrency(lineAmount / (1 + totalTaxRate / 100));
+			taxAmount = roundCurrency(lineAmount - netAmount);
 		} else {
-			// Tax-exclusive: Calculate tax on top of net amount
-			netAmount = roundCurrency(baseAmount - discountAmount);
-			taxAmount = roundCurrency((netAmount * totalTaxRate) / 100);
+			// Tax-exclusive: tax on top of net amount. Not rounded here: ERPNext adds up
+			// the lines' tax and rounds the sum (see totalTax).
+			netAmount = lineAmount;
+			taxAmount = (totalTaxRate / 100) * netAmount;
 		}
 
 		// Update item fields with rounded values
@@ -760,21 +756,12 @@ export function useInvoice() {
 	}
 
 	/**
-	 * Compute the rate to send to ERPNext based on tax mode.
-	 * - Tax-inclusive: gross rate (price - discount, before tax extraction)
-	 * - Tax-exclusive: net rate (amount / qty, after discount)
+	 * The rate to send to ERPNext: the discounted unit rate the screen total was made of.
+	 * Never rebuilt from rounded line amounts, which can give another rate.
 	 */
 	function computeBackendRate(item) {
-		const qty = item.quantity || item.qty || 1;
-		const priceListRate = item.price_list_rate || item.rate || 0;
-		const discountAmount = item.discount_amount || 0;
-
-		if (taxInclusive.value) {
-			// Gross rate: price minus per-unit discount
-			return roundCurrency(priceListRate - discountAmount / qty);
-		}
-		// Net rate: total amount divided by quantity
-		return qty > 0 ? roundCurrency((item.amount || 0) / qty) : item.rate || 0;
+		if (item.discounted_rate === undefined) recalculateItem(item);
+		return item.discounted_rate;
 	}
 
 	/**

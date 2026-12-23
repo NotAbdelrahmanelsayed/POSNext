@@ -19,6 +19,9 @@ def test_receipt_amounts_use_currency_precision_and_trim_only_zeroes():
 		assert '"%.2f"|format(' not in template
 		assert "0.00" not in template
 		assert template.count("money(") >= 10
+		assert template.count("macro money(") == 1
+		# A literal backslash-n after a tag prints as text
+		assert "%}\\n" not in template
 		macro = template.split("{%- macro money(value) -%}", 1)[1].split("{%- endmacro -%}", 1)[0]
 		env = SandboxedEnvironment()
 		for precision, values in (

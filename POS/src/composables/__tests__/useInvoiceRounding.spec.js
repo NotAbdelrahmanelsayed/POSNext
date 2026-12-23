@@ -1,62 +1,144 @@
 import { createPinia, setActivePinia } from "pinia"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { initPrecision, roundCurrency } from "@/utils/currency"
 
 vi.mock("frappe-ui", () => ({ createResource: () => ({ submit: vi.fn(), fetch: vi.fn(), reload: vi.fn(), data: null }), call: vi.fn() }))
 vi.mock("@/utils/offline", () => ({ isOffline: () => true, getCachedItem: vi.fn() }))
 vi.mock("@/stores/serialNumber", () => ({ useSerialNumberStore: () => ({ returnSerials: vi.fn() }) }))
 const { useInvoice } = await import("../useInvoice")
 
-function itemFor(qty) {
+const BANKERS = "Banker's Rounding"
+const LEGACY = "Banker's Rounding (legacy)"
+const COMMERCIAL = "Commercial Rounding"
+
+const usePrecision = (currency, rounding_method) => initPrecision({ currency, rounding_method })
+
+function product(item_code, rate) {
+	return { item_code, rate, price_list_rate: rate, uom: "Nos", stock_uom: "Nos", conversion_factor: 1 }
+}
+
+function cartLine(rate, qty) {
 	const invoice = useInvoice()
-	invoice.addItem({ item_code: `A-${qty}`, rate: 75.5, price_list_rate: 75.5, uom: "Nos", stock_uom: "Nos", conversion_factor: 1 }, qty)
+	invoice.addItem(product("ITEM", rate), qty)
 	return { invoice, item: invoice.invoiceItems.value[0] }
 }
 
-describe("invoice rounding matches ERPNext unit-rate rounding", () => {
-	beforeEach(() => setActivePinia(createPinia()))
+/** Unit rate in the payload. ERPNext saves this rate x qty, rounded: it must be the screen total. */
+function submittedRate(invoice) {
+	const [row] = invoice.formatItemsForSubmission(invoice.invoiceItems.value)
+	expect(roundCurrency(row.rate * row.qty)).toBe(invoice.grandTotal.value)
+	return row.rate
+}
 
-	it.each([[1, 70.21], [3, 210.63], [7, 491.47]])("rounds 7% discount per unit for qty %i", (qty, expected) => {
-		const { invoice, item } = itemFor(qty)
-		invoice.updateItemDiscount(item.item_code, 7)
-		expect(invoice.grandTotal.value).toBe(expected)
+describe("invoice rounding matches ERPNext calculate_item_values", () => {
+	beforeEach(() => {
+		setActivePinia(createPinia())
+		usePrecision(2, BANKERS)
+	})
+	afterEach(() => usePrecision(2, BANKERS))
+
+	// Expected rate and total calculated with the rounding functions of frappe.utils.data:
+	// flt(flt(price) * (1.0 - pct / 100.0)), then flt(rate * qty)
+	it.each([
+		[BANKERS, 2, 75.5, 1, 7, 70.22, 70.22],
+		[BANKERS, 2, 75.5, 3, 7, 70.22, 210.66],
+		[COMMERCIAL, 2, 75.5, 3, 7, 70.22, 210.66],
+		[BANKERS, 2, 75.5, -3, 7, 70.22, -210.66],
+		[BANKERS, 2, 1, 1, 12.5, 0.88, 0.88],
+		[COMMERCIAL, 2, 1, 1, 12.5, 0.88, 0.88],
+		[BANKERS, 2, 1, 1, 42.5, 0.58, 0.58],
+		[COMMERCIAL, 2, 1, 1, 42.5, 0.58, 0.58],
+		[BANKERS, 2, 1, 3, 37.5, 0.62, 1.86],
+		[LEGACY, 2, 1, 3, 37.5, 0.63, 1.89],
+		[COMMERCIAL, 2, 1, 3, 37.5, 0.63, 1.89],
+		[BANKERS, 2, 1.125, 0.06, 40, 0.67, 0.04],
+		[COMMERCIAL, 2, 1.125, 0.06, 40, 0.68, 0.04],
+		[BANKERS, 0, 5, 3, 50, 2, 6],
+		[LEGACY, 0, 5, 3, 50, 2, 6],
+		[COMMERCIAL, 0, 5, 3, 50, 3, 9],
+		[BANKERS, 3, 1, 1, 12.55, 0.874, 0.874],
+		[LEGACY, 3, 1, 1, 12.55, 0.875, 0.875],
+		[COMMERCIAL, 3, 1, 1, 12.55, 0.875, 0.875],
+	])("%s, precision %i: price %f, qty %f, less %f percent", (method, precision, price, qty, pct, rate, total) => {
+		usePrecision(precision, method)
+		const { invoice, item } = cartLine(price, 1)
+		item.quantity = qty
+		invoice.rebuildIncrementalCache()
+		invoice.updateItemDiscount("ITEM", pct)
+		expect(submittedRate(invoice)).toBe(rate)
+		expect(invoice.grandTotal.value).toBe(total)
 	})
 
-	it("keeps amount and whole bill discounts in currency precision", () => {
-		const { invoice, item } = itemFor(3)
-		item.discount_amount = 10
+	it("submits the shown rate for a decimal quantity with tax included", () => {
+		const { invoice } = cartLine(0.03, 0.5)
+		invoice.taxRules.value = [{ charge_type: "On Net Total", rate: 14 }]
+		invoice.setTaxInclusive(true)
+		invoice.updateItemDiscount("ITEM", 20)
+		expect(submittedRate(invoice)).toBe(0.02)
+		expect(invoice.grandTotal.value).toBe(0.01)
+	})
+
+	// (3 x price - amount) / 3 rounded, then x 3
+	it.each([
+		[2, 75.5, 10, 72.17, 216.51],
+		[0, 75, 10, 72, 216],
+		[3, 1, 0.1, 0.967, 2.901],
+	])("precision %i: 3 x %f less a fixed %f", (precision, price, amount, rate, total) => {
+		usePrecision(precision, BANKERS)
+		const { invoice, item } = cartLine(price, 3)
+		item.discount_amount = amount
 		invoice.recalculateItem(item)
 		invoice.rebuildIncrementalCache()
-		expect(item.amount).toBe(216.5)
+		expect(submittedRate(invoice)).toBe(rate)
+		expect(invoice.grandTotal.value).toBe(total)
+	})
+
+	it("takes a whole-bill discount off the rounded lines", () => {
+		const { invoice } = cartLine(75.5, 3)
+		invoice.updateItemDiscount("ITEM", 7)
 		invoice.applyDiscount({ amount: 5, base_amount: 226.5 })
-		expect(invoice.grandTotal.value).toBe(211.5)
+		expect(invoice.grandTotal.value).toBe(205.66)
 	})
 
-	it("applies the rounded unit amount before extracting inclusive tax", () => {
-		const { invoice, item } = itemFor(3)
-		invoice.taxRules.value = [{ charge_type: "On Net Total", rate: 7 }]
-		invoice.setTaxInclusive(true)
-		invoice.updateItemDiscount(item.item_code, 7)
-		expect(invoice.grandTotal.value).toBe(210.63)
+	it("rounds the sum of the lines' tax, not each line", () => {
+		const { invoice } = cartLine(0.05, 1)
+		invoice.addItem(product("OTHER", 0.05), 1)
+		invoice.taxRules.value = [{ charge_type: "On Net Total", rate: 10 }]
+		invoice.setTaxInclusive(false)
+		expect(invoice.totalTax.value).toBe(0.01)
+		expect(invoice.grandTotal.value).toBe(0.11)
 	})
 
-	it("preserves the sign for a return of the same discounted line", () => {
-		const { invoice, item } = itemFor(3)
-		item.quantity = -3
-		invoice.updateItemDiscount(item.item_code, 7)
-		expect(item.amount).toBe(-210.63)
+	it.each([true, false])("submits a manually edited rate (tax included: %s)", (inclusive) => {
+		const { invoice } = cartLine(100, 1)
+		invoice.setTaxInclusive(inclusive)
+		invoice.updateItemRate("ITEM", 80, true)
+		invoice.addItem(product("ITEM", 100), 1)
+		expect(submittedRate(invoice)).toBe(80)
+		expect(invoice.grandTotal.value).toBe(160)
 	})
 
-	it("uses configured bankers rounding for half cents", () => {
-		const invoice = useInvoice()
-		invoice.addItem({ item_code: "HALF", rate: 1, price_list_rate: 1, uom: "Nos", stock_uom: "Nos" }, 1)
-		invoice.updateItemDiscount("HALF", 12.5)
-		expect(invoice.invoiceItems.value[0].amount).toBe(0.88)
+	it("prices a restored line that has no discounted rate yet", () => {
+		const { invoice, item } = cartLine(75.5, 3)
+		item.discount_percentage = 7
+		item.discounted_rate = undefined
+		invoice.rebuildIncrementalCache()
+		expect(submittedRate(invoice)).toBe(70.22)
 	})
+})
 
-	it("rounds a fractional quantity after discounting the unit rate", () => {
-		const invoice = useInvoice()
-		invoice.addItem({ item_code: "FRACTION", rate: 1.125, price_list_rate: 1.125, uom: "Nos", stock_uom: "Nos" }, 0.06)
-		invoice.updateItemDiscount("FRACTION", 40)
-		expect(invoice.invoiceItems.value[0].amount).toBe(0.04)
+describe("roundCurrency matches frappe.utils.data", () => {
+	afterEach(() => usePrecision(2, BANKERS))
+
+	it.each([
+		[BANKERS, 2, -0.035, -0.04],
+		[LEGACY, 2, -0.035, -0.03],
+		[COMMERCIAL, 2, -0.025, -0.03],
+		[COMMERCIAL, 0, 4.5, 5],
+		[COMMERCIAL, 0, 4.499999999999999, 4],
+		[null, 2, 0.625, 0.63], // empty setting: Frappe uses the legacy method
+	])("%s, precision %i: %f", (method, precision, value, expected) => {
+		usePrecision(precision, method)
+		expect(roundCurrency(value)).toBe(expected)
 	})
 })
