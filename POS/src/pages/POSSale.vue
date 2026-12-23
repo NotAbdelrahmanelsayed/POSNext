@@ -1241,6 +1241,7 @@ import ShortcutsHelpDialog from "@/components/sale/ShortcutsHelpDialog.vue";
 import { useRealtimeStock } from "@/composables/useRealtimeStock";
 import { useSessionLock } from "@/composables/useSessionLock";
 import { useGlobalShortcuts } from "@/composables/useKeyboardShortcuts";
+import { clearSelectedItemSearch } from "@/utils/selectionSearch";
 import { getDistinctUoms } from "@/utils/itemUoms";
 import { canCloseShiftWithPendingExpenses } from "@/utils/shiftGuards";
 import { useIdleRefocus } from "@/composables/useIdleRefocus";
@@ -1576,7 +1577,6 @@ onMounted(async () => {
 			if (item) {
 				event.preventDefault();
 				handleItemSelected(item);
-				itemsSelectorRef.value?.clearSearchAndResetInput();
 			}
 		} else if (isAltQ && cartStore.invoiceItems.length > 0) {
 			const lastItem = cartStore.invoiceItems[cartStore.invoiceItems.length - 1];
@@ -2175,7 +2175,6 @@ async function handleShiftClosed() {
 function addExactSerialItem(item, exactSerial) {
 	if (isSerialInCart(cartStore.invoiceItems, exactSerial)) {
 		showWarning(__("This device is already in the cart"));
-		itemsSelectorRef.value?.clearSearchAndResetInput();
 		return;
 	}
 
@@ -2190,14 +2189,14 @@ function addExactSerialItem(item, exactSerial) {
 	if (added) {
 		serialStore.setWarehouse(shiftStore.profileWarehouse);
 		serialStore.consumeSerials(item.item_code, [exactSerial]);
-		itemsSelectorRef.value?.clearSearchAndResetInput();
 		showSuccess(__("{0} added to cart", [item.item_name]));
 	} else {
 		cartStore.clearPendingItem();
 	}
 }
 
-function handleItemSelected(item, autoAdd = false, searchText = "") {
+function handleItemSelected(item, autoAdd = false, searchText = "", clearSubmittedSearch) {
+	clearSelectedItemSearch(itemsSelectorRef.value, clearSubmittedSearch);
 	const exactSerial = resolveExactSerialMatch(item, searchText);
 
 	// Auto-add mode
@@ -2296,7 +2295,6 @@ function handleItemSelected(item, autoAdd = false, searchText = "") {
 	// Add to cart
 	try {
 		cartStore.addItem(item, 1, false, shiftStore.currentProfile);
-		itemsSelectorRef.value?.clearSearchAndResetInput();
 	} catch (error) {
 		uiStore.showError(
 			__("Insufficient Stock"),
@@ -2986,7 +2984,6 @@ async function handleOptionSelected(option) {
 				cartStore.addItem(cartStore.pendingItem, qty, false, shiftStore.currentProfile);
 				uiStore.showItemSelectionDialog = false;
 				cartStore.clearPendingItem();
-				itemsSelectorRef.value?.clearSearchAndResetInput();
 				showSuccess(__("{0} added to cart", [itemName]));
 			} catch (error) {
 				showError(error.message);

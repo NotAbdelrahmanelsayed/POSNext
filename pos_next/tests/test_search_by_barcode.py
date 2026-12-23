@@ -3,6 +3,10 @@
 
 """A scanned item shows its stock like the same item in the item list."""
 
+from unittest.mock import patch
+
+import frappe
+
 from pos_next.api import items as items_api
 from pos_next.tests.invoice_fixtures import create_stocked_items
 from pos_next.tests.test_invoice_submit_performance import _SubmitPathBase
@@ -25,3 +29,9 @@ class TestSearchByBarcodeStock(_SubmitPathBase):
 			(scanned["is_stock_item"], scanned["actual_qty"]),
 			(listed["is_stock_item"], listed["actual_qty"]),
 		)
+
+	def test_unknown_barcode_preserves_not_found_without_logging_server_error(self):
+		with patch.object(frappe, "log_error") as log_error:
+			with self.assertRaises(frappe.DoesNotExistError):
+				items_api.search_by_barcode("_PNXT_UNKNOWN_SCAN_CODE", self.profile.name)
+			log_error.assert_not_called()

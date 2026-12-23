@@ -1,7 +1,7 @@
 import { computed, ref, watch, nextTick, onUnmounted, unref } from "vue";
 import { QueuedMutex } from "@/utils/mutex";
 import { shouldAutoFocusSearch } from "@/utils/phoneLayout";
-import { isBarcodeLike } from "@/utils/barcodeLike";
+import { isBarcodeLike, isScannedCode } from "@/utils/barcodeLike";
 import { isSerialInCart } from "@/utils/imei";
 import { beepOk, beepError } from "@/utils/scanSound";
 
@@ -24,7 +24,7 @@ import { beepOk, beepError } from "@/utils/scanSound";
  *
  * @param {Object} options
  * @param {Object} options.itemStore          - Pinia item-search store
- * @param {(item: Object, autoAdd: boolean) => boolean} options.onItemFound
+ * @param {(item: Object, autoAdd: boolean, barcode: string, clearSubmittedSearch: Function) => boolean} options.onItemFound
  *        Component's selectItem(). Returns true if item was accepted.
  * @param {Object} options.showWarning        - useToast().showWarning
  * @param {import('vue').Ref<boolean>} options.isAnyDialogOpen
@@ -32,6 +32,7 @@ import { beepOk, beepError } from "@/utils/scanSound";
 export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialogOpen,
 	isDesktop = true,
 	initialScannerEnabled = false, initialAutoAddEnabled = false,
+	showError = showWarning,
 	getCartItems = null }) {
 	// --- Reactive state (exposed) ---
 	const searchInputRef = ref(null);
@@ -42,6 +43,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 
 	// --- Internal (non-reactive) ---
 	let autoSearchTimer = null;
+	let inputRevision = 0;
 	const barcodeQueue = new QueuedMutex({ timeout: 10000, name: "BarcodeSearch" });
 
 	// ---- Timer helpers ----
@@ -67,7 +69,8 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 	// ---- Clear ----
 
 	/** Atomic clear: timer -> store -> DOM input.value -> refocus */
-	function clearSearchAndResetInput() {
+	function clearSearchAndResetInput(submittedRevision = inputRevision) {
+		if (inputRevision !== submittedRevision) return;
 		clearAutoSearchTimer();
 		highlightedIndex.value = -1;
 		itemStore.clearSearch();
@@ -77,6 +80,11 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 		if (scannerEnabled.value || autoAddEnabled.value) {
 			focusSearchInput();
 		}
+	}
+
+	// Carry ownership through ItemsSelector and the parent selection handler.
+	function captureSearchClear(submittedRevision = inputRevision) {
+		return () => clearSearchAndResetInput(submittedRevision);
 	}
 
 	// ---- Event handlers ----
@@ -97,13 +105,22 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			clearSearchAndResetInput();
 			return;
 		}
-		if (event.key === "Enter") {
+		const hasSearchValue = !!(searchInputRef.value?.value?.trim() || itemStore.searchTerm?.trim());
+		if (event.key === "Enter" || (event.key === "Tab" && scannerEnabled.value && !event.shiftKey && hasSearchValue)) {
 			event.preventDefault();
 			clearAutoSearchTimer();
 
 			// Snapshot the barcode and the visible results NOW, before anything overwrites them
 			const barcode = searchInputRef.value?.value?.trim() || itemStore.searchTerm?.trim();
 			if (!barcode) return;
+			const submittedRevision = inputRevision;
+			const clearSubmittedSearch = captureSearchClear(submittedRevision);
+			const visibleItems = [...(itemStore.filteredItems || [])];
+			if (searchInputRef.value) searchInputRef.value.value = "";
+			if (scannerEnabled.value) {
+				itemStore.clearSearch();
+				if (searchInputRef.value) searchInputRef.value.value = "";
+			}
 
 			if (isSerialInCart(getCartItems?.(), barcode)) {
 				beepError();
@@ -114,11 +131,10 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			}
 
 			// Only an explicit keyboard selection bypasses exact barcode lookup.
-			const visibleItems = [...(itemStore.filteredItems || [])];
 			const selected = visibleItems[highlightedIndex.value];
 			if (!scannerEnabled.value && selected && itemStore.searchTerm) {
-				onItemFound(selected, autoAddEnabled.value, barcode);
-				clearSearchAndResetInput();
+				onItemFound(selected, autoAddEnabled.value, barcode, clearSubmittedSearch);
+				clearSubmittedSearch();
 				focusSearchInput();
 				return;
 			}
@@ -127,12 +143,12 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// For barcode-like input, clear immediately so the next rapid scan starts clean.
 			// For non-barcode text (e.g. Arabic item name), keep the text and filtered list
 			// unless an exact barcode/IMEI hit is actually found.
-			const barcodeLike = isBarcodeLike(barcode);
+			const barcodeLike = scannerEnabled.value ? isScannedCode(barcode) : isBarcodeLike(barcode);
 			if (barcodeLike) {
 				itemStore.clearSearch();
 				if (searchInputRef.value) searchInputRef.value.value = "";
 			}
-			processBarcodeScan(barcode, autoAddEnabled.value, { barcodeLike, visibleItems });
+			processBarcodeScan(barcode, autoAddEnabled.value, { barcodeLike, visibleItems, submittedRevision });
 			return;
 		}
 		// All other keys: no special handling needed.
@@ -149,6 +165,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 	 */
 	function handleSearchInput(event) {
 		const value = event.target.value;
+		inputRevision++;
 
 		// Guard: ignore stale empty events after search was already cleared
 		if (!value && !itemStore.searchTerm) {
@@ -168,7 +185,8 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 				if (barcode) {
 					itemStore.clearSearch();
 					if (searchInputRef.value) searchInputRef.value.value = "";
-					processBarcodeScan(barcode, true);
+					const barcodeLike = scannerEnabled.value ? isScannedCode(barcode) : isBarcodeLike(barcode);
+					processBarcodeScan(barcode, true, { barcodeLike, submittedRevision: inputRevision });
 				}
 			}, 500);
 		}
@@ -196,11 +214,12 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 	 * @param {boolean} forceAutoAdd - When true, item is added without user click
 	 * @param {Object}  options - Barcode classification and snapshotted visible results
 	 */
-	function processBarcodeScan(barcode, forceAutoAdd, { barcodeLike = true, visibleItems = [] } = {}) {
+	function processBarcodeScan(barcode, forceAutoAdd, { barcodeLike = true, visibleItems = [], submittedRevision = inputRevision } = {}) {
+		const clearSubmittedSearch = captureSearchClear(submittedRevision);
 		if (isSerialInCart(getCartItems?.(), barcode)) {
 			beepError();
 			showWarning(__("This device is already in the cart"));
-			clearSearchAndResetInput();
+			clearSubmittedSearch();
 			focusSearchInput();
 			return;
 		}
@@ -208,30 +227,54 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 		const shouldAutoAdd = forceAutoAdd || (scannerEnabled.value && autoAddEnabled.value);
 
 		barcodeQueue.withLock(async () => {
+			let item;
 			try {
-				const item = await itemStore.searchByBarcode(barcode);
-				if (item) {
+				item = await itemStore.searchByBarcode(barcode);
+			} catch (error) {
+				const exceptionType = error?.exc_type || error?.response?.data?.exc_type;
+				const status = error?.response?.status || error?.status;
+				if (exceptionType === "DoesNotExistError" || status === 404) {
+					item = null;
+				} else {
+					console.error("Barcode API error:", error);
+					showError(__("Unable to search for the item. Please scan the barcode again."));
+					focusSearchInput();
+					return;
+				}
+			}
+			if (item && typeof item === "object" && Object.keys(item).length === 0) item = null;
+
+			if (item) {
+				try {
 					if (!barcodeLike) {
-						itemStore.clearSearch();
-						if (searchInputRef.value) searchInputRef.value.value = "";
+						if (inputRevision === submittedRevision) {
+							itemStore.clearSearch();
+							if (searchInputRef.value) searchInputRef.value.value = "";
+						}
 					}
-					const accepted = onItemFound(item, shouldAutoAdd, barcode);
+					const accepted = onItemFound(item, shouldAutoAdd, barcode, clearSubmittedSearch);
 					if (accepted === false) {
 						beepError();
 					} else {
 						beepOk();
 					}
 					focusSearchInput();
-					return;
+				} catch (error) {
+					console.error("Barcode item handling error:", error);
+					showError(__("The item was found, but could not be added. Please try again."));
+					focusSearchInput();
 				}
-			} catch (error) {
-				console.error("Barcode API error:", error);
+				return;
 			}
 
 			if (!barcodeLike) {
+				if (inputRevision === submittedRevision) {
+					itemStore.setSearchTerm(barcode);
+					if (searchInputRef.value) searchInputRef.value.value = barcode;
+				}
 				if (visibleItems.length === 1) {
-					onItemFound(visibleItems[0], shouldAutoAdd, barcode);
-					clearSearchAndResetInput();
+					onItemFound(visibleItems[0], shouldAutoAdd, barcode, clearSubmittedSearch);
+					clearSubmittedSearch();
 				} else {
 					showWarning(visibleItems.length
 						? __("Several items match «{0}». Please select an item.", [barcode])
@@ -246,6 +289,10 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// filteredItems would contain ALL cached items (not search results).
 			beepError();
 			showWarning(__("Item Not Found: No item found with barcode: {0}", [barcode]));
+			focusSearchInput();
+		}).catch((error) => {
+			console.error("Barcode scan processing error:", error);
+			showError(__("Unable to search for the item. Please scan the barcode again."));
 			focusSearchInput();
 		});
 	}
@@ -315,6 +362,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 		// Utilities
 		focusSearchInput,
 		clearSearchAndResetInput,
+		captureSearchClear,
 		cleanup,
 	};
 }

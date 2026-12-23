@@ -1163,7 +1163,7 @@ const emit = defineEmits(["item-selected", "show-shortcuts"]);
 // Use composables
 const { getItemStockStatus } = useStock();
 const settingsStore = usePOSSettingsStore();
-const { showError, showWarning } = useToast();
+const { showError, showWarning, hideToast } = useToast();
 const { isAnyDialogOpen } = useDialogState();
 
 // Use Pinia store
@@ -1197,6 +1197,7 @@ const {
 	toggleBarcodeScanner,
 	toggleAutoAdd,
 	focusSearchInput,
+	captureSearchClear,
 	clearSearchAndResetInput,
 	highlightedCode: searchHighlightedCode = ref(null),
 	cleanup: cleanupSearchInput,
@@ -1204,6 +1205,8 @@ const {
 	itemStore,
 	onItemFound: selectItem,
 	showWarning,
+	showError,
+	hideToast,
 	isAnyDialogOpen,
 	isDesktop: computed(() => uiStore.isDesktop),
 	initialScannerEnabled: settingsStore.defaultScannerEnabled,
@@ -1556,7 +1559,7 @@ function getOptimizedClickHandler(item) {
  * @param {boolean} autoAdd - Auto-add flag for barcode scanning
  * @returns {boolean} - True if item was emitted, false if blocked
  */
-function selectItem(item, autoAdd = false, searchText = "") {
+function selectItem(item, autoAdd = false, searchText = "", clearSubmittedSearch = captureSearchClear()) {
 	if (!item) return false;
 
 	// Early out-of-stock guard — full qty validation happens in cartStore.addItem()
@@ -1581,7 +1584,7 @@ function selectItem(item, autoAdd = false, searchText = "") {
 		(typeof searchText === "string" && searchText.trim()) ||
 		itemStore.searchTerm?.trim() ||
 		"";
-	emit("item-selected", item, autoAdd, effectiveSearchText);
+	emit("item-selected", item, autoAdd, effectiveSearchText, clearSubmittedSearch);
 	return true;
 }
 
@@ -1649,6 +1652,7 @@ defineExpose({
 	loadItemGroups: () => itemStore.loadItemGroups(),
 	loadMoreItems: () => itemStore.loadMoreItems(),
 	focusSearchInput,
+	captureSearchClear,
 	clearSearchAndResetInput,
 	scannerEnabled,
 	autoAddEnabled,
