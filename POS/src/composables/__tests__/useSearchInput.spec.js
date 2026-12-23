@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
 import { reactive } from "vue";
+import { clearSelectedItemSearch } from "@/utils/selectionSearch";
 import { useSearchInput } from "@/composables/useSearchInput";
 
 vi.hoisted(() => {
@@ -11,7 +12,7 @@ const chipsy = { item_code: "CHIPSY", item_name: "شيبسي" };
 const lays = { item_code: "LAYS", item_name: "ليز" };
 
 function setup({ results = [chipsy], barcodeItem = null, scannerEnabled = false,
-	searchByBarcode = vi.fn(async () => barcodeItem) } = {}) {
+	autoAddEnabled = false, searchByBarcode = vi.fn(async () => barcodeItem) } = {}) {
 	const itemStore = reactive({
 		searchTerm: "",
 		filteredItems: [],
@@ -25,7 +26,10 @@ function setup({ results = [chipsy], barcodeItem = null, scannerEnabled = false,
 		}),
 		searchByBarcode,
 	});
-	const onItemFound = vi.fn(() => true);
+	const onItemFound = vi.fn((item, autoAdd, barcode, clearSubmittedSearch) => {
+		clearSelectedItemSearch(search, clearSubmittedSearch);
+		return true;
+	});
 	const showWarning = vi.fn();
 	const showError = vi.fn();
 	const hideToast = vi.fn();
@@ -37,6 +41,7 @@ function setup({ results = [chipsy], barcodeItem = null, scannerEnabled = false,
 		hideToast,
 		isAnyDialogOpen: { value: false },
 		initialScannerEnabled: scannerEnabled,
+		initialAutoAddEnabled: autoAddEnabled,
 	});
 	const input = document.createElement("input");
 	document.body.appendChild(input);
@@ -64,7 +69,7 @@ describe("useSearchInput Enter on a name search", () => {
 		const { onItemFound, showWarning, type, press } = setup();
 		type("شيبسي");
 		press("Enter");
-		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(chipsy, false, "شيبسي"));
+		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(chipsy, false, "شيبسي", expect.any(Function)));
 		expect(showWarning).not.toHaveBeenCalled();
 	});
 
@@ -85,7 +90,7 @@ describe("useSearchInput Enter on a name search", () => {
 		const { onItemFound, type, press, hideToast } = setup({ results: [], barcodeItem: lays });
 		type("6221");
 		press("Enter");
-		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(lays, false, "6221"));
+		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(lays, false, "6221", expect.any(Function)));
 		expect(hideToast).not.toHaveBeenCalled();
 	});
 
@@ -242,7 +247,7 @@ describe("useSearchInput keyboard navigation", () => {
 		press("ArrowUp");
 		expect(search.highlightedCode.value).toBe("CHIPSY");
 		press("Enter");
-		expect(onItemFound).toHaveBeenCalledWith(chipsy, false, "chips");
+		expect(onItemFound).toHaveBeenCalledWith(chipsy, false, "chips", expect.any(Function));
 		expect(search.highlightedCode.value).toBe(null);
 	});
 
@@ -256,5 +261,66 @@ describe("useSearchInput keyboard navigation", () => {
 		press("Escape");
 		expect(itemStore.searchTerm).toBe("");
 		expect(input.value).toBe("");
+	});
+});
+
+// Exercise the clear handler used by POSSale, including its revision ownership.
+describe("parent selection clearing with overlapping scans", () => {
+	it.each([
+		[false, false, "Enter"], [false, true, "Enter"],
+		[true, false, "Enter"], [true, true, "Enter"],
+		[false, true, "timer"], [true, true, "timer"],
+	])("preserves the next scan (scanner=%s, auto-add=%s, submit=%s)", async (scannerEnabled, autoAddEnabled, submit) => {
+		vi.useFakeTimers();
+		const first = deferred();
+		const searchByBarcode = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(lays);
+		const { type, press, input, itemStore, onItemFound, search } = setup({
+			scannerEnabled, autoAddEnabled, searchByBarcode,
+		});
+		try {
+			type("1234567890123");
+			if (submit === "timer") await vi.advanceTimersByTimeAsync(500);
+			else press("Enter");
+			await vi.advanceTimersByTimeAsync(0);
+			expect(searchByBarcode).toHaveBeenCalledTimes(1);
+			type("123");
+			first.resolve(chipsy);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(onItemFound).toHaveBeenCalledTimes(1);
+			expect(input.value).toBe("123");
+			expect(itemStore.searchTerm).toBe("123");
+			// The older selection must not cancel the next scan's auto-add timer.
+			type("1234567890124");
+			if (autoAddEnabled) await vi.advanceTimersByTimeAsync(500);
+			else press("Enter");
+			await vi.advanceTimersByTimeAsync(0);
+			expect(searchByBarcode.mock.calls.map(([code]) => code)).toEqual([
+				"1234567890123", "1234567890124",
+			]);
+			expect(onItemFound).toHaveBeenCalledTimes(2);
+			expect(input.value).toBe("");
+		} finally {
+			search.cleanup();
+			vi.useRealTimers();
+		}
+	});
+
+	it("guards a name fallback and a delayed parent clear when the next text is identical", async () => {
+		const first = deferred();
+		const { type, press, input, itemStore, onItemFound, search } = setup({
+			searchByBarcode: vi.fn(() => first.promise),
+		});
+		type("chips");
+		const clearClickedSearch = search.captureSearchClear();
+		press("Enter");
+		type("chips");
+		first.resolve(null);
+		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledTimes(1));
+		clearSelectedItemSearch(search, clearClickedSearch);
+		expect(input.value).toBe("chips");
+		expect(itemStore.searchTerm).toBe("chips");
+		clearSelectedItemSearch(search);
+		expect(input.value).toBe("");
+		search.cleanup();
 	});
 });

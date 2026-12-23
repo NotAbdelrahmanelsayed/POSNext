@@ -24,7 +24,7 @@ import { beepOk, beepError } from "@/utils/scanSound";
  *
  * @param {Object} options
  * @param {Object} options.itemStore          - Pinia item-search store
- * @param {(item: Object, autoAdd: boolean) => boolean} options.onItemFound
+ * @param {(item: Object, autoAdd: boolean, barcode: string, clearSubmittedSearch: Function) => boolean} options.onItemFound
  *        Component's selectItem(). Returns true if item was accepted.
  * @param {Object} options.showWarning        - useToast().showWarning
  * @param {import('vue').Ref<boolean>} options.isAnyDialogOpen
@@ -69,7 +69,8 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 	// ---- Clear ----
 
 	/** Atomic clear: timer -> store -> DOM input.value -> refocus */
-	function clearSearchAndResetInput() {
+	function clearSearchAndResetInput(submittedRevision = inputRevision) {
+		if (inputRevision !== submittedRevision) return;
 		clearAutoSearchTimer();
 		highlightedIndex.value = -1;
 		itemStore.clearSearch();
@@ -79,6 +80,11 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 		if (scannerEnabled.value || autoAddEnabled.value) {
 			focusSearchInput();
 		}
+	}
+
+	// Carry ownership through ItemsSelector and the parent selection handler.
+	function captureSearchClear(submittedRevision = inputRevision) {
+		return () => clearSearchAndResetInput(submittedRevision);
 	}
 
 	// ---- Event handlers ----
@@ -108,6 +114,8 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			const barcode = searchInputRef.value?.value?.trim() || itemStore.searchTerm?.trim();
 			if (!barcode) return;
 			const submittedRevision = inputRevision;
+			const clearSubmittedSearch = captureSearchClear(submittedRevision);
+			const visibleItems = [...(itemStore.filteredItems || [])];
 			if (searchInputRef.value) searchInputRef.value.value = "";
 			if (scannerEnabled.value) {
 				itemStore.clearSearch();
@@ -123,11 +131,10 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			}
 
 			// Only an explicit keyboard selection bypasses exact barcode lookup.
-			const visibleItems = [...(itemStore.filteredItems || [])];
 			const selected = visibleItems[highlightedIndex.value];
 			if (!scannerEnabled.value && selected && itemStore.searchTerm) {
-				onItemFound(selected, autoAddEnabled.value, barcode);
-				clearSearchAndResetInput();
+				onItemFound(selected, autoAddEnabled.value, barcode, clearSubmittedSearch);
+				clearSubmittedSearch();
 				focusSearchInput();
 				return;
 			}
@@ -178,7 +185,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 				if (barcode) {
 					itemStore.clearSearch();
 					if (searchInputRef.value) searchInputRef.value.value = "";
-					processBarcodeScan(barcode, true);
+					processBarcodeScan(barcode, true, { submittedRevision: inputRevision });
 				}
 			}, 500);
 		}
@@ -207,10 +214,11 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 	 * @param {Object}  options - Barcode classification and snapshotted visible results
 	 */
 	function processBarcodeScan(barcode, forceAutoAdd, { barcodeLike = true, visibleItems = [], submittedRevision = inputRevision } = {}) {
+		const clearSubmittedSearch = captureSearchClear(submittedRevision);
 		if (isSerialInCart(getCartItems?.(), barcode)) {
 			beepError();
 			showWarning(__("This device is already in the cart"));
-			clearSearchAndResetInput();
+			clearSubmittedSearch();
 			focusSearchInput();
 			return;
 		}
@@ -243,7 +251,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 							if (searchInputRef.value) searchInputRef.value.value = "";
 						}
 					}
-					const accepted = onItemFound(item, shouldAutoAdd, barcode);
+					const accepted = onItemFound(item, shouldAutoAdd, barcode, clearSubmittedSearch);
 					if (accepted === false) {
 						beepError();
 					} else {
@@ -263,8 +271,8 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 					searchInputRef.value.value = barcode;
 				}
 				if (visibleItems.length === 1) {
-					onItemFound(visibleItems[0], shouldAutoAdd, barcode);
-					if (inputRevision === submittedRevision) clearSearchAndResetInput();
+					onItemFound(visibleItems[0], shouldAutoAdd, barcode, clearSubmittedSearch);
+					clearSubmittedSearch();
 				} else {
 					showWarning(visibleItems.length
 						? __("Several items match «{0}». Please select an item.", [barcode])
@@ -352,6 +360,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 		// Utilities
 		focusSearchInput,
 		clearSearchAndResetInput,
+		captureSearchClear,
 		cleanup,
 	};
 }

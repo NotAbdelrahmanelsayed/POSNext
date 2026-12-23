@@ -499,6 +499,9 @@ def search_by_barcode(barcode, pos_profile):
 				item_details.update(resolved_item_data)
 
 		return item_details
+	except frappe.DoesNotExistError:
+		# A lookup miss is an expected outcome, not a server error.
+		raise
 	except Exception as e:
 		frappe.log_error(frappe.get_traceback(), "Search by Barcode Error")
 		frappe.throw(_("Error searching by barcode: {0}").format(str(e)))
