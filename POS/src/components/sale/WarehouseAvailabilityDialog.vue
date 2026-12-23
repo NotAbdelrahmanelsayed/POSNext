@@ -1042,24 +1042,24 @@ watch(
 	(newProfile, oldProfile) => {
 		if (newProfile === oldProfile || !props.modelValue || !isSearchMode.value) return;
 
-		if (searchDebounce) {
-			clearTimeout(searchDebounce);
-			searchDebounce = null;
-		}
-		searchGeneration++;
+		cancelSearch();
 		searchResults.value = [];
 		selectedResultIndex.value = -1;
-		searching.value = false;
 		if (newProfile && searchQuery.value.length >= 1) scheduleSearch();
 	}
 );
 
-function resetSearchState() {
-	searchGeneration++;
+function cancelSearch() {
 	if (searchDebounce) {
 		clearTimeout(searchDebounce);
 		searchDebounce = null;
 	}
+	searchGeneration++;
+	searching.value = false;
+}
+
+function resetSearchState() {
+	cancelSearch();
 	searchQuery.value = "";
 	searchResults.value = [];
 	selectedResultIndex.value = -1;
@@ -1093,20 +1093,14 @@ async function handleSearchInput() {
 }
 
 function scheduleSearch() {
-	if (searchDebounce) {
-		clearTimeout(searchDebounce);
-		searchDebounce = null;
-	}
-	searchGeneration++;
+	cancelSearch();
 
 	// Start searching after just 1 character for faster autocomplete
 	if (searchQuery.value.length < 1) {
 		searchResults.value = [];
-		searching.value = false;
 		return;
 	}
 	if (!props.posProfile) {
-		searching.value = false;
 		return;
 	}
 
@@ -1175,6 +1169,7 @@ function selectFirstResult() {
 }
 
 async function selectItem(item) {
+	cancelSearch();
 	// Set loading state before clearing search results
 	loading.value = true;
 
@@ -1226,6 +1221,7 @@ function handleEscape() {
 }
 
 function clearSearch() {
+	cancelSearch();
 	searchQuery.value = "";
 	searchResults.value = [];
 	selectedResultIndex.value = -1;

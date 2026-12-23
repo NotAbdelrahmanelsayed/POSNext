@@ -116,6 +116,59 @@ describe("WarehouseAvailabilityDialog search profile", () => {
 		wrapper.unmount();
 	});
 
+	it("does not stay searching after closing and reopening with a request pending", async () => {
+		vi.useFakeTimers();
+		call.mockImplementation(() => new Promise(() => {}));
+		const wrapper = mountDialog({ posProfile: "POS-A" });
+		const state = wrapper.vm.$.setupState;
+		state.searchQuery = "coffee";
+		await state.handleSearchInput();
+		await runDebouncedSearch();
+		expect(state.searching).toBe(true);
+
+		await wrapper.setProps({ modelValue: false });
+		await wrapper.setProps({ modelValue: true });
+		expect(state.searching).toBe(false);
+		wrapper.unmount();
+	});
+
+	it("does not send a request when cleared before the debounce delay", async () => {
+		vi.useFakeTimers();
+		const wrapper = mountDialog({ posProfile: "POS-A" });
+		const state = wrapper.vm.$.setupState;
+		state.searchQuery = "coffee";
+		await state.handleSearchInput();
+		state.clearSearch();
+		await runDebouncedSearch();
+
+		expect(call).not.toHaveBeenCalled();
+		expect(state.searchResults).toEqual([]);
+		wrapper.unmount();
+	});
+
+	it.each(["clearing", "selecting an item"])("ignores a late response after %s", async (action) => {
+		vi.useFakeTimers();
+		let resolveSearch;
+		call.mockImplementationOnce(() => new Promise((resolve) => (resolveSearch = resolve)));
+		const wrapper = mountDialog({ posProfile: "POS-A" });
+		const state = wrapper.vm.$.setupState;
+		state.searchQuery = "coffee";
+		await state.handleSearchInput();
+		await runDebouncedSearch();
+
+		if (action === "clearing") {
+			state.clearSearch();
+		} else {
+			call.mockResolvedValueOnce([]);
+			await state.selectItem({ item_code: "COF-1", item_name: "Coffee" });
+		}
+		resolveSearch([{ item_code: "OLD", item_name: "Old result" }]);
+		await flushPromises();
+
+		expect(state.searchResults).toEqual([]);
+		wrapper.unmount();
+	});
+
 	it("passes the POS profile from ItemsSelector", () => {
 		const source = readFileSync("src/components/sale/ItemsSelector.vue", "utf8");
 		expect(source).toMatch(/<WarehouseAvailabilityDialog[\s\S]*?:pos-profile="posProfile"/);
