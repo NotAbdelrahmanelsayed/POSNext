@@ -47,7 +47,14 @@
 								<h3
 									class="text-start text-sm md:text-base font-medium text-gray-900"
 								>
-									{{ formatProfileLabel(closingData.pos_profile, __("POS Branch")) }}
+									{{
+										formatProfileLabel(
+												activeOpeningShift?.raff_drawer_label ||
+												closingData.raff_drawer_label ||
+												closingData.pos_profile,
+											__("POS Branch")
+										)
+									}}
 								</h3>
 								<p class="text-start text-xs md:text-sm text-gray-500 mt-1">
 									{{ formatDateTime(closingData.period_start_date) }}
@@ -1362,6 +1369,11 @@ const { hideExpectedAmount } = storeToRefs(posSettingsStore);
 const shiftStore = usePOSShiftStore();
 
 const closingData = ref(null);
+const activeOpeningShift = computed(() =>
+	shiftState.value.pos_opening_shift?.name === props.openingShift
+		? shiftState.value.pos_opening_shift
+		: null
+);
 const closingDataResource = getClosingShiftData;
 const submitResource = submitClosingShift;
 const showInvoiceDetails = ref(false);
@@ -1713,9 +1725,22 @@ function getSalesForPayment(payment) {
 function getShiftDuration() {
 	if (!closingData.value || !closingData.value.period_start_date) return __("N/A");
 
-	// Use the same timezone-safe approach as the header timer
 	const { _initialElapsedMs, _receivedAt } = shiftState.value;
-	const diff = _initialElapsedMs + (Date.now() - (_receivedAt || Date.now()));
+	// The timer baseline is populated by checkOpeningShift. When the dialog is
+	// opened without that baseline (for example after restoring a shift), derive
+	// elapsed time from the period timestamps in the closing data. Frappe sends
+	// local timestamps, so parse both with the browser's local timezone.
+	let diff;
+	if (activeOpeningShift.value && _receivedAt) {
+		diff = _initialElapsedMs + (Date.now() - _receivedAt);
+	} else if (closingData.value.period_end_date) {
+		const startDate = new Date(closingData.value.period_start_date);
+		const endDate = new Date(closingData.value.period_end_date);
+		diff = endDate.getTime() - startDate.getTime();
+	} else {
+		return __("N/A");
+	}
+	if (Number.isNaN(diff)) return __("N/A");
 	if (diff < 0) return __("N/A");
 
 	const days = Math.floor(diff / (1000 * 60 * 60 * 24));
