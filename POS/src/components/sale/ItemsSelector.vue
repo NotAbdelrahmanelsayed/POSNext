@@ -1110,6 +1110,7 @@
 		:item-name="warehouseDialogItem.itemName"
 		:uom="warehouseDialogItem.uom"
 		:company="warehouseDialogItem.company"
+		:pos-profile="posProfile"
 	/>
 </template>
 

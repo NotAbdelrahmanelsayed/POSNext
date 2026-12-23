@@ -907,6 +907,7 @@ const showSearchResults = ref(false);
 const searchInputRef = ref(null);
 const resultRefs = ref([]);
 let searchDebounce = null;
+let searchGeneration = 0;
 
 // Selected item state (for search mode)
 const selectedItemCode = ref("");
@@ -1036,7 +1037,29 @@ watch(
 	{ immediate: true }
 );
 
+watch(
+	() => props.posProfile,
+	(newProfile, oldProfile) => {
+		if (newProfile === oldProfile || !props.modelValue || !isSearchMode.value) return;
+
+		if (searchDebounce) {
+			clearTimeout(searchDebounce);
+			searchDebounce = null;
+		}
+		searchGeneration++;
+		searchResults.value = [];
+		selectedResultIndex.value = -1;
+		searching.value = false;
+		if (newProfile && searchQuery.value.length >= 1) scheduleSearch();
+	}
+);
+
 function resetSearchState() {
+	searchGeneration++;
+	if (searchDebounce) {
+		clearTimeout(searchDebounce);
+		searchDebounce = null;
+	}
 	searchQuery.value = "";
 	searchResults.value = [];
 	selectedResultIndex.value = -1;
@@ -1066,10 +1089,15 @@ function focusSearch() {
 async function handleSearchInput() {
 	selectedResultIndex.value = -1;
 	showSearchResults.value = true;
+	scheduleSearch();
+}
 
+function scheduleSearch() {
 	if (searchDebounce) {
 		clearTimeout(searchDebounce);
+		searchDebounce = null;
 	}
+	searchGeneration++;
 
 	// Start searching after just 1 character for faster autocomplete
 	if (searchQuery.value.length < 1) {
@@ -1077,29 +1105,35 @@ async function handleSearchInput() {
 		searching.value = false;
 		return;
 	}
-
-	searching.value = true;
-
-	// Shorter debounce for snappier autocomplete (150ms)
-	searchDebounce = setTimeout(async () => {
-		await performSearch();
-	}, 150);
-}
-
-async function performSearch() {
-	if (searchQuery.value.length < 1) {
+	if (!props.posProfile) {
 		searching.value = false;
 		return;
 	}
 
+	searching.value = true;
+	const generation = searchGeneration;
+	const query = searchQuery.value;
+	const profile = props.posProfile;
+
+	// Shorter debounce for snappier autocomplete (150ms)
+	searchDebounce = setTimeout(async () => {
+		searchDebounce = null;
+		await performSearch({ generation, query, profile });
+	}, 150);
+}
+
+async function performSearch({ generation, query, profile }) {
+	if (generation !== searchGeneration || !profile) return;
+
 	try {
 		const response = await call("pos_next.api.items.get_items", {
-			pos_profile: props.posProfile,
-			search_term: searchQuery.value,
+			pos_profile: profile,
+			search_term: query,
 			start: 0,
 			limit: 15, // Show more results for better autocomplete
 		});
 
+		if (generation !== searchGeneration) return;
 		searchResults.value = response || [];
 
 		// Auto-select first result for quick enter
@@ -1107,10 +1141,11 @@ async function performSearch() {
 			selectedResultIndex.value = 0;
 		}
 	} catch (err) {
+		if (generation !== searchGeneration) return;
 		console.error("Error searching items:", err);
 		searchResults.value = [];
 	} finally {
-		searching.value = false;
+		if (generation === searchGeneration) searching.value = false;
 	}
 }
 
