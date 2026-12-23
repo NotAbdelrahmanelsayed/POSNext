@@ -49,6 +49,27 @@
 			<!-- Menu Items -->
 			<div class="py-1">
 				<slot name="menu-items"></slot>
+				<button
+					v-if="showCustomerDues"
+					type="button"
+					@click="handleOpenCustomerDues"
+					class="w-full text-start px-4 py-2.5 min-h-[44px] text-sm text-gray-700 hover:bg-orange-50 flex items-center gap-3 transition-colors"
+				>
+					<svg
+						class="w-5 h-5 text-orange-600"
+						fill="none"
+						stroke="currentColor"
+						viewBox="0 0 24 24"
+					>
+						<path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							stroke-width="2"
+							d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"
+						/>
+					</svg>
+					<span>{{ __("Customer Dues") }}</span>
+				</button>
 			</div>
 
 			<!-- Divider -->
@@ -56,6 +77,47 @@
 
 			<!-- Additional Actions -->
 			<slot name="additional-actions"></slot>
+
+			<!-- Scan Sound Toggle -->
+			<button
+				type="button"
+				role="switch"
+				:aria-checked="scanSoundEnabled"
+				@click.stop="toggleScanSound"
+				class="w-full min-h-[44px] text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-3 transition-colors"
+			>
+				<svg
+					class="w-5 h-5 text-gray-500 flex-shrink-0"
+					fill="none"
+					stroke="currentColor"
+					viewBox="0 0 24 24"
+				>
+					<path
+						v-if="scanSoundEnabled"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"
+					/>
+					<path
+						v-else
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"
+					/>
+				</svg>
+				<span class="flex-1">{{ __("Scan Sound") }}</span>
+				<span
+					class="inline-flex h-5 w-9 items-center rounded-full p-0.5 transition-colors flex-shrink-0"
+					:class="scanSoundEnabled ? 'bg-blue-600' : 'bg-gray-300'"
+				>
+					<span
+						class="h-4 w-4 rounded-full bg-white shadow transition-transform"
+						:class="scanSoundEnabled ? 'translate-x-4 rtl:-translate-x-4' : 'translate-x-0'"
+					/>
+				</span>
+			</button>
 
 			<!-- Language Switcher - Mobile Only -->
 			<div class="md:hidden">
@@ -162,6 +224,7 @@
 <script setup>
 import { computed, h, onUnmounted, ref, watch } from "vue";
 import { useLocale } from "@/composables/useLocale";
+import { isScanSoundEnabled, setScanSoundEnabled } from "@/utils/scanSound";
 
 // Avatar Sub-component
 const Avatar = (props) => {
@@ -208,14 +271,24 @@ const props = defineProps({
 		type: Boolean,
 		default: true,
 	},
+	showCustomerDues: {
+		type: Boolean,
+		default: false,
+	},
 });
 
-const emit = defineEmits(["logout", "menu-opened", "menu-closed"]);
+const emit = defineEmits(["logout", "menu-opened", "menu-closed", "open-customer-dues"]);
 
 const menuRef = ref(null);
 const triggerRef = ref(null);
 const isOpen = ref(false);
 const showLanguageDropdown = ref(false);
+const scanSoundEnabled = ref(isScanSoundEnabled());
+
+function toggleScanSound() {
+	scanSoundEnabled.value = !scanSoundEnabled.value;
+	setScanSoundEnabled(scanSoundEnabled.value);
+}
 
 const userInitials = computed(() => {
 	const parts = (props.userName || "").split(" ").filter(Boolean);
@@ -239,6 +312,11 @@ watch(isOpen, (newValue) => {
 
 function handleMenuItemClick() {
 	isOpen.value = false;
+}
+
+function handleOpenCustomerDues() {
+	isOpen.value = false;
+	emit("open-customer-dues");
 }
 
 function handleLogout() {

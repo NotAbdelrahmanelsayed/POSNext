@@ -45,11 +45,11 @@
 									:placeholder="
 										isOffline
 											? __('Search unavailable offline')
-											: __('Search by invoice, customer, or mobile...')
+											: __('Search by invoice number, customer, item or barcode')
 									"
 									:disabled="isOffline"
 									:class="[
-										'w-full ps-10 pe-10 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500',
+										'w-full ps-10 pe-10 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 border rounded-lg text-sm placeholder:text-xs sm:placeholder:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500',
 										isOffline
 											? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed'
 											: 'border-gray-300',
@@ -70,8 +70,8 @@
 						</div>
 						<Button
 							variant="subtle"
-							@click="loadInvoicesResource.reload()"
-							:loading="loadInvoicesResource.loading"
+							@click="reloadInvoices"
+							:loading="isLoadingInvoices"
 							:disabled="isOffline"
 							:title="isOffline ? __('Refresh unavailable offline') : __('Refresh')"
 						>
@@ -80,7 +80,7 @@
 					</div>
 
 					<!-- Loading State - Skeleton Loader -->
-					<div v-if="loadInvoicesResource.loading" class="flex flex-col gap-2 pe-2">
+					<div v-if="isLoadingInvoices" class="flex flex-col gap-2 pe-2">
 						<div
 							v-for="i in 4"
 							:key="i"
@@ -133,9 +133,11 @@
 							@keydown.enter.self="openReturnModal(invoice)"
 							class="w-full flex-shrink-0 text-start bg-white border border-gray-200 rounded-lg px-3 py-2.5 min-h-[44px] hover:border-blue-400 hover:bg-blue-50/30 active:bg-blue-50 cursor-pointer transition-all"
 						>
-							<div class="flex items-center justify-between gap-2 sm:gap-3">
+							<div
+								class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3"
+							>
 								<!-- Invoice Info (Start Side) -->
-								<div class="flex-1 min-w-0">
+								<div class="sm:flex-1 min-w-0">
 									<div class="flex items-center gap-2 flex-wrap">
 										<h4 class="text-sm font-bold text-gray-900">
 											{{ shortInvoiceNo(invoice.name) }}
@@ -152,13 +154,18 @@
 									<p class="text-xs text-gray-600 mt-1 text-start truncate">
 										{{ invoice.customer_name }}
 										<span v-if="invoice.contact_mobile" class="text-gray-400">
-											• {{ invoice.contact_mobile }}</span
+											•
+											<span dir="ltr">{{
+												invoice.contact_mobile
+											}}</span></span
 										>
 									</p>
 								</div>
 								<!-- Amount, Time & Reprint (End Side) -->
-								<div class="flex items-center gap-2 flex-shrink-0">
-									<div class="text-end">
+								<div
+									class="flex items-center justify-between sm:justify-start gap-2 flex-shrink-0"
+								>
+									<div class="text-start sm:text-end">
 										<p class="text-sm font-bold text-gray-900">
 											{{ formatCurrency(invoice.grand_total) }}
 										</p>
@@ -193,12 +200,20 @@
 								</div>
 							</div>
 						</div>
+						<Button
+							v-if="canLoadMore"
+							variant="subtle"
+							data-testid="load-older-invoices"
+							class="w-full min-h-[44px] flex-shrink-0"
+							:loading="isLoadingMore"
+							:disabled="isLoadingMore"
+							@click="loadOlderInvoices"
+						>
+							{{ __("Show older invoices") }}
+						</Button>
 						<!-- Searching Indicator -->
 						<div
-							v-if="
-								searchInvoiceByNumberResource.loading &&
-								displayedInvoiceList.length === 0
-							"
+							v-if="isSearching && displayedInvoiceList.length === 0"
 							class="text-center py-12"
 						>
 							<div
@@ -218,9 +233,7 @@
 						</div>
 						<!-- Enhanced Empty State -->
 						<div
-							v-else-if="
-								!loadInvoicesResource.loading && displayedInvoiceList.length === 0
-							"
+							v-else-if="displayedInvoiceList.length === 0"
 							class="text-center py-12"
 						>
 							<!-- Offline Empty State -->
@@ -244,6 +257,7 @@
 								>
 									<FeatherIcon name="file-text" class="w-8 h-8 text-gray-400" />
 								</div>
+								<!-- Before any search: nothing recent to return, point to search -->
 								<p class="text-sm font-medium text-gray-900 mb-1 text-center">
 									{{
 										normalizedSearchTerm
@@ -253,9 +267,11 @@
 								</p>
 								<p class="text-xs text-gray-500 text-center">
 									{{
-										__(
-											"Try a different search term or check the invoice number"
-										)
+										invoiceListFilter.trim()
+											? __(
+													"Try a different search term or check the invoice number"
+											  )
+											: __("Type an invoice number to search all invoices")
 									}}
 								</p>
 							</template>
@@ -433,6 +449,12 @@
 										{{ item.item_name }}
 									</h4>
 									<p
+										v-if="item.serial_no"
+										class="text-xs text-gray-600 mt-0.5 break-words"
+									>
+										<span dir="ltr">{{ formatSerialNumbers(item.serial_no) }}</span>
+									</p>
+									<p
 										v-if="item.already_returned > 0"
 										class="text-xs text-amber-600 mt-0.5"
 									>
@@ -550,6 +572,14 @@
 										>
 											{{ item.item_name }}
 										</h4>
+										<p
+											v-if="item.serial_no"
+											class="text-xs text-gray-600 mt-1 break-words"
+										>
+											<span dir="ltr">{{
+												formatSerialNumbers(item.serial_no)
+											}}</span>
+										</p>
 										<p
 											v-if="item.already_returned > 0"
 											class="text-xs text-amber-600 mt-1"
@@ -1156,6 +1186,12 @@
 </template>
 
 <script setup>
+const returnRequests = createSubmitRequestTracker();
+const awaitingAuthorization = ref(false);
+const authorizationToken = ref(null);
+const { requireAuthorization } = useAuthorization();
+import { useAuthorization } from "@/composables/useAuthorization";
+import { isAuthorizationError } from "@/utils/authorizationError";
 import { useFormatters } from "@/composables/useFormatters";
 import { useOfflineStatus } from "@/composables/useOfflineStatus";
 import { useToast } from "@/composables/useToast";
@@ -1165,6 +1201,7 @@ import {
 	formatCurrency as formatCurrencyUtil,
 	roundCurrency,
 } from "@/utils/currency";
+import { formatSerialNumbers } from "@/utils/imei";
 import { getInvoiceStatusColor, shortInvoiceNo } from "@/utils/invoice";
 import { formatSelectedItemsCount } from "@/utils/arabicCount";
 import { printInvoiceByName } from "@/utils/printInvoice";
@@ -1175,7 +1212,9 @@ import {
 } from "@/utils/recentReturnSales";
 import { applyReturnPrecheck, getReturnableQty } from "@/utils/returnPrecheck";
 import { filterReturnInvoices } from "@/utils/returnInvoiceFilter";
+import { createReturnInvoicePager } from "@/utils/returnInvoicePager";
 import { Button, Dialog, FeatherIcon, createResource } from "frappe-ui";
+import { createSubmitRequestTracker, existingSaleMismatch } from "@/utils/submitRequestId";
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 
 const { showSuccess, showError, showWarning } = useToast();
@@ -1186,10 +1225,11 @@ const { formatTime } = useFormatters();
 // Constants (hoisted for performance)
 // ============================================
 const INVOICE_PATTERN = /^(ACC-SINV|SINV|SI|INV|ACC)/i;
-const INVOICE_FORMAT_PATTERN = /^\d{4,}$/;
 const DATE_FORMAT_OPTIONS = { year: "numeric", month: "short", day: "numeric" };
 const SEARCH_DEBOUNCE_MS = 300;
-const MIN_SERVER_SEARCH_LENGTH = 4;
+const MIN_SERVER_SEARCH_LENGTH = 2; // the server ignores shorter terms
+const INVOICE_PAGE_SIZE = 50;
+const SEARCH_PAGE_SIZE = 20;
 
 const props = defineProps({
 	modelValue: Boolean,
@@ -1217,8 +1257,9 @@ const returnReason = ref("");
 const paymentMethods = ref([]);
 const defaultCustomer = ref("");
 const refundPayments = ref([]);
-const invoiceList = ref([]);
 const invoiceListFilter = ref("");
+const showAllLoaded = ref(false); // false: only the few latest sales, as the dialog opens
+const searchQueued = ref(false); // typed, waiting for the debounce
 const itemSearchFilter = ref("");
 const submitError = ref("");
 const isSubmitting = ref(false);
@@ -1252,43 +1293,39 @@ const returnExpiredDialog = reactive({
 // Resource for loading recent invoices (only those with items available for return)
 const loadInvoicesResource = createResource({
 	url: "pos_next.api.invoices.get_returnable_invoices",
-	makeParams() {
-		return {
-			limit: 50,
-			pos_profile: props.posProfile,
-		};
-	},
 	auto: false,
-	onSuccess(data) {
-		if (data) {
-			invoiceList.value = data;
-		}
-	},
-	onError(error) {
-		console.error("Error loading invoices:", error);
-		showError(__("Failed to load recent invoices"));
-	},
+	onError: (error) => console.error("Error loading invoices:", error),
 });
 
-// Resource for searching a specific invoice by number (searches entire database)
-const searchInvoiceByNumberResource = createResource({
+// Resource for searching all invoices by number, customer, item name or barcode
+const searchInvoicesResource = createResource({
 	url: "pos_next.api.invoices.search_invoice_by_number",
 	auto: false,
-	onSuccess(data) {
-		if (data && data.length > 0) {
-			// Merge search results with existing invoice list, avoiding duplicates
-			const existingNames = new Set(invoiceList.value.map((inv) => inv.name));
-			const newInvoices = data.filter((inv) => !existingNames.has(inv.name));
-			if (newInvoices.length > 0) {
-				// Add to the beginning of the list so they appear first
-				invoiceList.value = [...newInvoices, ...invoiceList.value];
-			}
-		}
-	},
-	onError(error) {
-		console.error("Error searching invoice:", error);
-	},
+	onError: (error) => console.error("Error searching invoices:", error),
 });
+
+const showLoadError = () => showError(__("Failed to load recent invoices"));
+
+const recentPager = createReturnInvoicePager(
+	(cursor) =>
+		loadInvoicesResource.submit({
+			cursor,
+			limit: INVOICE_PAGE_SIZE,
+			pos_profile: props.posProfile,
+		}),
+	showLoadError
+);
+const searchPager = createReturnInvoicePager(
+	(cursor, searchTerm) =>
+		searchInvoicesResource.submit({
+			cursor,
+			limit: SEARCH_PAGE_SIZE,
+			search_term: searchTerm,
+			pos_profile: props.posProfile,
+		}),
+	showLoadError
+);
+const invoiceList = recentPager.rows;
 
 // Resource for loading payment methods from POS Profile
 const loadPaymentMethodsResource = createResource({
@@ -1431,10 +1468,10 @@ const createReturnResource = createResource({
 			doctype: "Sales Invoice",
 			pos_profile: props.posProfile,
 			posa_pos_opening_shift: props.posOpeningShift,
-			customer: baseDoc.customer || originalInvoice.value.customer,
-			company: baseDoc.company || originalInvoice.value.company,
+			customer: baseDoc.customer || originalInvoice.value?.customer,
+			company: baseDoc.company || originalInvoice.value?.company,
 			is_return: 1,
-			return_against: baseDoc.return_against || originalInvoice.value.name,
+			return_against: baseDoc.return_against || originalInvoice.value?.name,
 			// Setting to 0 ensures GL entries point to original invoice,
 			// which reduces its outstanding amount and updates its status
 			update_outstanding_for_self: 0,
@@ -1458,25 +1495,33 @@ const createReturnResource = createResource({
 				conversion_factor: item.conversion_factor || 1,
 				// Link to original invoice item row for accurate return tracking in ERPNext
 				sales_invoice_item: item.name,
+				// Preserve item-level sales person for commission reversal
+				sales_person: item.sales_person || null,
 			})),
 			// Flag to indicate return amount should be added to customer credit balance
 			add_to_customer_balance: addToCustomerCredit.value,
-			// Payment amounts are negative for refunds
+			// A refund is sent as the positive amount handed back; the invoice controller stores it with the return's sign
 			// If addToCustomerCredit is true, send empty payments array so outstanding stays negative
 			// This negative outstanding becomes customer credit balance
 			payments: addToCustomerCredit.value
 				? []
 				: refundPayments.value.map((payment) => ({
 						mode_of_payment: payment.mode_of_payment,
-						amount: -Math.abs(payment.amount),
+						amount: Math.abs(payment.amount),
 				  })),
-			remarks: returnReason.value || __("Return against {0}", [originalInvoice.value.name]),
+			remarks: returnReason.value || __("Return against {0}", [originalInvoice.value?.name]),
+			authorization_token: authorizationToken.value,
 		};
+
+		// The key identifies the return itself. The authorization grant is new on every attempt and
+		// is not part of it.
+		const { authorization_token: _grant, ...returnPayload } = invoiceData;
+		const requestId = returnRequests.idFor(returnPayload);
 
 		// Return in the correct format: invoice as JSON string
 		return {
 			invoice: JSON.stringify(invoiceData),
-			data: JSON.stringify({}),
+			data: JSON.stringify({ client_request_id: requestId }),
 		};
 	},
 	auto: false,
@@ -1488,14 +1533,23 @@ const createReturnResource = createResource({
 		return data;
 	},
 	onSuccess(data) {
-		submitError.value = "";
 		isSubmitting.value = false;
+		// An edited return that meets the earlier one made under the same key: do not report this
+		// one as done when the other is a different return.
+		if (existingSaleMismatch(data, returnTotal.value, returnRequests.edited())) {
+			const message = __(
+				"Return {0} was already created from an earlier attempt, with a different total. Check Invoice History before creating another return.",
+				[data.name]
+			);
+			submitError.value = message;
+			openErrorDialog(message);
+			return;
+		}
+		submitError.value = "";
+		returnRequests.reset();
 		emit("return-created", data);
 
-		// Reload the invoice list to remove fully returned invoices
-		loadInvoicesResource.reload();
-
-		// Close return modal and go back to invoice list
+		// Closing clears the invoice list; it is loaded again the next time the dialog opens
 		closeReturnModal();
 		showSuccess(__("Return invoice {0} created successfully", [shortInvoiceNo(data.name)]));
 	},
@@ -1519,10 +1573,7 @@ onMounted(() => {
 onUnmounted(() => {
 	document.removeEventListener("keydown", handleKeyboardShortcuts);
 	// Clean up any pending debounced search
-	if (serverSearchTimeout) {
-		clearTimeout(serverSearchTimeout);
-		serverSearchTimeout = null;
-	}
+	resetServerSearch();
 });
 
 // Watchers
@@ -1538,7 +1589,7 @@ watch(
 				checkValidityAndOpenModal(props.preselectedInvoice.name, true);
 			} else {
 				// Normal flow - show the invoice selection dialog
-				loadInvoicesResource.reload();
+				reloadInvoices();
 			}
 		} else {
 			resetForm();
@@ -1674,9 +1725,12 @@ const canCreateReturn = computed(() => {
 // Memoized search term to avoid recalculating in multiple computeds
 const normalizedSearchTerm = computed(() => invoiceListFilter.value?.trim() || "");
 
-const filteredInvoiceList = computed(() =>
-	filterReturnInvoices(invoiceList.value, normalizedSearchTerm.value)
-);
+// Matches among the loaded invoices show at once; the server's matches are added below them
+const filteredInvoiceList = computed(() => {
+	const local = filterReturnInvoices(invoiceList.value, normalizedSearchTerm.value);
+	const known = new Set(local.map((invoice) => invoice.name));
+	return [...local, ...searchPager.rows.value.filter((invoice) => !known.has(invoice.name))];
+});
 
 const recentSalesList = computed(() =>
 	selectRecentReturnSales(invoiceList.value, {
@@ -1686,50 +1740,87 @@ const recentSalesList = computed(() =>
 	})
 );
 
-const displayedInvoiceList = computed(() =>
-	normalizedSearchTerm.value ? filteredInvoiceList.value : recentSalesList.value
+const allLoadedSales = computed(() =>
+	selectRecentReturnSales(invoiceList.value, {
+		posProfile: props.posProfile,
+		limit: Number.POSITIVE_INFINITY,
+	})
 );
+
+const displayedInvoiceList = computed(() => {
+	if (normalizedSearchTerm.value) return filteredInvoiceList.value;
+	return showAllLoaded.value ? allLoadedSales.value : recentSalesList.value;
+});
+
+// The skeleton is for the first page only; the next pages load under the rows already shown
+const isLoadingInvoices = computed(
+	() => recentPager.loading.value && invoiceList.value.length === 0
+);
+const isSearching = computed(() => searchQueued.value || searchPager.loading.value);
+const isLoadingMore = computed(() =>
+	normalizedSearchTerm.value ? searchPager.loading.value : recentPager.loading.value
+);
+const hasHiddenSales = computed(
+	() => !showAllLoaded.value && allLoadedSales.value.length > recentSalesList.value.length
+);
+const canLoadMore = computed(() => {
+	if (isOffline.value) return false;
+	if (normalizedSearchTerm.value) return searchPager.hasMore.value;
+	return hasHiddenSales.value || recentPager.hasMore.value;
+});
+
+function loadOlderInvoices() {
+	if (normalizedSearchTerm.value) return searchPager.loadMore();
+	// The first press shows the sales already loaded; after that each press loads a page
+	const onlyReveal = hasHiddenSales.value;
+	showAllLoaded.value = true;
+	if (!onlyReveal) return recentPager.loadMore();
+}
+
+function reloadInvoices() {
+	showAllLoaded.value = false;
+	recentPager.load();
+	if (normalizedSearchTerm.value) queueServerSearch(normalizedSearchTerm.value);
+}
 
 // Debounce timer for server search (will be cleaned up on unmount)
 let serverSearchTimeout = null;
 
 // Helper to check if search term looks like an invoice number
-const looksLikeInvoiceNumber = (term) =>
-	INVOICE_PATTERN.test(term) || INVOICE_FORMAT_PATTERN.test(term) || term.includes("-");
+const looksLikeInvoiceNumber = (term) => INVOICE_PATTERN.test(term) || term.includes("-");
 
-// Watch for search input changes and auto-search server when no local matches
-watch(normalizedSearchTerm, (searchTerm) => {
-	// Clear any pending search
-	if (serverSearchTimeout) {
-		clearTimeout(serverSearchTimeout);
-		serverSearchTimeout = null;
-	}
+function resetServerSearch() {
+	clearTimeout(serverSearchTimeout);
+	serverSearchTimeout = null;
+	searchQueued.value = false;
+	searchPager.reset();
+}
 
-	// Early exit conditions
-	if (!searchTerm || searchTerm.length < MIN_SERVER_SEARCH_LENGTH) return;
-	if (!looksLikeInvoiceNumber(searchTerm)) return;
+function runServerSearch(searchTerm) {
+	resetServerSearch();
+	searchPager.load(searchTerm);
+}
 
-	// Check if we already have this in local results (reuse filtered list)
-	if (filteredInvoiceList.value.length > 0) return;
+function queueServerSearch(searchTerm) {
+	resetServerSearch();
+	if (isOffline.value || searchTerm.length < MIN_SERVER_SEARCH_LENGTH) return;
+	searchQueued.value = true;
+	serverSearchTimeout = setTimeout(() => runServerSearch(searchTerm), SEARCH_DEBOUNCE_MS);
+}
 
-	// Debounce server search
-	serverSearchTimeout = setTimeout(() => {
-		searchInvoiceByNumberResource.submit({
-			search_term: searchTerm,
-			pos_profile: props.posProfile,
-		});
-	}, SEARCH_DEBOUNCE_MS);
-});
+// A new search term starts a new list
+watch(normalizedSearchTerm, queueServerSearch);
 
 // Auto-populate payment amount when return total changes (single payment only)
-watch(returnTotal, (newTotal) => {
-	if (!returnModal.visible || !showDialog.value || isOriginalCreditSale.value) return;
-	if (refundPayments.value.length !== 1 || newTotal <= 0) return;
+function syncSingleRefund() {
+	if (!returnModal.visible || isOriginalCreditSale.value) return;
+	if (refundPayments.value.length !== 1 || returnTotal.value <= 0) return;
 
 	refundPayments.value[0].amount = isPartiallyPaid.value
-		? roundCurrency(maxRefundableAmount.value)
-		: newTotal;
-});
+		? maxRefundableAmount.value
+		: returnTotal.value;
+}
+watch(returnTotal, syncSingleRefund);
 
 // Methods
 function extractErrorMessage(error, fallbackMessage = __("Failed to create return invoice")) {
@@ -1769,7 +1860,9 @@ function normalizeItemQuantity(item) {
 	const maxQuantity = Number(item.quantity) || 0;
 	const currentQuantity = Number(item.return_qty);
 	const validQuantity = Number.isFinite(currentQuantity) ? currentQuantity : 1;
-	item.return_qty = Math.max(1, Math.min(validQuantity, maxQuantity || validQuantity));
+	// Less than one may be left of an item sold by weight or length
+	const minQuantity = maxQuantity ? Math.min(1, maxQuantity) : 1;
+	item.return_qty = Math.max(minQuantity, Math.min(validQuantity, maxQuantity || validQuantity));
 }
 
 function validateSelectedItems() {
@@ -1847,6 +1940,8 @@ function initializePaymentsFromInvoice() {
 			},
 		];
 	}
+	// The original payment is more than what is left to refund after an earlier return
+	syncSingleRefund();
 }
 
 // Resource for checking invoice return validity (defined early for use in helpers)
@@ -1937,11 +2032,16 @@ async function checkValidityAndOpenModal(invoiceName, fallbackOnError = false) {
 }
 
 /**
- * Search for an invoice directly by invoice number.
+ * Enter opens a typed invoice number directly. Anything else, like a scanned barcode, is searched
+ * at once instead of waiting for the debounce.
  */
 async function searchInvoiceDirectly() {
 	const searchTerm = normalizedSearchTerm.value;
-	if (!searchTerm || !looksLikeInvoiceNumber(searchTerm)) return;
+	if (!searchTerm) return;
+	if (!looksLikeInvoiceNumber(searchTerm)) {
+		if (searchQueued.value) runServerSearch(searchTerm);
+		return;
+	}
 	await checkValidityAndOpenModal(searchTerm, false);
 }
 
@@ -1991,7 +2091,7 @@ function handleKeyboardShortcuts(event) {
 		event.preventDefault();
 		handleCreateReturn();
 	}
-	if (event.key === "Escape") closeReturnModal();
+	if (event.key === "Escape" && !awaitingAuthorization.value) closeReturnModal();
 }
 
 function incrementReturnQuantity(item) {
@@ -2007,7 +2107,9 @@ function decrementReturnQuantity(item) {
 }
 
 async function handleCreateReturn() {
-	if (!canCreateReturn.value || isSubmitting.value) return;
+	// awaitingAuthorization: a second press while the manager's approval is open would start a
+	// second approval and a second return
+	if (!canCreateReturn.value || isSubmitting.value || awaitingAuthorization.value) return;
 	if (!hasOpenShift.value) {
 		const message = __("Open a shift before creating a return invoice.");
 		submitError.value = message;
@@ -2020,28 +2122,89 @@ async function handleCreateReturn() {
 	}
 
 	submitError.value = "";
+
+	const returnAgainst = preparedReturnDoc.value?.return_against || originalInvoice.value?.name;
+	const action = returnAgainst ? "Sales Invoice Return" : "Sales Return Without Invoice";
+
+	authorizationToken.value = null;
+	awaitingAuthorization.value = true;
+	let grant;
+	try {
+		grant = await requireAuthorization(action, {
+			pos_profile: props.posProfile,
+			return_against: returnAgainst,
+			customer: preparedReturnDoc.value?.customer || originalInvoice.value?.customer,
+			amount: returnTotal.value,
+		});
+	} finally {
+		awaitingAuthorization.value = false;
+	}
+
+	if (!grant) return;
+
+	if (!originalInvoice.value) {
+		openErrorDialog(
+			__("This return was closed before authorization completed. Please start again.")
+		);
+		return;
+	}
+
+	authorizationToken.value = grant.grant_token || null;
 	isSubmitting.value = true;
 
 	try {
-		const result = await createReturnResource.submit();
-
-		// Check if result contains an error (HTTP 417 might return error in response body)
-		if (result && result.exc) {
-			throw result;
-		}
+		await submitReturnOnce();
 	} catch (error) {
-		console.error("Caught error in handleCreateReturn:", error);
+		let failure = error;
+
+		if (isAuthorizationError(failure) && !authorizationToken.value) {
+			try {
+				const retryGrant = await requireAuthorization(
+					action,
+					{
+						pos_profile: props.posProfile,
+						return_against: returnAgainst,
+						customer:
+							preparedReturnDoc.value?.customer || originalInvoice.value?.customer,
+						amount: returnTotal.value,
+					},
+					{ force: true }
+				);
+
+				if (!retryGrant) return;
+				if (retryGrant.grant_token) {
+					authorizationToken.value = retryGrant.grant_token;
+					await submitReturnOnce();
+					return;
+				}
+			} catch (retryError) {
+				failure = retryError;
+			}
+		}
+
+		console.error("Caught error in handleCreateReturn:", failure);
 		if (!submitError.value) {
-			const errorMsg = extractErrorMessage(error);
+			const errorMsg = extractErrorMessage(failure);
 			submitError.value = errorMsg;
 			openErrorDialog(errorMsg);
 		}
 	} finally {
 		isSubmitting.value = false;
+		authorizationToken.value = null;
 	}
 }
 
+async function submitReturnOnce() {
+	const result = await createReturnResource.submit();
+
+	if (result && result.exc) {
+		throw result;
+	}
+	return result;
+}
+
 function resetForm() {
+	returnRequests.reset(); // a new return, a new key
 	// Reset invoice and return document state
 	originalInvoice.value = null;
 	preparedReturnDoc.value = null;
@@ -2050,7 +2213,9 @@ function resetForm() {
 	refundPayments.value = [];
 
 	// Reset list and search state
-	invoiceList.value = [];
+	recentPager.reset();
+	resetServerSearch();
+	showAllLoaded.value = false;
 	invoiceListFilter.value = "";
 	itemSearchFilter.value = "";
 

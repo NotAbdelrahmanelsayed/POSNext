@@ -47,7 +47,14 @@
 								<h3
 									class="text-start text-sm md:text-base font-medium text-gray-900"
 								>
-									{{ formatProfileLabel(closingData.pos_profile, __("POS Branch")) }}
+									{{
+										formatProfileLabel(
+												activeOpeningShift?.raff_drawer_label ||
+												closingData.raff_drawer_label ||
+												closingData.pos_profile,
+											__("POS Branch")
+										)
+									}}
 								</h3>
 								<p class="text-start text-xs md:text-sm text-gray-500 mt-1">
 									{{ formatDateTime(closingData.period_start_date) }}
@@ -301,6 +308,16 @@
 											</span>
 											<span v-else-if="invoice.outstanding_amount > 0" class="px-1.5 py-0.5 text-xs font-medium bg-amber-100 text-amber-800 rounded">
 												{{ Number(invoice.grand_total) > 0 ? __('Partially Paid') : __('On Account') }}
+											</span>
+											<span
+												v-else-if="invoice.outstanding_amount > 0"
+												class="px-1.5 py-0.5 text-xs font-medium bg-amber-100 text-amber-800 rounded"
+											>
+												{{
+													Number(invoice.collected_amount) > 0
+														? __("Partially Paid")
+														: __("On Account")
+												}}
 											</span>
 										</div>
 										<span :class="['text-sm font-semibold', invoice.is_return ? 'text-red-700' : 'text-gray-900']">
@@ -699,7 +716,7 @@
 							</div>
 						</div>
 
-						<div class="p-3 md:p-6">
+						<div ref="amountFields" class="p-3 md:p-6">
 							<!-- ENTRY MODE: Simple blind input list (when hideExpectedAmount is enabled and not showing report) -->
 							<div v-if="isInEntryMode" class="flex flex-col gap-3 md:gap-4">
 								<div
@@ -733,7 +750,7 @@
 											<Input
 												:id="`payment-${idx}`"
 												:modelValue="payment.closing_amount"
-												@update:modelValue="
+												@input="
 													(value) => updateClosingAmount(payment, value)
 												"
 												@focusin="handleAmountFocus"
@@ -760,7 +777,7 @@
 									type="button"
 									class="min-h-[44px] self-start px-3 text-sm text-gray-600 underline"
 									:aria-expanded="showOtherMethods"
-									@click="showOtherMethods = !showOtherMethods"
+									@click="toggleOtherMethods"
 								>
 									{{ __("Other payment methods") }} ({{ paymentRowGroups.others.length }})
 									{{ showOtherMethods ? "▲" : "▼" }}
@@ -936,7 +953,7 @@
 											</label>
 											<Input
 												:modelValue="payment.closing_amount"
-												@update:modelValue="
+												@input="
 													(value) => updateClosingAmount(payment, value)
 												"
 												@focusin="handleAmountFocus"
@@ -1028,7 +1045,7 @@
 									type="button"
 									class="min-h-[44px] self-start px-3 text-sm text-gray-600 underline"
 									:aria-expanded="showOtherMethods"
-									@click="showOtherMethods = !showOtherMethods"
+									@click="toggleOtherMethods"
 								>
 									{{ __("Other payment methods") }} ({{ paymentRowGroups.others.length }})
 									{{ showOtherMethods ? "▲" : "▼" }}
@@ -1270,7 +1287,7 @@
 							variant="solid"
 							theme="blue"
 							@click="submitClosing"
-							:loading="closingDataResource.loading || submitResource.loading"
+							:loading="closingDataResource.loading || submitResource.loading || submitting"
 							:disabled="!canSubmit"
 							class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0"
 						>
@@ -1302,7 +1319,7 @@
 
 <script setup>
 import { Button, Dialog, FeatherIcon, Input } from "frappe-ui";
-import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { useShift, shiftState } from "../composables/useShift";
 import { useFormatters } from "../composables/useFormatters";
@@ -1352,6 +1369,11 @@ const { hideExpectedAmount } = storeToRefs(posSettingsStore);
 const shiftStore = usePOSShiftStore();
 
 const closingData = ref(null);
+const activeOpeningShift = computed(() =>
+	shiftState.value.pos_opening_shift?.name === props.openingShift
+		? shiftState.value.pos_opening_shift
+		: null
+);
 const closingDataResource = getClosingShiftData;
 const submitResource = submitClosingShift;
 const showInvoiceDetails = ref(false);
@@ -1360,6 +1382,9 @@ const showSuccessReport = ref(false); // Track if shift is closed and showing re
 const errorMessage = ref(""); // User-friendly error message
 const eodPrintFailed = ref(null);
 const retryPrintLoading = ref(false);
+const submitting = ref(false); // Covers the request and the report printing after it
+const amountFields = ref(null);
+const amountsEdited = ref(false);
 const showIdleWarning = ref(false);
 let _idleWarningTimer = null;
 
@@ -1399,6 +1424,8 @@ onBeforeUnmount(() => {
 });
 
 async function loadClosingData() {
+	submitting.value = false;
+	amountsEdited.value = false;
 	try {
 		errorMessage.value = ""; // Clear any previous errors
 
@@ -1424,6 +1451,7 @@ async function loadClosingData() {
 		}
 
 		closingData.value = data;
+		groupPaymentRows();
 
 		// Auto-expand invoice details if there are few invoices
 		if (invoiceCount.value > 0 && invoiceCount.value <= 10) {
@@ -1448,6 +1476,7 @@ function calculateDifference(payment) {
 function updateClosingAmount(payment, value) {
 	payment.closing_amount = value;
 	payment._touched = true;
+	amountsEdited.value = true;
 	calculateDifference(payment);
 }
 
@@ -1469,8 +1498,9 @@ const canSubmit = computed(() => {
 });
 
 async function submitClosing() {
-	if (!closingData.value) return;
+	if (!closingData.value || submitting.value) return;
 
+	submitting.value = true;
 	try {
 		errorMessage.value = ""; // Clear any previous errors
 
@@ -1512,6 +1542,8 @@ async function submitClosing() {
 	} catch (error) {
 		console.error("Error submitting closing shift:", error);
 		errorMessage.value = "Failed to close shift. Please verify all amounts and try again.";
+	} finally {
+		submitting.value = false;
 	}
 }
 
@@ -1554,12 +1586,21 @@ const shouldShowSummary = computed(() => !hideExpectedAmount.value || showSucces
 const isInEntryMode = computed(() => hideExpectedAmount.value && !showSuccessReport.value);
 
 const showOtherMethods = ref(false);
-const paymentRowGroups = computed(() =>
-	splitPaymentRows(
+const paymentRowGroups = shallowRef(splitPaymentRows());
+
+// Not on every edit: a row that moves during typing would lose the focus
+function groupPaymentRows() {
+	paymentRowGroups.value = splitPaymentRows(
 		closingData.value?.payment_reconciliation,
 		(closingData.value?.pos_payments || []).map((p) => p.mode_of_payment),
-	),
-);
+	);
+}
+
+function toggleOtherMethods() {
+	groupPaymentRows();
+	showOtherMethods.value = !showOtherMethods.value;
+}
+
 const visiblePaymentRows = computed(() =>
 	showOtherMethods.value
 		? [...paymentRowGroups.value.primary, ...paymentRowGroups.value.others]
@@ -1633,6 +1674,27 @@ const grossSales = computed(() => {
 	if (!closingData.value) return 0;
 	return closingData.value.sales_total ?? closingData.value.grand_total ?? 0;
 });
+
+// Sum a cash-basis field off the invoice rows.  The header fields are dropped
+// from as_dict() until `bench migrate` adds them to the doctype, so between
+// deploy and migrate the rows are the only source — and they always carry it.
+function sumTransactions(field) {
+	const rows = closingData.value?.pos_transactions;
+	if (!Array.isArray(rows)) return 0;
+	return rows.reduce((sum, r) => sum + Number(r[field] || 0), 0);
+}
+
+// Money actually taken during the shift.
+const collectedAmount = computed(() => {
+	if (!closingData.value) return 0;
+	return Number(closingData.value.collected_amount ?? sumTransactions("collected_amount"));
+});
+
+// Invoiced value still owed by customers (credit and partially-paid sales).
+const outstandingTotal = computed(() => {
+	if (!closingData.value) return 0;
+	return Number(closingData.value.outstanding_total ?? sumTransactions("outstanding_amount"));
+});
 const getTotalExpected = computed(() => {
 	if (!closingData.value || !closingData.value.payment_reconciliation) return 0;
 	return closingData.value.payment_reconciliation.reduce(
@@ -1663,9 +1725,22 @@ function getSalesForPayment(payment) {
 function getShiftDuration() {
 	if (!closingData.value || !closingData.value.period_start_date) return __("N/A");
 
-	// Use the same timezone-safe approach as the header timer
 	const { _initialElapsedMs, _receivedAt } = shiftState.value;
-	const diff = _initialElapsedMs + (Date.now() - (_receivedAt || Date.now()));
+	// The timer baseline is populated by checkOpeningShift. When the dialog is
+	// opened without that baseline (for example after restoring a shift), derive
+	// elapsed time from the period timestamps in the closing data. Frappe sends
+	// local timestamps, so parse both with the browser's local timezone.
+	let diff;
+	if (activeOpeningShift.value && _receivedAt) {
+		diff = _initialElapsedMs + (Date.now() - _receivedAt);
+	} else if (closingData.value.period_end_date) {
+		const startDate = new Date(closingData.value.period_start_date);
+		const endDate = new Date(closingData.value.period_end_date);
+		diff = endDate.getTime() - startDate.getTime();
+	} else {
+		return __("N/A");
+	}
+	if (Number.isNaN(diff)) return __("N/A");
 	if (diff < 0) return __("N/A");
 
 	const days = Math.floor(diff / (1000 * 60 * 60 * 24));
@@ -1685,7 +1760,15 @@ function getShiftDuration() {
 useDialogSubmit({
 	isOpen: open,
 	onSubmit: submitClosing,
-	canSubmit: () => !showSuccessReport.value && canSubmit.value && !submitResource.loading,
+	// A stray Enter or a barcode scan must not close the shift: the keyboard only
+	// submits from an amount field, once an amount was typed.
+	canSubmit: () =>
+		!showSuccessReport.value &&
+		canSubmit.value &&
+		!submitting.value &&
+		amountsEdited.value &&
+		document.activeElement?.tagName === "INPUT" &&
+		!!amountFields.value?.contains(document.activeElement),
 });
 
 function getPaymentIcon(method) {

@@ -81,7 +81,10 @@ export function selectRecentReturnSales(
 		if (!inv || typeof inv !== "object" || !inv.name) return false;
 		if (inv.is_return) return false;
 		if (inv.docstatus !== undefined && inv.docstatus !== 1) return false;
-		if (inv.status === "Credit Note Issued") return false;
+		if (
+			inv.status === "Credit Note Issued" &&
+			!(Number(inv.total_original_qty) > Number(inv.total_returned_qty))
+		) return false;
 		if (posProfile && inv.pos_profile && inv.pos_profile !== posProfile) return false;
 		return true;
 	});

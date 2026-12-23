@@ -12,6 +12,7 @@ describe("isBarcodeLike", () => {
 		expect(isBarcodeLike("ABC-123")).toBe(true);
 		expect(isBarcodeLike("SKU-9988-A")).toBe(true);
 		expect(isBarcodeLike("abcdef")).toBe(true);
+		expect(isBarcodeLike("35999d3d0902X")).toBe(true);
 	});
 
 	it("rejects Arabic text", () => {

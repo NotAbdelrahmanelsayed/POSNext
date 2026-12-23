@@ -6,7 +6,8 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import nowdate, nowtime, get_datetime, flt, cint
+from frappe.utils import cint, flt, get_datetime, nowdate, nowtime
+
 from pos_next.api.utilities import get_wallet_payment_modes
 
 

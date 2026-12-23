@@ -41,9 +41,8 @@ def _get_item_price_transaction_date(transaction_date=None):
 def _item_price_validity_conditions(ItemPrice, transaction_date=None):
 	"""Match ERPNext get_item_price: only prices valid on transaction_date."""
 	date = _get_item_price_transaction_date(transaction_date)
-	return (
-		(IfNull(ItemPrice.valid_from, "2000-01-01") <= date)
-		& (IfNull(ItemPrice.valid_upto, "2500-12-31") >= date)
+	return (IfNull(ItemPrice.valid_from, "2000-01-01") <= date) & (
+		IfNull(ItemPrice.valid_upto, "2500-12-31") >= date
 	)
 
 
@@ -344,6 +343,8 @@ def get_item_detail(item, doc=None, warehouse=None, price_list=None, company=Non
 	res = erpnext_get_item_details(args, doc)
 
 	if item.get("is_stock_item") and warehouse:
+		# The item list shows a stock figure only for a row marked as a stock item
+		res["is_stock_item"] = 1
 		res["actual_qty"] = get_stock_availability(item_code, warehouse)
 
 	res["max_discount"] = item_data.get("max_discount")
