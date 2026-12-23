@@ -32,6 +32,7 @@ import { beepOk, beepError } from "@/utils/scanSound";
 export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialogOpen,
 	isDesktop = true,
 	initialScannerEnabled = false, initialAutoAddEnabled = false,
+	showError = showWarning, hideToast = () => {},
 	getCartItems = null }) {
 	// --- Reactive state (exposed) ---
 	const searchInputRef = ref(null);
@@ -97,13 +98,17 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			clearSearchAndResetInput();
 			return;
 		}
-		if (event.key === "Enter") {
+		if (event.key === "Enter" || (event.key === "Tab" && scannerEnabled.value)) {
 			event.preventDefault();
 			clearAutoSearchTimer();
 
 			// Snapshot the barcode and the visible results NOW, before anything overwrites them
 			const barcode = searchInputRef.value?.value?.trim() || itemStore.searchTerm?.trim();
 			if (!barcode) return;
+			if (scannerEnabled.value) {
+				itemStore.clearSearch();
+				if (searchInputRef.value) searchInputRef.value.value = "";
+			}
 
 			if (isSerialInCart(getCartItems?.(), barcode)) {
 				beepError();
@@ -127,7 +132,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// For barcode-like input, clear immediately so the next rapid scan starts clean.
 			// For non-barcode text (e.g. Arabic item name), keep the text and filtered list
 			// unless an exact barcode/IMEI hit is actually found.
-			const barcodeLike = isBarcodeLike(barcode);
+			const barcodeLike = scannerEnabled.value || isBarcodeLike(barcode);
 			if (barcodeLike) {
 				itemStore.clearSearch();
 				if (searchInputRef.value) searchInputRef.value.value = "";
@@ -208,9 +213,19 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 		const shouldAutoAdd = forceAutoAdd || (scannerEnabled.value && autoAddEnabled.value);
 
 		barcodeQueue.withLock(async () => {
+			let item;
 			try {
-				const item = await itemStore.searchByBarcode(barcode);
-				if (item) {
+				item = await itemStore.searchByBarcode(barcode);
+			} catch (error) {
+				console.error("Barcode API error:", error);
+				showError(__("Unable to search for the item. Please scan the barcode again."));
+				focusSearchInput();
+				return;
+			}
+
+			if (item) {
+				try {
+					hideToast();
 					if (!barcodeLike) {
 						itemStore.clearSearch();
 						if (searchInputRef.value) searchInputRef.value.value = "";
@@ -222,10 +237,12 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 						beepOk();
 					}
 					focusSearchInput();
-					return;
+				} catch (error) {
+					console.error("Barcode item handling error:", error);
+					showError(__("The item was found, but could not be added. Please try again."));
+					focusSearchInput();
 				}
-			} catch (error) {
-				console.error("Barcode API error:", error);
+				return;
 			}
 
 			if (!barcodeLike) {
@@ -246,6 +263,10 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// filteredItems would contain ALL cached items (not search results).
 			beepError();
 			showWarning(__("Item Not Found: No item found with barcode: {0}", [barcode]));
+			focusSearchInput();
+		}).catch((error) => {
+			console.error("Barcode scan processing error:", error);
+			showError(__("Unable to search for the item. Please scan the barcode again."));
 			focusSearchInput();
 		});
 	}

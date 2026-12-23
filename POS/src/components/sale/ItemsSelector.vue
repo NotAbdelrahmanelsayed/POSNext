@@ -1163,7 +1163,7 @@ const emit = defineEmits(["item-selected", "show-shortcuts"]);
 // Use composables
 const { getItemStockStatus } = useStock();
 const settingsStore = usePOSSettingsStore();
-const { showError, showWarning } = useToast();
+const { showError, showWarning, hideToast } = useToast();
 const { isAnyDialogOpen } = useDialogState();
 
 // Use Pinia store
@@ -1204,6 +1204,8 @@ const {
 	itemStore,
 	onItemFound: selectItem,
 	showWarning,
+	showError,
+	hideToast,
 	isAnyDialogOpen,
 	isDesktop: computed(() => uiStore.isDesktop),
 	initialScannerEnabled: settingsStore.defaultScannerEnabled,
