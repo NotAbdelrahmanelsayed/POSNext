@@ -192,7 +192,7 @@ describe.each([
 			payment_reconciliation: [],
 		});
 		mocks.shiftState.value = {
-			pos_opening_shift: { raff_drawer_label: "Front Counter" },
+			pos_opening_shift: { name: "SHIFT-1", raff_drawer_label: "Front Counter" },
 			_initialElapsedMs: 0,
 			_receivedAt: Date.now(),
 		};
@@ -226,6 +226,42 @@ describe.each([
 		await openDialog();
 
 		expect(wrapper.text()).toContain("4h 0m");
+	});
+
+	it("uses the closing shift details when another shift is active", async () => {
+		mocks.hideExpectedAmount.value = false;
+		mocks.load = async () => ({
+			pos_profile: "Cashier POS",
+			raff_drawer_label: "Cashier Drawer",
+			period_start_date: "2026-12-23 09:00:00",
+			period_end_date: "2026-12-23 13:30:00",
+			payment_reconciliation: [],
+		});
+		mocks.shiftState.value = {
+			pos_opening_shift: { name: "SHIFT-OWNER", raff_drawer_label: "Owner Drawer" },
+			_initialElapsedMs: 60 * 60 * 1000,
+			_receivedAt: Date.now(),
+		};
+
+		await openDialog();
+
+		expect(wrapper.text()).toContain("Cashier Drawer");
+		expect(wrapper.text()).not.toContain("Owner Drawer");
+		expect(wrapper.text()).toContain("4h 30m");
+	});
+
+	it("calculates server timestamp duration across a daylight-saving transition", async () => {
+		mocks.hideExpectedAmount.value = false;
+		mocks.load = async () => ({
+			pos_profile: "Main POS",
+			period_start_date: "2026-03-29 01:30:00.123456",
+			period_end_date: "2026-03-29 03:30:00.123456",
+			payment_reconciliation: [],
+		});
+
+		await openDialog();
+
+		expect(wrapper.text()).toContain("2h 0m");
 	});
 
 	it("keeps an idle method in place while its amount is typed", async () => {

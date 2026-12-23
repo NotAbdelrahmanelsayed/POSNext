@@ -49,7 +49,7 @@
 								>
 									{{
 										formatProfileLabel(
-											shiftState.pos_opening_shift?.raff_drawer_label ||
+												activeOpeningShift?.raff_drawer_label ||
 												closingData.raff_drawer_label ||
 												closingData.pos_profile,
 											__("POS Branch")
@@ -1369,6 +1369,11 @@ const { hideExpectedAmount } = storeToRefs(posSettingsStore);
 const shiftStore = usePOSShiftStore();
 
 const closingData = ref(null);
+const activeOpeningShift = computed(() =>
+	shiftState.value.pos_opening_shift?.name === props.openingShift
+		? shiftState.value.pos_opening_shift
+		: null
+);
 const closingDataResource = getClosingShiftData;
 const submitResource = submitClosingShift;
 const showInvoiceDetails = ref(false);
@@ -1726,11 +1731,11 @@ function getShiftDuration() {
 	// elapsed time from the server timestamps in the closing data. Parsing both
 	// timestamps the same way keeps their difference independent of server TZ.
 	let diff;
-	if (_receivedAt) {
+	if (activeOpeningShift.value && _receivedAt) {
 		diff = _initialElapsedMs + (Date.now() - _receivedAt);
 	} else if (closingData.value.period_end_date) {
-		const startDate = new Date(closingData.value.period_start_date.replace(" ", "T"));
-		const endDate = new Date(closingData.value.period_end_date.replace(" ", "T"));
+		const startDate = new Date(parseServerTimestamp(closingData.value.period_start_date));
+		const endDate = new Date(parseServerTimestamp(closingData.value.period_end_date));
 		diff = endDate.getTime() - startDate.getTime();
 	} else {
 		return __("N/A");
@@ -1750,6 +1755,11 @@ function getShiftDuration() {
 		return __("{0}h {1}m", [hours, minutes]);
 	}
 	return __("{0}m", [minutes]);
+}
+
+function parseServerTimestamp(value) {
+	// ERP timestamps are UTC-naive and may include microseconds; Date parses milliseconds.
+	return `${value.replace(" ", "T").replace(/\.(\d{3})\d+$/, ".$1")}Z`;
 }
 
 useDialogSubmit({
