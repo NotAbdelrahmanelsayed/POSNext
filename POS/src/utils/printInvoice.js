@@ -1,4 +1,5 @@
 import { call } from "@/utils/apiWrapper"
+import { getPrecision } from "@/utils/currency"
 import { invoiceSerial } from "@/utils/invoice"
 import { logger } from "@/utils/logger"
 import { getOfflineReceiptPayload } from "@/utils/offline/offlineReceiptCache"
@@ -19,7 +20,7 @@ const printFormatMetaCache = new Map()
 // ============================================================================
 
 function formatCurrency(amount) {
-	return Number.parseFloat(amount || 0).toFixed(2)
+	return Number.parseFloat(amount || 0).toFixed(getPrecision().currency)
 }
 
 /**
