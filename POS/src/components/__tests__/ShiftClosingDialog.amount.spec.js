@@ -249,20 +249,6 @@ describe.each([
 		expect(wrapper.text()).toContain("4h 30m");
 	});
 
-	it("calculates server timestamp duration across a daylight-saving transition", async () => {
-		mocks.hideExpectedAmount.value = false;
-		mocks.load = async () => ({
-			pos_profile: "Main POS",
-			period_start_date: "2026-03-29 01:30:00.123456",
-			period_end_date: "2026-03-29 03:30:00.123456",
-			payment_reconciliation: [],
-		});
-
-		await openDialog();
-
-		expect(wrapper.text()).toContain("2h 0m");
-	});
-
 	it("keeps an idle method in place while its amount is typed", async () => {
 		await openDialog();
 		await button("Other payment methods").trigger("click");

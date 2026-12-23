@@ -1330,7 +1330,6 @@ import { printEODReport } from "../utils/printEod";
 import TranslatedHTML from "./common/TranslatedHTML.vue";
 import { splitPaymentRows } from "../utils/closingRows";
 import { formatProfileLabel } from "../utils/profileLabel";
-import { parseServerTimestamp } from "../utils/serverTimestamp";
 import { scrollInputIntoViewOnPhone } from "../utils/phoneScroll";
 import { useDialogSubmit } from "../composables/useDialogSubmit";
 
@@ -1729,14 +1728,14 @@ function getShiftDuration() {
 	const { _initialElapsedMs, _receivedAt } = shiftState.value;
 	// The timer baseline is populated by checkOpeningShift. When the dialog is
 	// opened without that baseline (for example after restoring a shift), derive
-	// elapsed time from the server timestamps in the closing data. Parsing both
-	// timestamps the same way keeps their difference independent of server TZ.
+	// elapsed time from the period timestamps in the closing data. Frappe sends
+	// local timestamps, so parse both with the browser's local timezone.
 	let diff;
 	if (activeOpeningShift.value && _receivedAt) {
 		diff = _initialElapsedMs + (Date.now() - _receivedAt);
 	} else if (closingData.value.period_end_date) {
-		const startDate = new Date(parseServerTimestamp(closingData.value.period_start_date));
-		const endDate = new Date(parseServerTimestamp(closingData.value.period_end_date));
+		const startDate = new Date(closingData.value.period_start_date);
+		const endDate = new Date(closingData.value.period_end_date);
 		diff = endDate.getTime() - startDate.getTime();
 	} else {
 		return __("N/A");
