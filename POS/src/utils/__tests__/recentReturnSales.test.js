@@ -8,6 +8,18 @@ import {
 } from "../recentReturnSales";
 
 describe("recentReturnSales", () => {
+	it("keeps partly returned sales and excludes fully returned sales by quantities", () => {
+		const sales = [
+			{ name: "PART", status: "Credit Note Issued", total_original_qty: 4, total_returned_qty: 1 },
+			{ name: "FULL", status: "Credit Note Issued", total_original_qty: 4, total_returned_qty: 4 },
+			{ name: "PAID-FULL", status: "Paid", total_original_qty: 4, total_returned_qty: 4 },
+		];
+		expect(selectRecentReturnSales(sales).map((invoice) => invoice.name)).toEqual([
+			"PART",
+			"PAID-FULL",
+		]);
+	});
+
 	it("returns at most 5 returnable sales sorted newest first", () => {
 		const invoices = Array.from({ length: 7 }, (_, i) => ({
 			name: `ACC-SINV-2026-0000${i + 1}`,
