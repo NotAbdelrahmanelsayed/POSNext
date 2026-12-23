@@ -7,39 +7,44 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body { font-family: 'DejaVu Sans', 'Tahoma', 'Arial', sans-serif; color: #1a1a1a; background: #fff; padding: 0; }
 .page { max-width: 780px; margin: 0 auto; padding: 20px; }
-.header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 2px solid #e5e7eb; }
+.header { width: 100%; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 2px solid #e5e7eb; }
+.header td { vertical-align: top; }
+.header td:first-child, .header td:last-child { width: 50%; }
+.header .meta-cell { text-align: {{ text_align_end }}; }
 .company { font-size: 20px; font-weight: 700; color: #111; }
 .doc-title { font-size: 14px; color: #6b7280; margin-top: 4px; }
 .meta { text-align: {{ text_align_end }}; font-size: 13px; color: #374151; }
 .meta strong { display: block; font-size: 15px; font-weight: 700; margin-bottom: 4px; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 0; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; margin-bottom: 0; }
+th:first-child, td:first-child { width: 58%; }
+th:nth-child(2), td:nth-child(2) { width: 18%; }
+th:nth-child(3), td:nth-child(3) { width: 24%; }
 thead tr { background: #f9fafb; }
 th { padding: 10px 12px; text-align: {{ text_align }}; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; border-bottom: 1px solid #e5e7eb; }
 th:not(:first-child) { text-align: {{ text_align_end }}; }
 td { text-align: {{ text_align }}; }
 td:not(:first-child) { text-align: {{ text_align_end }}; }
+td.item-name { word-wrap: break-word; word-break: break-word; white-space: normal; }
 .table-wrapper { border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; margin-bottom: 16px; }
 .summary { border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; margin-top: 16px; }
-.summary-row { display: flex; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
-.summary-row:last-child { border-bottom: none; }
-.summary-row.net { font-weight: 700; font-size: 15px; background: #fff7ed; }
+.summary td:first-child { width: 65%; }
+.summary td:last-child { width: 35%; }
+.summary-row td { padding: 10px 16px; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
+.summary-row td:last-child { text-align: {{ text_align_end }}; }
+.summary-row:last-child td { border-bottom: none; }
+.summary-row.net td { font-weight: 700; font-size: 15px; background: #fff7ed; }
 .summary-label { color: #6b7280; }
 .summary-value { font-weight: 600; }
 .doc-footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #e5e7eb; text-align: center; font-size: 11px; color: #9ca3af; }
 </style>
 </head>
 <body>
+{% macro amount(value) %}{% if value.currency_before %}<bdi dir="auto">{{ value.currency }}</bdi> {% endif %}<bdi dir="ltr">{{ value.number }}</bdi>{% if not value.currency_before %} <bdi dir="auto">{{ value.currency }}</bdi>{% endif %}{% endmacro %}
 <div class="page">
-  <div class="header">
-    <div>
-      <div class="company">{{ company_name or "" }}</div>
-      <div class="doc-title">{{ _("Customer Statement") }}</div>
-    </div>
-    <div class="meta">
-      <strong>{{ customer_name or "" }}</strong>
-      {{ statement_date }}
-    </div>
-  </div>
+  <table class="header"><tr>
+    <td><div class="company">{{ company_name or "" }}</div><div class="doc-title">{{ _("Customer Statement") }}</div></td>
+    <td class="meta-cell"><div class="meta"><strong>{{ customer_name or "" }}</strong>{{ statement_date }}</div></td>
+  </tr></table>
   <div class="table-wrapper">
     <table>
       <thead>
@@ -52,25 +57,25 @@ td:not(:first-child) { text-align: {{ text_align_end }}; }
       <tbody>
         {% for item in items %}
         <tr>
-          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;">{{ item.item_name or item.item_code }}</td>
-          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;white-space:nowrap;">{{ "" if item.is_cash_loan else item.total_qty }} {{ "" if item.uom == "Nos" or item.is_cash_loan else (item.uom or "") }}</td>
-          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;font-weight:600;">{{ item.total_amount_formatted }}</td>
+          <td class="item-name" style="padding:8px 12px;border-bottom:1px solid #f0f0f0;"><bdi dir="auto">{{ item.item_name or item.item_code }}</bdi></td>
+          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;">{% if not item.is_cash_loan %}<bdi dir="ltr">{{ item.total_qty_formatted }}</bdi>{% if item.uom and item.uom != "Nos" %} <bdi dir="auto">{{ item.uom }}</bdi>{% endif %}{% endif %}</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;font-weight:600;">{{ amount(item.total_amount_formatted) }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  <div class="summary">
-    <div class="summary-row"><span class="summary-label">{{ _("Total") }}</span><span class="summary-value">{{ total_amount_formatted }}</span></div>
+  <table class="summary">
+    <tr class="summary-row"><td class="summary-label">{{ _("Total") }}</td><td class="summary-value">{{ amount(total_amount_formatted) }}</td></tr>
     {% if paid_amount > 0.01 %}
-    <div class="summary-row"><span class="summary-label">{{ _("Paid") }}</span><span class="summary-value">{{ paid_formatted }}</span></div>
+    <tr class="summary-row"><td class="summary-label">{{ _("Paid") }}</td><td class="summary-value">{{ amount(paid_formatted) }}</td></tr>
     {% endif %}
     {% if returned_amount > 0.01 %}
-    <div class="summary-row"><span class="summary-label">{{ _("Returned") }}</span><span class="summary-value">{{ returned_formatted }}</span></div>
+    <tr class="summary-row"><td class="summary-label">{{ _("Returned") }}</td><td class="summary-value">{{ amount(returned_formatted) }}</td></tr>
     {% endif %}
-    <div class="summary-row net"><span class="summary-label">{{ _("Remaining") }}</span><span class="summary-value">{{ outstanding_formatted }}</span></div>
-  </div>
-  <div class="doc-footer">Powered by <strong>Abdelrahman Elsayed 01000488181</strong></div>
+    <tr class="summary-row net"><td class="summary-label">{{ _("Remaining") }}</td><td class="summary-value">{{ amount(outstanding_formatted) }}</td></tr>
+  </table>
+  <div class="doc-footer" dir="ltr"><bdi dir="ltr">Powered by Raff</bdi></div>
 </div>
 </body>
 </html>

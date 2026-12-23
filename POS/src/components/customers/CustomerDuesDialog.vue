@@ -40,7 +40,7 @@
 								type="button"
 								@click="shareViaWhatsApp"
 								:disabled="statementItems.length === 0 || !!sharingCustomer || isOffline()"
-								class="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+								class="hidden sm:flex min-w-[44px] min-h-[44px] items-center justify-center p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
 								:title="__('Send via WhatsApp')"
 							>
 								<LoadingIndicator v-if="sharingCustomer" class="w-5 h-5"/>
@@ -96,6 +96,18 @@
 								</svg>
 							</button>
 						</div>
+					</div>
+					<div class="sm:hidden grid grid-cols-2 gap-2 px-3 py-2 border-b bg-gray-50 flex-shrink-0">
+						<button type="button" @click="copyStatementImageToClipboard" :disabled="statementItems.length === 0 || !!copyingCustomer || isOffline()" class="min-w-0 min-h-[44px] flex items-center justify-center gap-2 px-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed">
+							<LoadingIndicator v-if="copyingCustomer" class="w-4 h-4"/>
+							<svg v-else class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 8h11a2 2 0 012 2v9a2 2 0 01-2 2h-9a2 2 0 01-2-2V8z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 8V5a2 2 0 00-2-2H5a2 2 0 00-2 2v9a2 2 0 002 2h3"/></svg>
+							<span class="truncate">{{ __('Copy Image') }}</span>
+						</button>
+						<button type="button" @click="shareViaWhatsApp" :disabled="statementItems.length === 0 || !!sharingCustomer || isOffline()" class="min-w-0 min-h-[44px] flex items-center justify-center gap-2 px-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed">
+							<LoadingIndicator v-if="sharingCustomer" class="w-4 h-4"/>
+							<svg v-else class="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12.001 2C6.478 2 2 6.477 2 12c0 1.876.512 3.633 1.404 5.14L2 22l4.995-1.378A9.955 9.955 0 0012.001 22C17.523 22 22 17.523 22 12S17.523 2 12.001 2zm0 18.09a8.05 8.05 0 01-4.29-1.238l-.307-.183-3.076.849.83-3.023-.2-.311A8.05 8.05 0 013.91 12c0-4.462 3.63-8.091 8.091-8.091 4.462 0 8.091 3.63 8.091 8.091 0 4.462-3.629 8.09-8.091 8.09z"/></svg>
+							<span class="truncate">{{ __('Send via WhatsApp') }}</span>
+						</button>
 					</div>
 
 					<!-- Offline banner -->
@@ -503,7 +515,7 @@
 															<div class="truncate font-medium text-gray-900" :title="item.item_name">{{ item.item_name }}</div>
 															<div class="text-xs text-gray-500 truncate">{{ item.item_code }}</div>
 														</td>
-														<td class="px-4 py-2.5 text-end whitespace-nowrap tabular-nums">{{ item.total_qty }} {{ item.uom }}</td>
+													<td class="px-4 py-2.5 text-end whitespace-nowrap tabular-nums"><bdi dir="ltr">{{ formatStatementQuantity(item.total_qty) }}</bdi><template v-if="item.uom"> <bdi dir="auto">{{ item.uom }}</bdi></template></td>
 														<td class="px-4 py-2.5 text-end whitespace-nowrap tabular-nums">{{ item.invoices.length }}</td>
 														<td class="px-4 py-2.5 text-end font-semibold whitespace-nowrap tabular-nums">{{ formatCurrency(item.total_amount) }}</td>
 														<td class="px-4 py-2.5">
@@ -646,7 +658,7 @@ import {
 import { isOffline } from "@/utils/offline/offlineState"
 import { canCreateReturn, shortInvoiceNo } from "@/utils/invoice"
 import { copyInvoiceImage } from "@/utils/invoiceImage"
-import { printCustomerStatement } from "@/utils/printCustomerStatement"
+import { formatStatementQuantity, printCustomerStatement } from "@/utils/printCustomerStatement"
 import { useWhatsAppStatement } from "@/composables/useWhatsAppStatement"
 import { call, LoadingIndicator } from "frappe-ui"
 import { computed, ref, watch } from "vue"

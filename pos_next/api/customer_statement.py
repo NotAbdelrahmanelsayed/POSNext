@@ -65,18 +65,20 @@ def share_customer_statement(customer, pos_profile=None, company=None):
 	# which incorrectly classified linked merchandise returns.
 	paid = flt(statement["summary"].get("total_paid"))
 	returned = flt(statement["summary"].get("total_returned"))
+	is_rtl = (frappe.local.lang or "en").startswith("ar")
 
 	def fmt(val):
-		# frappe.utils.fmt_money pulls its symbol from the Currency master, which on
-		# this site has a garbled EGP symbol ("£ or ج.م"). The frontend avoids this by
-		# deriving the symbol from Intl.NumberFormat instead — mirror that here with
-		# the plain ISO code so the statement image never renders the garbled value.
-		return f"{flt(val):,.2f} {currency}"
+		currency_label = _("EGP") if currency == "EGP" and is_rtl else ("E£" if currency == "EGP" else currency)
+		return {
+			"number": f"{flt(val):,.2f}",
+			"currency": currency_label,
+			"currency_before": currency == "EGP" and not is_rtl,
+		}
 
 	for item in credit_items:
 		item["total_amount_formatted"] = fmt(item["total_amount"])
-
-	is_rtl = (frappe.local.lang or "en").startswith("ar")
+		qty = flt(item.get("total_qty"), precision=12)
+		item["total_qty_formatted"] = f"{qty:.12f}".rstrip("0").rstrip(".")
 
 	html = frappe.render_template(
 		"pos_next/templates/customer_statement.html",

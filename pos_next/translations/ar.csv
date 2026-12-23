@@ -1805,6 +1805,7 @@ Hide this product from the POS.,إخفاء هذا المنتج من نقطة ا�
 Copy as Image,نسخ كصورة,
 Invoice image copied,تم نسخ صورة الفاتورة,
 "Clipboard unavailable, invoice image downloaded",الحافظة غير متاحة، تم تنزيل صورة الفاتورة,
+"Clipboard unavailable, image downloaded",الحافظة غير متاحة، تم تنزيل الصورة,
 Failed to create invoice image,فشل إنشاء صورة الفاتورة,
 Timed out loading invoice,انتهت مهلة تحميل الفاتورة,
 Failed to load invoice,فشل تحميل الفاتورة,
@@ -2331,3 +2332,4 @@ this item,هذا الصنف
 Invoice {0} not found,لم يتم العثور على الفاتورة {0}
 Return period has expired,انتهت مهلة الإرجاع
 Return period has expired. Invoice {0} was created {1} days ago. Returns are only allowed within {2} days of purchase.,انتهت مهلة إرجاع الفاتورة {0}. مضى على الشراء {1} يوم، والمهلة {2} يوم.
+Could not download the statement image.,تعذر تنزيل صورة كشف الحساب.
