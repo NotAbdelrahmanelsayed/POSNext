@@ -15,15 +15,55 @@ const log = logger.create("InvoiceImage")
 const FRAME_WIDTH_PX = 420
 const FRAME_LOAD_TIMEOUT_MS = 20000
 
-export function measureCaptureBounds({ left, right, contentRight, scrollHeight }) {
-	const captureLeft = Math.min(0, left)
-	const captureRight = Math.max(right, contentRight)
+export function measureCaptureBounds({ left, right, scrollWidth, descendants, scrollHeight }) {
+	const captureLeft = Math.min(0, left, ...descendants.map((rect) => rect.left))
+	const captureRight = Math.max(
+		right,
+		left + scrollWidth,
+		...descendants.map((rect) => rect.right),
+	)
 	return {
 		left: captureLeft,
 		top: 0,
 		width: captureRight - captureLeft,
 		height: scrollHeight,
 	}
+}
+
+function measureTarget(target) {
+	const rect = target.getBoundingClientRect()
+	const descendants = Array.from(target.querySelectorAll("*"))
+		.map((element) => element.getBoundingClientRect())
+		.filter((child) => child.width > 0 && child.height > 0)
+	return measureCaptureBounds({
+		left: rect.left,
+		right: rect.right,
+		scrollWidth: target.scrollWidth,
+		descendants,
+		scrollHeight: target.scrollHeight,
+	})
+}
+
+export async function captureInvoiceElement(target, frame) {
+	let bounds = measureTarget(target)
+	const frameWidth = frame.clientWidth || Number.parseFloat(frame.style.width)
+	if (bounds.width > frameWidth) {
+		frame.style.width = `${bounds.width}px`
+		bounds = measureTarget(target)
+	}
+	frame.style.height = `${bounds.height}px`
+	bounds = measureTarget(target)
+
+	return toCanvas(target, {
+		width: bounds.width,
+		height: bounds.height,
+		pixelRatio: 2,
+		backgroundColor: "#ffffff",
+		style: {
+			transform: `translateX(${-bounds.left}px)`,
+			transformOrigin: "top left",
+		},
+	})
 }
 
 /**
@@ -154,38 +194,7 @@ export async function renderInvoiceImage(invoiceData, type = "image/png") {
 			boxShadow: "none",
 			margin: "0",
 		})
-		// html-to-image sizes its canvas from clientWidth, which is limited by
-		// the iframe viewport. Measure the rendered content, including RTL
-		// overflow to the left, and give the clone a canvas that covers it all.
-		const targetRect = target.getBoundingClientRect()
-		const bounds = measureCaptureBounds({
-			left: targetRect.left,
-			right: targetRect.right,
-			contentRight: targetRect.left + target.scrollWidth,
-			scrollHeight: target.scrollHeight,
-		})
-		const capture = doc.createElement("div")
-		Object.assign(capture.style, {
-			position: "relative",
-			width: `${bounds.width}px`,
-			height: `${bounds.height}px`,
-			overflow: "visible",
-		})
-		target.parentNode.insertBefore(capture, target)
-		capture.appendChild(target)
-		Object.assign(target.style, {
-			position: "relative",
-			left: `${-bounds.left}px`,
-			top: "0",
-		})
-		frame.style.height = `${bounds.height}px`
-
-		const canvas = await toCanvas(capture, {
-			width: bounds.width,
-			height: bounds.height,
-			pixelRatio: 2,
-			backgroundColor: "#ffffff",
-		})
+		const canvas = await captureInvoiceElement(target, frame)
 		// Encode here: html-to-image's toBlob ignores `type` and always emits PNG.
 		const blob = await new Promise((resolve) =>
 			canvas.toBlob(resolve, type, 0.92),
