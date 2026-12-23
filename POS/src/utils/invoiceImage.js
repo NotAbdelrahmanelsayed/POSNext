@@ -46,6 +46,45 @@ function measureTarget(target) {
 	})
 }
 
+function layoutSize(target, style, dimension) {
+	const value = Number.parseFloat(style[dimension])
+	if (Number.isFinite(value)) {
+		if (style.boxSizing === "border-box") return value
+		const sides = dimension === "width" ? ["Left", "Right"] : ["Top", "Bottom"]
+		return (
+			value +
+			sides.reduce(
+				(total, side) =>
+					total +
+					Number.parseFloat(style[`padding${side}`] || 0) +
+					Number.parseFloat(style[`border${side}Width`] || 0),
+				0,
+			)
+		)
+	}
+	return (
+		target[dimension === "width" ? "offsetWidth" : "offsetHeight"] ||
+		target.getBoundingClientRect()[dimension]
+	)
+}
+
+function transformedOffset(style, width, height) {
+	if (!style.transform || style.transform === "none") return { left: 0, top: 0 }
+	const matrix = new DOMMatrix(style.transform)
+	const [originX, originY] = style.transformOrigin.split(/\s+/).map((value, index) => {
+		if (value.endsWith("%")) return Number.parseFloat(value) / 100 * (index ? height : width)
+		return Number.parseFloat(value) || 0
+	})
+	const corners = [[0, 0], [width, 0], [0, height], [width, height]].map(([x, y]) => ({
+		x: matrix.a * (x - originX) + matrix.c * (y - originY) + matrix.e + originX,
+		y: matrix.b * (x - originX) + matrix.d * (y - originY) + matrix.f + originY,
+	}))
+	return {
+		left: Math.min(...corners.map(({ x }) => x)),
+		top: Math.min(...corners.map(({ y }) => y)),
+	}
+}
+
 export async function captureInvoiceElement(target, frame) {
 	let bounds = measureTarget(target)
 	const frameWidth = frame.clientWidth || Number.parseFloat(frame.style.width)
@@ -56,6 +95,15 @@ export async function captureInvoiceElement(target, frame) {
 	frame.style.height = `${bounds.height}px`
 	bounds = measureTarget(target)
 	const targetRect = target.getBoundingClientRect()
+	const computed = target.ownerDocument.defaultView.getComputedStyle(target)
+	const width = layoutSize(target, computed, "width")
+	const height = layoutSize(target, computed, "height")
+	const visualOffset = transformedOffset(computed, width, height)
+	const layoutLeft = targetRect.left - visualOffset.left
+	const layoutTop = (targetRect.top ?? 0) - visualOffset.top
+	const transform = computed.transform && computed.transform !== "none"
+		? ` ${computed.transform}`
+		: ""
 
 	return toCanvas(target, {
 		width: bounds.width,
@@ -63,16 +111,16 @@ export async function captureInvoiceElement(target, frame) {
 		pixelRatio: 2,
 		backgroundColor: "#ffffff",
 		style: {
-			width: `${targetRect.width}px`,
-			height: `${targetRect.height}px`,
+			width: `${width}px`,
+			height: `${height}px`,
 			boxSizing: "border-box",
-			minWidth: `${targetRect.width}px`,
-			maxWidth: `${targetRect.width}px`,
-			minHeight: `${targetRect.height}px`,
-			maxHeight: `${targetRect.height}px`,
+			minWidth: `${width}px`,
+			maxWidth: `${width}px`,
+			minHeight: `${height}px`,
+			maxHeight: `${height}px`,
 			margin: "0",
-			transform: `translate(${targetRect.left - bounds.left}px, ${(targetRect.top ?? 0) - bounds.top}px)`,
-			transformOrigin: "top left",
+			transform: `translate(${layoutLeft - bounds.left}px, ${layoutTop - bounds.top}px)${transform}`,
+			transformOrigin: computed.transformOrigin || "top left",
 		},
 	})
 }

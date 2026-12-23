@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("@/utils/apiWrapper", () => ({ call: vi.fn() }))
 vi.mock("@/utils/logger", () => ({ logger: { create: () => ({ warn: vi.fn() }) } }))
@@ -49,6 +49,43 @@ describe("invoice image capture bounds", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		toCanvas.mockResolvedValue({})
+	})
+	afterEach(() => vi.unstubAllGlobals())
+
+	function stubScaleMatrix() {
+		vi.stubGlobal("DOMMatrix", class {
+			constructor(transform) {
+				const scale = Number.parseFloat(transform.match(/scale\(([^)]+)/)?.[1] || 1)
+				this.a = this.d = scale
+				this.b = this.c = this.e = this.f = 0
+			}
+		})
+	}
+
+	it.each([
+		{ origin: "50% 50%", left: 30, top: 10, dx: -30, dy: -10 },
+		{ origin: "0px 0px", left: 0, top: 0, dx: 0, dy: 0 },
+	])("preserves a scaled root with origin $origin", async ({ origin, left, top, dx, dy }) => {
+		stubScaleMatrix()
+		const target = makeElement({ left, right: left + 240, top, scrollHeight: 80 })
+		target.style.width = "300px"
+		target.style.height = "100px"
+		target.style.transform = "scale(0.8)"
+		target.style.transformOrigin = origin
+
+		await captureInvoiceElement(target, makeFrame())
+
+		const options = toCanvas.mock.calls[0][1]
+		expect(options.style).toMatchObject({
+			width: "300px",
+			height: "100px",
+			minWidth: "300px",
+			maxWidth: "300px",
+			minHeight: "100px",
+			maxHeight: "100px",
+			transform: `translate(${dx}px, ${dy}px) scale(0.8)`,
+			transformOrigin: origin,
+		})
 	})
 
 	it("keeps the receipt width while capturing left overflow", async () => {
