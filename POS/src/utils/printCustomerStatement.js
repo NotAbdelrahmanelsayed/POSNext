@@ -1,7 +1,23 @@
-import { formatCurrency } from "@/utils/currency"
+import { formatCurrency, formatCurrencyNumber } from "@/utils/currency"
+import { useFormatters } from "@/composables/useFormatters"
 import { __ } from "@/utils/translation"
 
-export function printCustomerStatement({
+export const BRAND_FOOTER_TEXT = "Powered by Raff"
+const { formatQuantity } = useFormatters()
+
+export function formatStatementCurrency(value, currency) {
+	const amount = Number.parseFloat(value || 0)
+	if (currency === "EGP" && __("EGP") !== "EGP") {
+		return `${formatCurrencyNumber(amount)} ${__("EGP")}`
+	}
+	return formatCurrency(amount, currency)
+}
+
+export function formatStatementQuantity(value) {
+	return formatQuantity(value)
+}
+
+export function buildCustomerStatementHTML({
 	companyName,
 	customerName,
 	currency,
@@ -13,7 +29,7 @@ export function printCustomerStatement({
 	const textAlign = isRTL ? "right" : "left"
 	const textAlignEnd = isRTL ? "left" : "right"
 
-	const fmt = (val) => formatCurrency(Number.parseFloat(val || 0), currency)
+	const fmt = (val) => formatStatementCurrency(val, currency)
 
 	const totalAmount = creditItems.reduce(
 		(sum, item) => sum + Number.parseFloat(item.total_amount || 0),
@@ -27,9 +43,9 @@ export function printCustomerStatement({
 		.map(
 			(item) => `
 		<tr>
-			<td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;">${item.item_name || item.item_code}</td>
-			<td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:${textAlignEnd};white-space:nowrap;">${item.is_cash_loan ? "" : `${item.total_qty} ${item.uom || ""}`}</td>
-			<td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:${textAlignEnd};font-weight:600;">${fmt(item.total_amount)}</td>
+			<td class="item-name" style="padding:8px 12px;border-bottom:1px solid #f0f0f0;"><bdi dir="auto">${item.item_name || item.item_code}</bdi></td>
+			<td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:${textAlignEnd};">${item.is_cash_loan ? "" : `<bdi dir="ltr">${formatStatementQuantity(item.total_qty)}</bdi>${item.uom ? ` <bdi dir="auto">${item.uom}</bdi>` : ""}`}</td>
+			<td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:${textAlignEnd};font-weight:600;"><bdi dir="auto">${fmt(item.total_amount)}</bdi></td>
 		</tr>`,
 		)
 		.join("")
@@ -67,7 +83,11 @@ body { font-family: 'Tahoma','Segoe UI','Arial',sans-serif; color: #1a1a1a; back
 .doc-title { font-size: 14px; color: #6b7280; margin-top: 4px; }
 .meta { text-align: ${textAlignEnd}; font-size: 13px; color: #374151; }
 .meta strong { display: block; font-size: 15px; font-weight: 700; margin-bottom: 4px; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 0; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; margin-bottom: 0; }
+th:first-child, td:first-child { width: 58%; }
+th:nth-child(2), td:nth-child(2) { width: 18%; }
+th:nth-child(3), td:nth-child(3) { width: 24%; }
+td.item-name { overflow-wrap: anywhere; white-space: normal; }
 thead tr { background: #f9fafb; }
 th { padding: 10px 12px; text-align: ${textAlign}; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; border-bottom: 1px solid #e5e7eb; }
 th:not(:first-child) { text-align: ${textAlignEnd}; }
@@ -79,7 +99,7 @@ th:not(:first-child) { text-align: ${textAlignEnd}; }
 .summary-row.net { font-weight: 700; font-size: 15px; background: #fff7ed; }
 .summary-label { color: #6b7280; }
 .summary-value { font-weight: 600; }
-.doc-footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #e5e7eb; text-align: center; font-size: 11px; color: #9ca3af; }
+.doc-footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #e5e7eb; text-align: center; font-size: 11px; color: #9ca3af; direction: ltr; }
 @page { size: A4; margin: 14mm; }
 @media print { body { padding: 0; } .page { padding: 0; max-width: none; } }
 </style>
@@ -113,11 +133,16 @@ th:not(:first-child) { text-align: ${textAlignEnd}; }
   <div class="summary">
     ${summaryHtml}
   </div>
-  <div class="doc-footer">Powered by <strong>Abdelrahman Elsayed 01000488181</strong></div>
+  <div class="doc-footer"><bdi dir="ltr">${BRAND_FOOTER_TEXT}</bdi></div>
 </div>
 </body>
 </html>`
 
+	return html
+}
+
+export function printCustomerStatement(data) {
+	const html = buildCustomerStatementHTML(data)
 	const printWindow = window.open("", "_blank", "width=850,height=700")
 	if (!printWindow) {
 		throw new Error(__("Popup blocked — check your browser settings."))

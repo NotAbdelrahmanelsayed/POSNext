@@ -12,12 +12,16 @@ body { font-family: 'DejaVu Sans', 'Tahoma', 'Arial', sans-serif; color: #1a1a1a
 .doc-title { font-size: 14px; color: #6b7280; margin-top: 4px; }
 .meta { text-align: {{ text_align_end }}; font-size: 13px; color: #374151; }
 .meta strong { display: block; font-size: 15px; font-weight: 700; margin-bottom: 4px; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 0; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; margin-bottom: 0; }
+th:first-child, td:first-child { width: 58%; }
+th:nth-child(2), td:nth-child(2) { width: 18%; }
+th:nth-child(3), td:nth-child(3) { width: 24%; }
 thead tr { background: #f9fafb; }
 th { padding: 10px 12px; text-align: {{ text_align }}; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; border-bottom: 1px solid #e5e7eb; }
 th:not(:first-child) { text-align: {{ text_align_end }}; }
 td { text-align: {{ text_align }}; }
 td:not(:first-child) { text-align: {{ text_align_end }}; }
+td.item-name { overflow-wrap: anywhere; white-space: normal; }
 .table-wrapper { border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; margin-bottom: 16px; }
 .summary { border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; margin-top: 16px; }
 .summary-row { display: flex; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
@@ -52,9 +56,9 @@ td:not(:first-child) { text-align: {{ text_align_end }}; }
       <tbody>
         {% for item in items %}
         <tr>
-          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;">{{ item.item_name or item.item_code }}</td>
-          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;white-space:nowrap;">{{ "" if item.is_cash_loan else item.total_qty }} {{ "" if item.uom == "Nos" or item.is_cash_loan else (item.uom or "") }}</td>
-          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;font-weight:600;">{{ item.total_amount_formatted }}</td>
+          <td class="item-name" style="padding:8px 12px;border-bottom:1px solid #f0f0f0;"><bdi dir="auto">{{ item.item_name or item.item_code }}</bdi></td>
+          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;">{% if not item.is_cash_loan %}<bdi dir="ltr">{{ item.total_qty_formatted }}</bdi>{% if item.uom and item.uom != "Nos" %} <bdi dir="auto">{{ item.uom }}</bdi>{% endif %}{% endif %}</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;font-weight:600;"><bdi dir="auto">{{ item.total_amount_formatted }}</bdi></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -70,7 +74,7 @@ td:not(:first-child) { text-align: {{ text_align_end }}; }
     {% endif %}
     <div class="summary-row net"><span class="summary-label">{{ _("Remaining") }}</span><span class="summary-value">{{ outstanding_formatted }}</span></div>
   </div>
-  <div class="doc-footer">Powered by <strong>Abdelrahman Elsayed 01000488181</strong></div>
+  <div class="doc-footer" dir="ltr"><bdi dir="ltr">Powered by Raff</bdi></div>
 </div>
 </body>
 </html>

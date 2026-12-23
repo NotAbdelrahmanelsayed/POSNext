@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest"
+
+vi.mock("@/utils/translation", () => ({ __: (text) => text }))
+
+import {
+	BRAND_FOOTER_TEXT,
+	buildCustomerStatementHTML,
+	formatStatementCurrency,
+	formatStatementQuantity,
+} from "@/utils/printCustomerStatement"
+
+const statement = (creditItems) =>
+	buildCustomerStatementHTML({
+		companyName: "Example Company",
+		customerName: "Example Customer",
+		currency: "USD",
+		summary: { total_due: 1220.8 },
+		creditItems,
+	})
+
+describe("customer statement image HTML", () => {
+	it("formats whole and fractional quantities without trailing zeroes", () => {
+		expect(formatStatementQuantity(4)).toBe("4")
+		expect(formatStatementQuantity(12.0)).toBe("12")
+		expect(formatStatementQuantity(1.5)).toBe("1.5")
+	})
+
+	it("formats money with the currency formatter used by the dialog", () => {
+		expect(formatStatementCurrency(220.8, "USD")).toBe("$ 220.80")
+	})
+
+	it("uses direction-isolated mixed text and a wrapping item column", () => {
+		const html = statement([
+			{ item_name: "رولمان بلية 6003 صيني", total_qty: 4, uom: "قطعة", total_amount: 220.8 },
+			{ item_name: "موتور Gladiator", total_qty: 1.5, uom: "قطعة", total_amount: 1000 },
+		])
+
+		expect(html).toContain('<bdi dir="auto">رولمان بلية 6003 صيني</bdi>')
+		expect(html).toContain('<bdi dir="ltr">4</bdi> <bdi dir="auto">قطعة</bdi>')
+		expect(html).toContain("table-layout: fixed")
+		expect(html).toContain("overflow-wrap: anywhere")
+	})
+
+	it("uses only the public footer text", () => {
+		const html = statement([])
+		expect(BRAND_FOOTER_TEXT).toBe("Powered by Raff")
+		expect(html).toContain('<bdi dir="ltr">Powered by Raff</bdi>')
+		expect(html).not.toMatch(/Abdelrahman|01000488181/)
+	})
+})

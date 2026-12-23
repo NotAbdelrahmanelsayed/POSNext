@@ -4,6 +4,7 @@ import { logger } from "@/utils/logger"
 import { getOfflineReceiptPayload } from "@/utils/offline/offlineReceiptCache"
 import { getOfflineInvoiceByOfflineId } from "@/utils/offline/sync"
 import { offlineWorker } from "@/utils/offline/workerClient"
+import { BRAND_FOOTER_TEXT } from "@/utils/printCustomerStatement"
 import {
 	printHTML as qzPrintHTML,
 	printRawCommands as qzPrintRawCommands,
@@ -135,7 +136,7 @@ const RECEIPT_STYLES = `
 	.partial-status { color: #000; font-weight: bold; margin-bottom: 5px; }
 	.items-table { width: 100%; margin-bottom: 15px; border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 10px 0; }
 	.item-row { margin-bottom: 10px; font-size: 12px; }
-	.item-name { font-weight: bold; margin-bottom: 3px; }
+	.item-name { font-weight: bold; margin-bottom: 3px; overflow-wrap: anywhere; white-space: normal; }
 	.item-details { display: flex; justify-content: space-between; font-size: 11px; }
 	.item-discount { display: flex; justify-content: space-between; font-size: 10px; margin-top: 2px; }
 	.item-serials { font-size: 9px; margin-top: 3px; padding: 3px 5px; border: 1px dashed #000; border-radius: 2px; }
@@ -181,7 +182,7 @@ export function buildReceiptHTML(invoiceData) {
 			const subtotal = qty * displayRate
 			return `
 						<div class="item-row">
-							<div class="item-name">${item.item_name || item.item_code} ${isFree ? __("(FREE)") : ""}</div>
+							<div class="item-name"><bdi dir="auto">${item.item_name || item.item_code}</bdi> ${isFree ? __("(FREE)") : ""}</div>
 							<div class="item-details">
 								<span>${qty} × ${formatCurrency(displayRate)}</span>
 								<span><strong>${formatCurrency(subtotal)}</strong></span>
@@ -325,7 +326,7 @@ export function buildReceiptHTML(invoiceData) {
 					${
 						invoiceData.footer
 							? ""
-							: `<div style="font-size: 10px;">Powered by <strong>Abdelrahman Elsayed 01000488181</strong></div>`
+							: `<div style="font-size: 10px;" dir="ltr"><bdi dir="ltr">${BRAND_FOOTER_TEXT}</bdi></div>`
 					}
 				</div>
 			</div>`
