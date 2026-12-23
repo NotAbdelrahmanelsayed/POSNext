@@ -7,7 +7,7 @@ import { shiftState } from "@/composables/useShift";
 import { SKIPPED, SkipIfBusyMutex } from "@/utils/mutex";
 import { call } from "@/utils/apiWrapper";
 import { logger } from "@/utils/logger";
-import { formatCurrency, roundCurrency } from "@/utils/currency";
+import { formatCurrency, getPrecision, roundCurrency } from "@/utils/currency";
 import { fnfLockedDiscountAmount } from "@/utils/friendsAndFamily";
 import { preCouponLineDiscount } from "@/utils/couponLines";
 import { checkoutAttempts } from "@/utils/checkoutAttempts";
@@ -698,7 +698,14 @@ export function useInvoice() {
 		if (fnfAmount !== null) {
 			discountAmount = fnfAmount;
 		} else if (!amountMode && item.discount_percentage > 0) {
-			discountAmount = roundCurrency((baseAmount * item.discount_percentage) / 100);
+			// ERPNext rounds the discounted unit rate before multiplying by qty.
+			// Rounding the aggregate line discount can differ by a cent (e.g.
+			// 75.50 at 7%: 5.29 per unit, 70.21 × 3 = 210.63).
+			const unitDiscount = Number(
+				((roundedRate * item.discount_percentage) / 100).toFixed(getPrecision().currency)
+			);
+			const discountedUnitRate = roundCurrency(roundedRate - unitDiscount);
+			discountAmount = roundCurrency(baseAmount - discountedUnitRate * item.quantity);
 			item.discount_mode = "percentage";
 		} else if (item.discount_amount > 0) {
 			discountAmount = roundCurrency(item.discount_amount);
