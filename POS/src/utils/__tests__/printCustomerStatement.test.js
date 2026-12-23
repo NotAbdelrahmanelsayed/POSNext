@@ -23,6 +23,9 @@ describe("customer statement image HTML", () => {
 		expect(formatStatementQuantity(4)).toBe("4")
 		expect(formatStatementQuantity(12.0)).toBe("12")
 		expect(formatStatementQuantity(1.5)).toBe("1.5")
+		expect(formatStatementQuantity(0.00001)).toBe("0.00001")
+		expect(formatStatementQuantity(1.23456)).toBe("1.23456")
+		expect(formatStatementQuantity(0.30000000000000004)).toBe("0.3")
 	})
 
 	it("formats money with the currency formatter used by the dialog", () => {
@@ -31,14 +34,24 @@ describe("customer statement image HTML", () => {
 
 	it("uses direction-isolated mixed text and a wrapping item column", () => {
 		const html = statement([
-			{ item_name: "رولمان بلية 6003 صيني", total_qty: 4, uom: "قطعة", total_amount: 220.8 },
-			{ item_name: "موتور Gladiator", total_qty: 1.5, uom: "قطعة", total_amount: 1000 },
+			{
+				item_name: "رولمان بلية 6003 صيني",
+				total_qty: 4,
+				uom: "قطعة",
+				total_amount: 220.8,
+			},
+			{
+				item_name: "موتور Gladiator",
+				total_qty: 1.5,
+				uom: "قطعة",
+				total_amount: 1000,
+			},
 		])
 
 		expect(html).toContain('<bdi dir="auto">رولمان بلية 6003 صيني</bdi>')
 		expect(html).toContain('<bdi dir="ltr">4</bdi> <bdi dir="auto">قطعة</bdi>')
 		expect(html).toContain("table-layout: fixed")
-		expect(html).toContain("overflow-wrap: anywhere")
+		expect(html).toContain("word-wrap: break-word")
 	})
 
 	it("uses only the public footer text", () => {

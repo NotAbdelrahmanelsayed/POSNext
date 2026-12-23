@@ -4,7 +4,7 @@ import { logger } from "@/utils/logger"
 import { getOfflineReceiptPayload } from "@/utils/offline/offlineReceiptCache"
 import { getOfflineInvoiceByOfflineId } from "@/utils/offline/sync"
 import { offlineWorker } from "@/utils/offline/workerClient"
-import { BRAND_FOOTER_TEXT } from "@/utils/printCustomerStatement"
+import { BRAND_FOOTER_TEXT } from "@/utils/statementConstants"
 import {
 	printHTML as qzPrintHTML,
 	printRawCommands as qzPrintRawCommands,

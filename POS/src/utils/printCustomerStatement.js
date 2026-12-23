@@ -1,9 +1,8 @@
 import { formatCurrency, formatCurrencyNumber } from "@/utils/currency"
-import { useFormatters } from "@/composables/useFormatters"
 import { __ } from "@/utils/translation"
+import { BRAND_FOOTER_TEXT } from "@/utils/statementConstants"
 
-export const BRAND_FOOTER_TEXT = "Powered by Raff"
-const { formatQuantity } = useFormatters()
+export { BRAND_FOOTER_TEXT }
 
 export function formatStatementCurrency(value, currency) {
 	const amount = Number.parseFloat(value || 0)
@@ -14,7 +13,10 @@ export function formatStatementCurrency(value, currency) {
 }
 
 export function formatStatementQuantity(value) {
-	return formatQuantity(value)
+	if (value === null || value === undefined || value === "") return "0"
+	const quantity = Number(value)
+	if (!Number.isFinite(quantity)) return "0"
+	return quantity.toFixed(12).replace(/\.?0+$/, "")
 }
 
 export function buildCustomerStatementHTML({
@@ -52,7 +54,9 @@ export function buildCustomerStatementHTML({
 
 	const paid = Number.parseFloat(summary.total_paid || 0)
 	const returned = Number.parseFloat(summary.total_returned || 0)
-	const remaining = Number.parseFloat(summary.total_due ?? summary.total_outstanding ?? 0)
+	const remaining = Number.parseFloat(
+		summary.total_due ?? summary.total_outstanding ?? 0,
+	)
 
 	const summaryHtml = [
 		`<div class="summary-row"><span class="summary-label">${__("Total")}</span><span class="summary-value">${fmt(totalAmount)}</span></div>`,
@@ -87,7 +91,7 @@ table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 
 th:first-child, td:first-child { width: 58%; }
 th:nth-child(2), td:nth-child(2) { width: 18%; }
 th:nth-child(3), td:nth-child(3) { width: 24%; }
-td.item-name { overflow-wrap: anywhere; white-space: normal; }
+td.item-name { word-wrap: break-word; word-break: break-word; white-space: normal; }
 thead tr { background: #f9fafb; }
 th { padding: 10px 12px; text-align: ${textAlign}; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; border-bottom: 1px solid #e5e7eb; }
 th:not(:first-child) { text-align: ${textAlignEnd}; }

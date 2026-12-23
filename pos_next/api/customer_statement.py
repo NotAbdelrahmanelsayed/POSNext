@@ -75,8 +75,8 @@ def share_customer_statement(customer, pos_profile=None, company=None):
 
 	for item in credit_items:
 		item["total_amount_formatted"] = fmt(item["total_amount"])
-		qty = flt(item.get("total_qty"))
-		item["total_qty_formatted"] = f"{qty:.4f}".rstrip("0").rstrip(".")
+		qty = flt(item.get("total_qty"), precision=12)
+		item["total_qty_formatted"] = f"{qty:.12f}".rstrip("0").rstrip(".")
 
 	html = frappe.render_template(
 		"pos_next/templates/customer_statement.html",

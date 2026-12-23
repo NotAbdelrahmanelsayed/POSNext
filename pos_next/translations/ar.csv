@@ -1805,6 +1805,7 @@ Hide this product from the POS.,إخفاء هذا المنتج من نقطة ا�
 Copy as Image,نسخ كصورة,
 Invoice image copied,تم نسخ صورة الفاتورة,
 "Clipboard unavailable, invoice image downloaded",الحافظة غير متاحة، تم تنزيل صورة الفاتورة,
+"Clipboard unavailable, image downloaded",الحافظة غير متاحة، تم تنزيل الصورة,
 Failed to create invoice image,فشل إنشاء صورة الفاتورة,
 Timed out loading invoice,انتهت مهلة تحميل الفاتورة,
 Failed to load invoice,فشل تحميل الفاتورة,
