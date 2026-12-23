@@ -36,3 +36,38 @@ def test_receipt_amounts_use_currency_precision_and_trim_only_zeroes():
 			)
 			for value, expected in values:
 				assert rendered.render(value=value, precision=precision) == expected
+
+
+class _Row(dict):
+	"""Attribute access as in a document; a field that is not set reads as None."""
+
+	__getattr__ = dict.get
+
+	def precision(self, fieldname):
+		return 2
+
+
+def _render(name, field, item):
+	env = SandboxedEnvironment()
+	env.globals.update(
+		_=lambda text: text,
+		frappe=_Row(db=_Row(get_value=lambda *args, **kwargs: "$")),
+	)
+	doc = type("Doc", (), {"__getattr__": lambda self, key: None, "precision": lambda self, key: 2})()
+	doc.items = [_Row(item_name="Item", **item)]
+	doc.grand_total = item["qty"] * item["rate"]
+	template = json.loads((ROOT / name).read_text())[field]
+	return env.from_string(template).render(doc=doc)
+
+
+def test_receipts_print_the_discount_of_the_line_only_when_there_is_one():
+	discounted = {"price_list_rate": 75.5, "rate": 70.22, "discount_amount": 5.28, "discount_percentage": 7}
+	raised = {"price_list_rate": 100, "rate": 120, "discount_amount": -20}
+	for name, field in (
+		("pos_next_receipt/pos_next_receipt.json", "html"),
+		("pos_next_esc_pos_receipt/pos_next_esc_pos_receipt.json", "raw_commands"),
+	):
+		for qty in (3, -3):  # a sale and its return
+			assert "15.84" in _render(name, field, {"qty": qty, **discounted})
+			assert "Discount" not in _render(name, field, {"qty": qty, **raised})
+			assert "Discount" not in _render(name, field, {"qty": qty, "price_list_rate": 100, "rate": 100})

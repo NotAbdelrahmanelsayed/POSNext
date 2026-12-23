@@ -36,6 +36,17 @@ describe("cart quantity typing", () => {
 		expect(wrapper.emitted("remove-item")).toEqual([["ITEM", "Nos"]])
 	})
 
+	it("settles a typed zero when a shortcut takes the focus away", async () => {
+		const wrapper = mountCart()
+		document.body.appendChild(wrapper.element)
+		const input = wrapper.get('input[aria-label="Quantity"]')
+		input.element.focus()
+		await input.setValue("0")
+		document.activeElement.blur()
+		expect(wrapper.emitted("remove-item")).toEqual([["ITEM", "Nos"]])
+		wrapper.unmount()
+	})
+
 	it("restores the cart quantity and warns when the typed quantity was refused", async () => {
 		const wrapper = mountCart()
 		const input = wrapper.get('input[aria-label="Quantity"]')

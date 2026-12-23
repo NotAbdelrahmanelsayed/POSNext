@@ -68,12 +68,12 @@ export function useInvoice() {
 	// Submission state - prevents duplicate submissions
 	const isSubmitting = ref(false);
 
-	// Performance: Incrementally maintained aggregates (updated on add/remove/change)
-	// This avoids O(n) array reductions on every reactive change
+	// Totals of the cart, always summed fresh from the lines (rebuildIncrementalCache).
+	// Adding to and subtracting from a running total leaves float noise behind, enough
+	// to round a half cent the other way than ERPNext, which also sums line by line.
 	const _cachedSubtotal = ref(0);
 	const _cachedTotalTax = ref(0);
 	const _cachedTotalDiscount = ref(0);
-	const _cachedTotalPaid = ref(0);
 
 	// Resources
 	const updateInvoiceResource = createResource({
@@ -220,7 +220,9 @@ export function useInvoice() {
 			return roundCurrency(_cachedSubtotal.value + totalTax.value - discount);
 		}
 	});
-	const totalPaid = computed(() => _cachedTotalPaid.value);
+	const totalPaid = computed(() =>
+		payments.value.reduce((sum, payment) => sum + (payment.amount || 0), 0)
+	);
 
 	const remainingAmount = computed(() => {
 		return grandTotal.value - totalPaid.value;
@@ -240,17 +242,6 @@ export function useInvoice() {
 		);
 
 		if (existingItem) {
-			// Store old values before update for incremental cache adjustment
-			// Use the rate before discount (manually edited rate or price_list_rate)
-			// IMPORTANT: Calculate oldAmount using same rounding as cache to ensure consistency
-			const effectiveRate =
-				existingItem.is_rate_manually_edited === 1
-					? existingItem.rate
-					: existingItem.price_list_rate || existingItem.rate;
-			const oldAmount = roundCurrency(existingItem.quantity * roundCurrency(effectiveRate));
-			const oldTax = existingItem.tax_amount || 0;
-			const oldDiscount = existingItem.discount_amount || 0;
-
 			// For serial items, merge the serial numbers
 			if (existingItem.has_serial_no && item.serial_no) {
 				const existingSerials = existingItem.serial_no
@@ -266,12 +257,6 @@ export function useInvoice() {
 				existingItem.quantity += quantity;
 			}
 			recalculateItem(existingItem);
-
-			// Update cache incrementally (new values - old values)
-			_cachedSubtotal.value +=
-				roundCurrency(existingItem.quantity * roundCurrency(effectiveRate)) - oldAmount;
-			_cachedTotalTax.value += (existingItem.tax_amount || 0) - oldTax;
-			_cachedTotalDiscount.value += (existingItem.discount_amount || 0) - oldDiscount;
 		} else {
 			const newItem = {
 				item_code: item.item_code,
@@ -316,16 +301,8 @@ export function useInvoice() {
 			invoiceItems.value.push(newItem);
 			// Recalculate the newly added item to apply taxes
 			recalculateItem(newItem);
-
-			// Update cache incrementally (add new item values)
-			// Use rounded price_list_rate for subtotal to match ERPNext
-			const priceListRate = newItem.price_list_rate || newItem.rate;
-			_cachedSubtotal.value += roundCurrency(
-				newItem.quantity * roundCurrency(priceListRate)
-			);
-			_cachedTotalTax.value += newItem.tax_amount || 0;
-			_cachedTotalDiscount.value += newItem.discount_amount || 0;
 		}
+		rebuildIncrementalCache();
 	}
 
 	/**
@@ -346,18 +323,6 @@ export function useInvoice() {
 		}
 
 		if (itemToRemove) {
-			// Update cache incrementally (subtract removed item values)
-			// Use effective rate (manually edited rate or price_list_rate)
-			const isManuallyEdited = itemToRemove.is_rate_manually_edited === 1;
-			const effectiveRate = isManuallyEdited
-				? itemToRemove.rate
-				: itemToRemove.price_list_rate || itemToRemove.rate;
-			_cachedSubtotal.value -= roundCurrency(
-				itemToRemove.quantity * roundCurrency(effectiveRate)
-			);
-			_cachedTotalTax.value -= itemToRemove.tax_amount || 0;
-			_cachedTotalDiscount.value -= itemToRemove.discount_amount || 0;
-
 			// Return serial numbers back to cache if item has serials
 			if (itemToRemove.serial_no && itemToRemove.has_serial_no) {
 				serialStore.returnSerials(itemCode, itemToRemove.serial_no);
@@ -371,6 +336,7 @@ export function useInvoice() {
 		} else {
 			invoiceItems.value = invoiceItems.value.filter((i) => i.item_code !== itemCode);
 		}
+		rebuildIncrementalCache();
 	}
 
 	/**
@@ -392,13 +358,6 @@ export function useInvoice() {
 		}
 
 		if (item) {
-			// Store old values before update for incremental cache adjustment
-			// Use effective rate (manually edited rate or price_list_rate)
-			const isManuallyEdited = item.is_rate_manually_edited === 1;
-			const effectiveRate = isManuallyEdited ? item.rate : item.price_list_rate || item.rate;
-			const oldAmount = roundCurrency(item.quantity * roundCurrency(effectiveRate));
-			const oldTax = item.tax_amount || 0;
-			const oldDiscount = item.discount_amount || 0;
 			const oldQuantity = item.quantity;
 
 			const newQuantity = Number.parseFloat(quantity) || 1;
@@ -423,29 +382,14 @@ export function useInvoice() {
 
 			item.quantity = newQuantity;
 			recalculateItem(item);
-
-			// Update cache incrementally (new values - old values)
-			// Use effective rate for manually edited items
-			_cachedSubtotal.value +=
-				roundCurrency(item.quantity * roundCurrency(effectiveRate)) - oldAmount;
-			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax;
-			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount;
+			rebuildIncrementalCache();
 		}
 	}
 
 	function updateItemRate(itemCode, rate, isManualEdit = false) {
 		const item = invoiceItems.value.find((i) => i.item_code === itemCode);
 		if (item) {
-			// Store old values before update for incremental cache adjustment
-			// Use effective rate (manually edited rate or price_list_rate)
-			const wasManuallyEdited = item.is_rate_manually_edited === 1;
-			const oldEffectiveRate = wasManuallyEdited
-				? item.rate
-				: item.price_list_rate || item.rate;
-			const oldAmount = roundCurrency(item.quantity * roundCurrency(oldEffectiveRate));
-			const oldTax = item.tax_amount || 0;
-			const oldDiscount = item.discount_amount || 0;
-
+			const previousRate = item.rate;
 			const newRate = Number.parseFloat(rate) || 0;
 
 			// Update rate but PRESERVE price_list_rate (original catalog price)
@@ -454,24 +398,14 @@ export function useInvoice() {
 			// price_list_rate is NOT updated - it remains the original catalog price
 
 			// Track manual rate edits for audit purposes
-			const originalPriceListRate = item.price_list_rate || oldEffectiveRate;
+			const originalPriceListRate = item.price_list_rate || previousRate;
 			if (isManualEdit && newRate !== originalPriceListRate) {
 				item.is_rate_manually_edited = 1;
 				item.original_rate = originalPriceListRate;
 			}
 
 			recalculateItem(item);
-
-			// Update cache incrementally (new values - old values)
-			// Use the new rate for manually edited items
-			const isNowManuallyEdited = item.is_rate_manually_edited === 1;
-			const newEffectiveRate = isNowManuallyEdited
-				? item.rate
-				: item.price_list_rate || item.rate;
-			_cachedSubtotal.value +=
-				roundCurrency(item.quantity * roundCurrency(newEffectiveRate)) - oldAmount;
-			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax;
-			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount;
+			rebuildIncrementalCache();
 		}
 	}
 
@@ -483,24 +417,10 @@ export function useInvoice() {
 			if (validDiscount < 0) validDiscount = 0;
 			if (validDiscount > 100) validDiscount = 100;
 
-			// Store old values before update for incremental cache adjustment
-			// Use effective rate (manually edited rate or price_list_rate)
-			const isManuallyEdited = item.is_rate_manually_edited === 1;
-			const effectiveRate = isManuallyEdited ? item.rate : item.price_list_rate || item.rate;
-			const oldAmount = roundCurrency(item.quantity * roundCurrency(effectiveRate));
-			const oldTax = item.tax_amount || 0;
-			const oldDiscount = item.discount_amount || 0;
-
 			item.discount_percentage = validDiscount;
 			item.discount_amount = 0; // Let recalculateItem compute it
 			recalculateItem(item);
-
-			// Update cache incrementally (new values - old values)
-			// Use effective rate for manually edited items
-			_cachedSubtotal.value +=
-				roundCurrency(item.quantity * roundCurrency(effectiveRate)) - oldAmount;
-			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax;
-			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount;
+			rebuildIncrementalCache();
 		}
 	}
 
@@ -624,8 +544,7 @@ export function useInvoice() {
 
 	function rebuildIncrementalCache() {
 		/**
-		 * Rebuild cache from scratch - used when bulk operations modify all items
-		 * (e.g., loading tax rules, applying discounts to all items)
+		 * Sum the cart totals from the lines. Runs after every change to a line.
 		 */
 		_cachedSubtotal.value = 0;
 		_cachedTotalTax.value = 0;
@@ -640,11 +559,6 @@ export function useInvoice() {
 			_cachedSubtotal.value += roundCurrency(item.quantity * roundCurrency(effectiveRate));
 			_cachedTotalTax.value += item.tax_amount || 0;
 			_cachedTotalDiscount.value += item.discount_amount || 0;
-		}
-
-		_cachedTotalPaid.value = 0;
-		for (const payment of payments.value) {
-			_cachedTotalPaid.value += payment.amount || 0;
 		}
 	}
 
@@ -869,28 +783,15 @@ export function useInvoice() {
 			amount: amount,
 			type: payment.type,
 		});
-		// Update cache incrementally
-		_cachedTotalPaid.value += amount;
 	}
 
 	function removePayment(index) {
-		if (payments.value[index]) {
-			// Update cache incrementally (subtract removed payment)
-			_cachedTotalPaid.value -= payments.value[index].amount || 0;
-		}
 		payments.value.splice(index, 1);
 	}
 
 	function updatePayment(index, amount) {
 		if (payments.value[index]) {
-			// Store old value before update for incremental cache adjustment
-			const oldAmount = payments.value[index].amount || 0;
-			const newAmount = Number.parseFloat(amount) || 0;
-
-			payments.value[index].amount = newAmount;
-
-			// Update cache incrementally (new value - old value)
-			_cachedTotalPaid.value += newAmount - oldAmount;
+			payments.value[index].amount = Number.parseFloat(amount) || 0;
 		}
 	}
 
@@ -1433,7 +1334,6 @@ export function useInvoice() {
 		_cachedSubtotal.value = 0;
 		_cachedTotalTax.value = 0;
 		_cachedTotalDiscount.value = 0;
-		_cachedTotalPaid.value = 0;
 
 		// Set default customer from POS Profile if available
 		if (refreshCustomer) setDefaultCustomer();
@@ -1468,7 +1368,6 @@ export function useInvoice() {
 		_cachedSubtotal.value = 0;
 		_cachedTotalTax.value = 0;
 		_cachedTotalDiscount.value = 0;
-		_cachedTotalPaid.value = 0;
 
 		// Set default customer from POS Profile if available
 		setDefaultCustomer();

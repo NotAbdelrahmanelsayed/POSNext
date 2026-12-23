@@ -239,7 +239,9 @@ function parseStockErrors(error) {
 		const value = candidate?.message ?? candidate;
 		if (typeof value !== "string") continue;
 		try {
-			const parsed = JSON.parse(cleanErrorMessage(value));
+			let parsed = JSON.parse(cleanErrorMessage(value));
+			// An entry of _server_messages wraps the message in one more JSON object
+			if (typeof parsed?.message === "string") parsed = JSON.parse(parsed.message);
 			if (Array.isArray(parsed?.errors) && parsed.errors.length && parsed.errors.every((row) =>
 				Number.isFinite(Number(row.available_qty)) && Number.isFinite(Number(row.requested_qty))
 			)) return parsed.errors;

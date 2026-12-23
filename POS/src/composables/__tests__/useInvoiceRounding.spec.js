@@ -109,6 +109,37 @@ describe("invoice rounding matches ERPNext calculate_item_values", () => {
 		expect(invoice.grandTotal.value).toBe(0.11)
 	})
 
+	// Total: net + round(net x rate / 100), from the lines that stay in the cart
+	it.each([
+		[15, 10.5, 999, 12.08],
+		[15, 9.5, 999, 10.92],
+		[15, 149.9, 4500, 172.38],
+		[5, 99.5, 4500, 104.48],
+	])("%i%% tax: %f stays exact after a line of %f comes and goes", (rate, kept, other, total) => {
+		const { invoice } = cartLine(kept, 1)
+		invoice.taxRules.value = [{ charge_type: "On Net Total", rate }]
+		invoice.setTaxInclusive(false)
+		expect(invoice.grandTotal.value).toBe(total)
+
+		invoice.addItem(product("OTHER", other), 1)
+		invoice.updateItemQuantity("OTHER", 3)
+		invoice.updateItemDiscount("OTHER", 7)
+		invoice.updateItemQuantity("ITEM", 3)
+		invoice.updateItemQuantity("ITEM", 1)
+		invoice.removeItem("OTHER")
+		expect(invoice.subtotal.value).toBe(kept)
+		expect(invoice.totalDiscount.value).toBe(0)
+		expect(invoice.grandTotal.value).toBe(total)
+	})
+
+	it("sums the payments fresh", () => {
+		const { invoice } = cartLine(10, 1)
+		invoice.addPayment({ mode_of_payment: "Cash", amount: 0.1 })
+		invoice.addPayment({ mode_of_payment: "Card", amount: 999.7 })
+		invoice.removePayment(1)
+		expect(invoice.totalPaid.value).toBe(0.1)
+	})
+
 	it.each([true, false])("submits a manually edited rate (tax included: %s)", (inclusive) => {
 		const { invoice } = cartLine(100, 1)
 		invoice.setTaxInclusive(inclusive)
