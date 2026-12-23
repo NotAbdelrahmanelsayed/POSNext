@@ -86,17 +86,32 @@ describe("useSearchInput Enter on a name search", () => {
 		type("6221");
 		press("Enter");
 		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(lays, false, "6221"));
-		expect(hideToast).toHaveBeenCalledOnce();
+		expect(hideToast).not.toHaveBeenCalled();
 	});
 
-	it("tells the cashier what to do when nothing matches", async () => {
-		const { showWarning, type, press } = setup({ results: [] });
-		type("zzz");
+	it("treats the real API's DoesNotExistError rejection as not found", async () => {
+		const { showWarning, showError, type, press } = setup({
+			results: [],
+			searchByBarcode: vi.fn().mockRejectedValue(Object.assign(new Error("search_by_barcode DoesNotExistError"), {
+				exc_type: "DoesNotExistError",
+			})),
+		});
+		type("1234567890123");
 		press("Enter");
-		await vi.waitFor(() => expect(showWarning).toHaveBeenCalled());
-		expect(showWarning.mock.calls[0][0]).toBe(
-			"No item matches «zzz». Search by name or scan the barcode again."
-		);
+		await vi.waitFor(() => expect(showWarning).toHaveBeenCalledWith(
+			"Item Not Found: No item found with barcode: 1234567890123"
+		));
+		expect(showError).not.toHaveBeenCalled();
+	});
+
+	it("treats an empty successful response from an older server as not found", async () => {
+		const { showWarning, showError, type, press } = setup({ results: [], searchByBarcode: vi.fn().mockResolvedValue({}) });
+		type("1234567890123");
+		press("Enter");
+		await vi.waitFor(() => expect(showWarning).toHaveBeenCalledWith(
+			"Item Not Found: No item found with barcode: 1234567890123"
+		));
+		expect(showError).not.toHaveBeenCalled();
 	});
 });
 
@@ -174,6 +189,25 @@ describe("useSearchInput barcode scan outcomes", () => {
 		await vi.waitFor(() => expect(input.value).toBe("P"));
 	});
 
+	it("clears short Enter scans and protects later input with scanner mode off", async () => {
+		const first = deferred();
+		const second = deferred();
+		const searchByBarcode = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+		const { type, press, input, onItemFound } = setup({ searchByBarcode });
+		type("P0751");
+		press("Enter");
+		expect(input.value).toBe("");
+		type("P0752");
+		press("Enter");
+		expect(input.value).toBe("");
+		first.resolve(chipsy);
+		await vi.waitFor(() => expect(searchByBarcode).toHaveBeenCalledTimes(2));
+		expect(input.value).toBe("");
+		second.resolve(lays);
+		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledTimes(2));
+		expect(onItemFound.mock.calls.map(([, , code]) => code)).toEqual(["P0751", "P0752"]);
+	});
+
 	it("submits Tab and Enter suffixes in scanner mode", async () => {
 		const { type, press, itemStore } = setup({ scannerEnabled: true });
 		type("P0751");
@@ -188,6 +222,17 @@ describe("useSearchInput barcode scan outcomes", () => {
 });
 
 describe("useSearchInput keyboard navigation", () => {
+	it("leaves empty Tab and Shift+Tab navigation to the browser in scanner mode", () => {
+		const { search, input } = setup({ scannerEnabled: true });
+		const tab = new KeyboardEvent("keydown", { key: "Tab", cancelable: true });
+		const shiftTab = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, cancelable: true });
+		search.handleKeyDown(tab);
+		search.handleKeyDown(shiftTab);
+		expect(tab.defaultPrevented).toBe(false);
+		expect(shiftTab.defaultPrevented).toBe(false);
+		expect(input.value).toBe("");
+	});
+
 	it("moves the highlight with the arrows and adds it on Enter", () => {
 		const { search, onItemFound, type, press } = setup({ results: [chipsy, lays] });
 		type("chips");
