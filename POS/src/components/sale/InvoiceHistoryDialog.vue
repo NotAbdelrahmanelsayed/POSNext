@@ -427,7 +427,8 @@ function viewInvoice(invoice) {
 }
 
 function printInvoice(invoice) {
-	emit("print-invoice", invoice);
+	// Let the shared print handler fetch the complete invoice and resolve its POS receipt format.
+	emit("print-invoice", { name: invoice.name });
 }
 
 async function copyAsImage(invoice) {

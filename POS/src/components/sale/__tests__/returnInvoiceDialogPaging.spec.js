@@ -131,6 +131,19 @@ describe("ReturnInvoiceDialog paging", () => {
 		expect(button().exists()).toBe(false);
 	});
 
+	it("shows partly returned sales in the initial list and among older sales", async () => {
+		const partlyReturned = {
+			...sales(1, 1)[0],
+			status: "Credit Note Issued",
+			total_original_qty: 4,
+			total_returned_qty: 1,
+		};
+		await answer(LIST_URL, 0, page([partlyReturned, ...sales(2, 7)], false, null));
+		expect(customers()).toContain("Customer 1");
+		await button().trigger("click");
+		expect(customers()).toEqual(sales(1, 7).map((row) => row.customer_name));
+	});
+
 	it("goes on when a page is empty but older invoices exist", async () => {
 		await answer(LIST_URL, 0, page([], true, "after-1000"));
 		expect(call(LIST_URL, 1).params.cursor).toBe("after-1000");
