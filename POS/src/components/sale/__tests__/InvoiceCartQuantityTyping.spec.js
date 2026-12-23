@@ -26,7 +26,7 @@ function mountCart() {
 describe("cart quantity typing", () => {
 	it("keeps zero editable until blur confirms removal", async () => {
 		const wrapper = mountCart()
-		const input = wrapper.get('[data-line-key] input[aria-label="Quantity"]')
+		const input = wrapper.get('input[aria-label="Quantity"]')
 		await input.setValue("0")
 		expect(wrapper.emitted("remove-item")).toBeUndefined()
 		await input.setValue("0.5")
@@ -38,7 +38,7 @@ describe("cart quantity typing", () => {
 
 	it("restores the cart quantity and warns when the typed quantity was refused", async () => {
 		const wrapper = mountCart()
-		const input = wrapper.get('[data-line-key] input[aria-label="Quantity"]')
+		const input = wrapper.get('input[aria-label="Quantity"]')
 		await input.setValue("500")
 		await input.trigger("blur")
 		expect(input.element.value).toBe("1")

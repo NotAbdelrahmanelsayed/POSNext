@@ -39,6 +39,21 @@ function logDeadlockRetry(attempt, error) {
 	});
 }
 
+function roundUnitRate(value) {
+	const { currency: precision, rounding_method: roundingMethod } = getPrecision();
+	const multiplier = 10 ** precision;
+	const scaled = Math.abs(value) * multiplier;
+	const floor = Math.floor(scaled);
+	const fraction = scaled - floor;
+	let rounded;
+	if (roundingMethod === "Banker's Rounding" && fraction === 0.5) {
+		rounded = floor % 2 === 0 ? floor : floor + 1;
+	} else {
+		rounded = Math.floor(scaled + 0.5);
+	}
+	return (value < 0 ? -rounded : rounded) / multiplier;
+}
+
 // One idempotency key per unchanged checkout payload, shared by all instances.
 const submitRequests = createSubmitRequestTracker();
 
@@ -698,14 +713,13 @@ export function useInvoice() {
 		if (fnfAmount !== null) {
 			discountAmount = fnfAmount;
 		} else if (!amountMode && item.discount_percentage > 0) {
-			// ERPNext rounds the discounted unit rate before multiplying by qty.
-			// Rounding the aggregate line discount can differ by a cent (e.g.
-			// 75.50 at 7%: 5.29 per unit, 70.21 × 3 = 210.63).
-			const unitDiscount = Number(
-				((roundedRate * item.discount_percentage) / 100).toFixed(getPrecision().currency)
+			// Match ERPNext calculate_item_values: round the discounted unit rate,
+			// then the line amount. Derive the discount from those rounded amounts.
+			const discountedUnitRate = roundUnitRate(
+				roundedRate * (1 - item.discount_percentage / 100)
 			);
-			const discountedUnitRate = roundCurrency(roundedRate - unitDiscount);
-			discountAmount = roundCurrency(baseAmount - discountedUnitRate * item.quantity);
+			const lineAmount = roundCurrency(discountedUnitRate * item.quantity);
+			discountAmount = roundCurrency(baseAmount - lineAmount);
 			item.discount_mode = "percentage";
 		} else if (item.discount_amount > 0) {
 			discountAmount = roundCurrency(item.discount_amount);
