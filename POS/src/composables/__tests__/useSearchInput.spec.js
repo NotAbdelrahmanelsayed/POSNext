@@ -65,6 +65,43 @@ function deferred() {
 }
 
 describe("useSearchInput Enter on a name search", () => {
+	it("adds the single visible result in scanner mode when an empty lookup misses", async () => {
+		const { onItemFound, showWarning, type, press } = setup({
+			scannerEnabled: true,
+			searchByBarcode: vi.fn().mockResolvedValue({}),
+		});
+		type("شيبسي");
+		press("Enter");
+		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(chipsy, false, "شيبسي", expect.any(Function)));
+		expect(showWarning).not.toHaveBeenCalled();
+	});
+
+	it("adds the single visible result in scanner mode when lookup throws DoesNotExistError", async () => {
+		const { onItemFound, showWarning, type, press } = setup({
+			scannerEnabled: true,
+			searchByBarcode: vi.fn().mockRejectedValue(Object.assign(new Error("missing"), {
+				exc_type: "DoesNotExistError",
+			})),
+		});
+		type("شيبسي");
+		press("Enter");
+		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(chipsy, false, "شيبسي", expect.any(Function)));
+		expect(showWarning).not.toHaveBeenCalled();
+	});
+
+	it("does not fall back to a visible item for barcode-like input in scanner mode", async () => {
+		const { onItemFound, showWarning, type, press } = setup({
+			scannerEnabled: true,
+			searchByBarcode: vi.fn().mockResolvedValue({}),
+		});
+		type("1234567890123");
+		press("Enter");
+		await vi.waitFor(() => expect(showWarning).toHaveBeenCalledWith(
+			"Item Not Found: No item found with barcode: 1234567890123"
+		));
+		expect(onItemFound).not.toHaveBeenCalled();
+	});
+
 	it("adds the single visible result when the barcode lookup misses", async () => {
 		const { onItemFound, showWarning, type, press } = setup();
 		type("شيبسي");
@@ -121,6 +158,20 @@ describe("useSearchInput Enter on a name search", () => {
 });
 
 describe("useSearchInput barcode scan outcomes", () => {
+	it("does not erase a next scan typed while a scanner-mode name lookup is pending", async () => {
+		const pending = deferred();
+		const { type, press, input, itemStore } = setup({
+			scannerEnabled: true,
+			searchByBarcode: vi.fn(() => pending.promise),
+		});
+		type("شيبسي");
+		press("Enter");
+		type("P0751");
+		pending.resolve({});
+		await vi.waitFor(() => expect(input.value).toBe("P0751"));
+		expect(itemStore.searchTerm).toBe("P0751");
+	});
+
 	it("does not report not found when found-item handling throws", async () => {
 		const { onItemFound, showWarning, showError, type, press } = setup({ barcodeItem: lays });
 		const error = vi.spyOn(console, "error").mockImplementation(() => {});

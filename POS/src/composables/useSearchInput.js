@@ -143,7 +143,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// For barcode-like input, clear immediately so the next rapid scan starts clean.
 			// For non-barcode text (e.g. Arabic item name), keep the text and filtered list
 			// unless an exact barcode/IMEI hit is actually found.
-			const barcodeLike = scannerEnabled.value || isBarcodeLike(barcode);
+			const barcodeLike = isBarcodeLike(barcode);
 			if (barcodeLike) {
 				itemStore.clearSearch();
 				if (searchInputRef.value) searchInputRef.value.value = "";
@@ -267,8 +267,9 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			}
 
 			if (!barcodeLike) {
-				if (inputRevision === submittedRevision && searchInputRef.value) {
-					searchInputRef.value.value = barcode;
+				if (inputRevision === submittedRevision) {
+					itemStore.setSearchTerm(barcode);
+					if (searchInputRef.value) searchInputRef.value.value = barcode;
 				}
 				if (visibleItems.length === 1) {
 					onItemFound(visibleItems[0], shouldAutoAdd, barcode, clearSubmittedSearch);
