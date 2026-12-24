@@ -11,6 +11,9 @@ const CREATE = "pos_next.api.shifts.create_opening_shift";
 
 // url -> function returning the (promise of the) server response
 const server = vi.hoisted(() => ({}));
+const toast = vi.hoisted(() => ({ showInfo: vi.fn() }));
+
+vi.mock("../../composables/useToast", () => ({ useToast: () => toast }));
 
 vi.mock("frappe-ui", async () => {
 	const { reactive } = await import("vue");
@@ -170,6 +173,7 @@ describe("ShiftOpeningDialog", () => {
 		server[CHECK] = vi.fn(async () => null);
 		server[DIALOG_DATA] = vi.fn(async () => dialogData);
 		server[CREATE] = vi.fn(async () => ({}));
+		toast.showInfo.mockClear();
 	});
 
 	afterEach(() => {
@@ -179,6 +183,67 @@ describe("ShiftOpeningDialog", () => {
 	});
 
 	describe("single profile", () => {
+		it("shows the join panel and joins the open shift with an empty balance list", async () => {
+			server[DIALOG_DATA].mockResolvedValue({
+				...dialogData,
+				pos_profiles_data: [
+					{ name: "Counter A", open_shift: { name: "SECRET-SHIFT", opened_by: "Sam", period_start_date: "2026-01-02 10:30:00" } },
+				],
+			});
+			await openDialog();
+
+			expect(wrapper.text()).toContain("This drawer is already open");
+			expect(wrapper.text()).toContain("Opened by: Sam");
+			expect(wrapper.text()).toContain("Opened at: 2026-01-02 10:30:00");
+			expect(wrapper.text()).not.toContain("SECRET-SHIFT");
+			expect(wrapper.findAll("input")).toHaveLength(0);
+			expect(button("Join Shift")).toBeTruthy();
+			await click("Join Shift");
+
+			expect(server[CREATE].mock.calls[0][0].balance_details).toEqual([]);
+			expect(server[CREATE].mock.calls[0][0].join_shift).toBe("SECRET-SHIFT");
+		});
+
+		it("refreshes a failed join and shows opening amounts with the error", async () => {
+			server[DIALOG_DATA]
+				.mockResolvedValueOnce({
+					...dialogData,
+					pos_profiles_data: [{ name: "Counter A", open_shift: { name: "SHIFT-1" } }],
+				})
+				.mockResolvedValueOnce(dialogData);
+			server[CREATE].mockRejectedValueOnce(new Error("Shift is no longer open"));
+			await openDialog();
+
+			await click("Join Shift");
+
+			expect(server[DIALOG_DATA]).toHaveBeenCalledTimes(2);
+			expect(wrapper.findAll("input")).toHaveLength(1);
+			expect(wrapper.text()).toContain("Shift is no longer open");
+			expect(button("Open Shift")).toBeTruthy();
+		});
+
+		it("does not join on Enter in join mode", async () => {
+			server[DIALOG_DATA].mockResolvedValue({
+				...dialogData,
+				pos_profiles_data: [{ name: "Counter A", open_shift: { name: "SHIFT-1" } }],
+			});
+			await openDialog();
+			await press({ key: "Enter" }, document.body);
+
+			expect(server[CREATE]).not.toHaveBeenCalled();
+			expect(button("Join Shift")).toBeTruthy();
+		});
+
+		it("shows a notice if the shift was opened after amounts were entered", async () => {
+			server[CREATE].mockResolvedValue({ joined: true });
+			await openDialog();
+			await click("Open Shift");
+
+			expect(toast.showInfo).toHaveBeenCalledWith(
+				"This drawer was already open. You joined it, and the amounts you entered were not used."
+			);
+		});
+
 		it("goes straight to opening balances and opens the shift on that profile", async () => {
 			await openDialog();
 
@@ -190,6 +255,7 @@ describe("ShiftOpeningDialog", () => {
 				company: "Test Company",
 				balance_details: [{ mode_of_payment: "Cash", opening_amount: 0 }],
 			});
+			expect(server[CREATE].mock.calls[0][0]).not.toHaveProperty("join_shift");
 			expect(wrapper.emitted("shift-opened")).toHaveLength(1);
 			expect(wrapper.emitted("dialog-closed")).toEqual([[{ reason: "shift-opened" }]]);
 		});
@@ -324,6 +390,25 @@ describe("ShiftOpeningDialog", () => {
 			await click("Next");
 			await click("Change Profile");
 			expectProfileStep();
+		});
+
+		it("clears the join state when switching to a closed profile", async () => {
+			server[PROFILES].mockResolvedValue([profile("Counter A"), profile("Counter B")]);
+			server[DIALOG_DATA].mockResolvedValue({
+				...dialogData,
+				pos_profiles_data: [{ name: "Counter A", open_shift: { name: "SHIFT-1", opened_by: "Sam", period_start_date: "today" } }],
+			});
+			await openDialog();
+			await wrapper.findAll("h3").find((el) => el.text() === "Counter A").trigger("click");
+			await click("Next");
+			expect(button("Join Shift")).toBeTruthy();
+
+			await click("Change Profile");
+			await wrapper.findAll("h3").find((el) => el.text() === "Counter B").trigger("click");
+			await click("Next");
+			expect(button("Open Shift")).toBeTruthy();
+			expect(wrapper.findAll("input")).toHaveLength(1);
+			expect(wrapper.text()).not.toContain("This drawer is already open");
 		});
 
 		it("stays on the profile step with the error when the dialog data fails", async () => {

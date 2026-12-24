@@ -100,7 +100,26 @@
 						</div>
 					</div>
 
-					<div>
+					<div
+						v-if="selectedProfileOpenShift"
+						class="rounded-lg border border-blue-200 bg-blue-50 p-4 text-start"
+					>
+						<p class="font-medium text-gray-900">
+							{{ __("This drawer is already open") }}
+						</p>
+						<p class="mt-2 text-sm text-gray-600">
+							{{ __("Opened by: {0}", [selectedProfileOpenShift.opened_by]) }}
+						</p>
+						<p class="mt-1 text-sm text-gray-600">
+							{{
+								__("Opened at: {0}", [
+									formatDateTime(selectedProfileOpenShift.period_start_date),
+								])
+							}}
+						</p>
+					</div>
+
+					<div v-else>
 						<label class="block text-sm font-medium text-gray-700 mb-3 text-start">
 							{{ __("Opening Balance (Optional)") }}
 						</label>
@@ -275,7 +294,7 @@
 						@click="openShift"
 						:loading="createShiftResource.loading"
 					>
-						{{ __("Open Shift") }}
+						{{ selectedProfileOpenShift ? __("Join Shift") : __("Open Shift") }}
 					</Button>
 				</div>
 			</div>
@@ -301,6 +320,7 @@ import TranslatedHTML from "./common/TranslatedHTML.vue";
 import { useDialogSubmit } from "../composables/useDialogSubmit";
 import { parseError } from "../utils/errorHandler";
 import { formatProfileLabel } from "../utils/profileLabel";
+import { useToast } from "../composables/useToast";
 
 function getProfileLabel(profile) {
 	return formatProfileLabel(profile, __("POS Branch"));
@@ -319,6 +339,7 @@ const open = computed({
 
 const { checkOpeningShift } = useShift();
 const { formatDateTime } = useFormatters();
+const { showInfo } = useToast();
 
 const step = ref(0);
 const loadError = ref(null);
@@ -363,6 +384,15 @@ const paymentMethods = computed(() => {
 
 	return (dialogDataResource.value.data.payments_method || []).filter(
 		(method) => method.parent === selectedProfile.value.name
+	);
+});
+
+const selectedProfileOpenShift = computed(() => {
+	if (!selectedProfile.value) return null;
+	const profiles = dialogDataResource.value.data?.pos_profiles_data;
+	if (!Array.isArray(profiles)) return null;
+	return (
+		profiles.find((profile) => profile.name === selectedProfile.value.name)?.open_shift || null
 	);
 });
 
@@ -469,24 +499,42 @@ async function openShift() {
 	}
 
 	const currentSession = session;
+	const joinShiftName = selectedProfileOpenShift.value?.name;
 
 	// Prepare balance details
-	const balance_details = paymentMethods.value.map((method) => ({
-		mode_of_payment: method.mode_of_payment,
-		opening_amount: Number.parseFloat(openingBalances.value[method.mode_of_payment] || 0),
-	}));
+	const balance_details = joinShiftName
+		? []
+		: paymentMethods.value.map((method) => ({
+				mode_of_payment: method.mode_of_payment,
+				opening_amount: Number.parseFloat(
+					openingBalances.value[method.mode_of_payment] || 0
+				),
+			}));
 
 	try {
-		await createShiftResource.value.submit({
+		const result = await createShiftResource.value.submit({
 			pos_profile: selectedProfile.value.name,
 			company: selectedProfile.value.company,
 			balance_details,
+			...(joinShiftName ? { join_shift: joinShiftName } : {}),
 		});
+		if (result?.joined && !selectedProfileOpenShift.value) {
+			showInfo(
+				__("This drawer was already open. You joined it, and the amounts you entered were not used.")
+			);
+		}
 
 		emit("shift-opened");
 		if (currentSession === session) closeDialog("shift-opened");
 	} catch (error) {
 		console.error("Error opening shift:", error);
+		if (joinShiftName && currentSession === session) {
+			try {
+				await dialogDataResource.value.fetch();
+			} catch (refreshError) {
+				console.error("Error refreshing shift dialog data:", refreshError);
+			}
+		}
 	}
 }
 
