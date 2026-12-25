@@ -614,6 +614,7 @@
 		:currency="currency"
 		:is-offline="false"
 		:allow-partial-payment="true"
+		:debt-collection="true"
 		:title-suffix="lumpSumTitleSuffix"
 		@payment-completed="handleLumpSumCompleted"
 	/>
@@ -629,6 +630,7 @@
 		:currency="currency"
 		:is-offline="false"
 		:allow-partial-payment="true"
+		:debt-collection="true"
 		:title-suffix="selectedSingleInvoice ? shortInvoiceNo(selectedSingleInvoice.name) : ''"
 		@payment-completed="handleSinglePaymentCompleted"
 	/>
@@ -1069,6 +1071,7 @@ async function handleLumpSumCompleted(paymentData) {
 		await loadStatement()
 		emit("payment-completed")
 	} catch (error) {
+		await loadStatement()
 		showError(error.message || __("Payment failed"))
 	} finally {
 		payingLump.value = false
@@ -1089,6 +1092,7 @@ async function handleSinglePaymentCompleted(paymentData) {
 		await loadStatement()
 		emit("payment-completed")
 	} catch (error) {
+		await loadStatement()
 		showError(error.message || __("Payment failed"))
 	}
 }

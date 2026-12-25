@@ -334,6 +334,7 @@
 		:currency="currency"
 		:is-offline="false"
 		:allow-partial-payment="posSettingsStore.allowPartialPayment"
+		:debt-collection="true"
 		@payment-completed="handlePaymentCompleted"
 	/>
 </template>
@@ -473,6 +474,8 @@ async function handlePaymentCompleted(paymentData) {
 		selectedInvoice.value = null;
 	} catch (error) {
 		console.error("[PartialPayments] Error adding payment:", error);
+		await loadInvoices();
+		await loadSummary();
 		showError(error.message || __("Failed to add payment"));
 	}
 }
