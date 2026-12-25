@@ -614,6 +614,7 @@
 		:currency="currency"
 		:is-offline="false"
 		:allow-partial-payment="true"
+		:debt-collection="true"
 		:title-suffix="lumpSumTitleSuffix"
 		@payment-completed="handleLumpSumCompleted"
 	/>
@@ -629,6 +630,7 @@
 		:currency="currency"
 		:is-offline="false"
 		:allow-partial-payment="true"
+		:debt-collection="true"
 		:title-suffix="selectedSingleInvoice ? shortInvoiceNo(selectedSingleInvoice.name) : ''"
 		@payment-completed="handleSinglePaymentCompleted"
 	/>

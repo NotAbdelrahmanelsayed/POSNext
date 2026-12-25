@@ -334,6 +334,7 @@
 		:currency="currency"
 		:is-offline="false"
 		:allow-partial-payment="posSettingsStore.allowPartialPayment"
+		:debt-collection="true"
 		@payment-completed="handlePaymentCompleted"
 	/>
 </template>
