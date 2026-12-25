@@ -486,6 +486,20 @@ async function nextStep() {
 	}
 }
 
+// Detect when the server returned an already-open shift for the same user with different amounts
+function openingAmountsDiffer(sentRows, storedRows) {
+	if (!Array.isArray(storedRows)) return false;
+
+	const storedByMode = new Map(
+		storedRows.map((row) => [row?.mode_of_payment, Number(row?.amount) || 0])
+	);
+	return sentRows.some((row) => {
+		const sentAmount = Number(row.opening_amount) || 0;
+		const storedAmount = storedByMode.get(row.mode_of_payment) || 0;
+		return Math.abs(sentAmount - storedAmount) > 0.005;
+	});
+}
+
 async function openShift() {
 	if (!selectedProfile.value) return;
 
@@ -522,6 +536,11 @@ async function openShift() {
 			showInfo(
 				__("This drawer was already open. You joined it, and the amounts you entered were not used.")
 			);
+		} else if (
+			!joinShiftName &&
+			openingAmountsDiffer(balance_details, result?.pos_opening_shift?.balance_details)
+		) {
+			showInfo(__("This drawer was already open, and the amounts you entered were not used."));
 		}
 
 		emit("shift-opened");

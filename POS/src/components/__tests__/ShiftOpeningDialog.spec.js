@@ -244,6 +244,57 @@ describe("ShiftOpeningDialog", () => {
 			);
 		});
 
+		it("shows a notice when an existing opening without joined has different amounts", async () => {
+			server[CREATE].mockResolvedValue({
+				pos_opening_shift: {
+					name: "SHIFT-1",
+					balance_details: [{ mode_of_payment: "Cash", amount: 100 }],
+				},
+			});
+			await openDialog();
+			await typeAmount("250");
+			await click("Open Shift");
+
+			expect(toast.showInfo).toHaveBeenCalledTimes(1);
+			expect(toast.showInfo).toHaveBeenCalledWith(
+				"This drawer was already open, and the amounts you entered were not used."
+			);
+			expect(wrapper.emitted("shift-opened")).toHaveLength(1);
+		});
+
+		it("shows no notice when an existing opening without joined has matching amounts", async () => {
+			server[CREATE].mockResolvedValue({
+				pos_opening_shift: {
+					name: "SHIFT-1",
+					balance_details: [{ mode_of_payment: "Cash", amount: 250 }],
+				},
+			});
+			await openDialog();
+			await typeAmount("250");
+			await click("Open Shift");
+
+			expect(toast.showInfo).not.toHaveBeenCalled();
+			expect(wrapper.emitted("shift-opened")).toHaveLength(1);
+		});
+
+		it("shows only the joined notice when joined is true even if amounts differ", async () => {
+			server[CREATE].mockResolvedValue({
+				joined: true,
+				pos_opening_shift: {
+					name: "SHIFT-1",
+					balance_details: [{ mode_of_payment: "Cash", amount: 100 }],
+				},
+			});
+			await openDialog();
+			await typeAmount("250");
+			await click("Open Shift");
+
+			expect(toast.showInfo).toHaveBeenCalledTimes(1);
+			expect(toast.showInfo).toHaveBeenCalledWith(
+				"This drawer was already open. You joined it, and the amounts you entered were not used."
+			);
+		});
+
 		it("goes straight to opening balances and opens the shift on that profile", async () => {
 			await openDialog();
 
