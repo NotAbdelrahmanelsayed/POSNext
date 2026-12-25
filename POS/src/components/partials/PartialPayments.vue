@@ -475,6 +475,8 @@ async function handlePaymentCompleted(paymentData) {
 	} catch (error) {
 		console.error("[PartialPayments] Error adding payment:", error);
 		showError(error.message || __("Failed to add payment"));
+		await loadInvoices();
+		await loadSummary();
 	}
 }
 

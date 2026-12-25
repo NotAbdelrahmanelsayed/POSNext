@@ -1519,7 +1519,7 @@
 									v-for="amount in quickAmounts"
 									:key="amount"
 									data-testid="quick-amount"
-									@click="addCustomPayment(lastSelectedMethod, amount)"
+									@click="addMobileQuickPayment(amount)"
 									:disabled="isQuickAmountDisabled(amount)"
 									:class="[
 										'font-semibold rounded border transition-colors',
@@ -1574,6 +1574,7 @@
 												? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
 												: 'bg-white border-gray-200 focus:ring-1 focus:ring-blue-500',
 										]"
+										@focus="debtCollection && $event.target.select()"
 										@keydown.enter.prevent="handleMobileAmountEnter"
 									/>
 								</div>
@@ -1646,7 +1647,7 @@
 							<button
 								v-if="debtCollection && lastSelectedMethod && remainingAmount > 0 && totalPaid > 0 && !mobileCustomAmount"
 								data-testid="debt-pay-remaining"
-								@click="addCustomPayment(lastSelectedMethod, remainingAmount)"
+								@click="addMobileQuickPayment(remainingAmount)"
 								:disabled="isSubmitting || debtPaymentBusy"
 								:class="['w-full font-semibold rounded-lg border-2 flex items-center justify-center bg-white border-green-500 text-green-700 active:bg-green-50', mobileButtonSize.height, mobileButtonSize.text]"
 							>
@@ -2607,6 +2608,14 @@ const mobileAmountInputRef = ref(null);
 // Desktop first quick-amount button ref (focused on open for Enter-to-pay)
 const firstQuickAmountBtnRef = ref(null);
 
+function addMobileQuickPayment(amount) {
+	if (!lastSelectedMethod.value) return;
+	addCustomPayment(lastSelectedMethod.value, amount);
+	if (props.debtCollection) {
+		mobileCustomAmount.value = "";
+	}
+}
+
 function addMobileCustomPayment() {
 	const amount = Number.parseFloat(mobileCustomAmount.value);
 	if (amount > 0 && lastSelectedMethod.value) {
@@ -3252,7 +3261,7 @@ const effectiveRemainingAmount = computed(() => {
 // Note: Backend validation in POS Settings already prevents enabling use_exact_amount
 // together with allow_credit_sale or allow_partial_payment
 const isExactAmountModeActive = computed(() => {
-	return settingsStore.useExactAmount;
+	return !props.debtCollection && settingsStore.useExactAmount;
 });
 
 // Check if payment entries contain any cash payments
@@ -3292,7 +3301,6 @@ const allowsOverpayment = computed(() => {
 
 // Check if current payment is valid according to exact amount rules
 const isExactAmountValid = computed(() => {
-	if (props.debtCollection) return true;
 	if (!isExactAmountModeActive.value) return true;
 
 	// If no payments, it's valid (nothing to validate yet)

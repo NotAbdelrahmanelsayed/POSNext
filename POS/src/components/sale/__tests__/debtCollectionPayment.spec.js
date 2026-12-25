@@ -1,7 +1,14 @@
 /** @vitest-environment jsdom */
 import { mount, flushPromises } from "@vue/test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import PaymentDialog from "../PaymentDialog.vue";
+
+const settingsMock = vi.hoisted(() => ({
+	enableSalesPersons: false,
+	allowAdditionalDiscount: false,
+	usePercentageDiscount: false,
+	useExactAmount: false,
+}));
 
 vi.hoisted(() => {
 	globalThis.__ = (text, args) => text.replace(/{(\d+)}/g, (_, i) => args?.[i] ?? `{${i}}`);
@@ -13,7 +20,7 @@ vi.mock("frappe-ui", () => ({
 	call: vi.fn(),
 }));
 vi.mock("@/stores/posSettings", () => ({
-	usePOSSettingsStore: () => ({ enableSalesPersons: false, allowAdditionalDiscount: false, usePercentageDiscount: false }),
+	usePOSSettingsStore: () => settingsMock,
 }));
 vi.mock("@/composables/useToast", () => ({
 	useToast: () => ({ showWarning: vi.fn(), showInfo: vi.fn(), showSuccess: vi.fn(), showError: vi.fn() }),
@@ -35,14 +42,15 @@ vi.mock("@/composables/useResponsivePayment", () => ({
 vi.mock("@/utils/offline/workerClient", () => ({ offlineWorker: {} }));
 
 const method = { mode_of_payment: "Cash", type: "Cash" };
+const bankMethod = { mode_of_payment: "Bank", type: "Bank" };
 const mountPayment = (props = {}) => mount(PaymentDialog, {
 	props: { modelValue: true, grandTotal: 6136, currency: "USD", debtCollection: true, allowPartialPayment: true, ...props },
 	global: { mocks: { __: globalThis.__ } },
 });
 const stateOf = (wrapper) => wrapper.vm.$.setupState;
-const setMethod = async (wrapper) => {
-	stateOf(wrapper).paymentMethods = [method];
-	stateOf(wrapper).lastSelectedMethod = method;
+const setMethod = async (wrapper, selected = method) => {
+	stateOf(wrapper).paymentMethods = [selected];
+	stateOf(wrapper).lastSelectedMethod = selected;
 	await wrapper.vm.$nextTick();
 };
 const button = (wrapper, testid) => wrapper.get(`[data-testid="${testid}"]`);
@@ -55,6 +63,9 @@ const expectFooterButtons = (wrapper, expected) => {
 };
 
 describe("debt collection payment", () => {
+	afterEach(() => {
+		settingsMock.useExactAmount = false;
+	});
 	it("shows only the record button while an amount is typed", async () => {
 		const wrapper = mountPayment(); await setMethod(wrapper);
 		await wrapper.get('input[type="number"]').setValue("1136");
@@ -172,5 +183,55 @@ describe("debt collection payment", () => {
 	it("hides No items only during debt collection", () => {
 		expect(mountPayment().text()).not.toContain("No items");
 		expect(mountPayment({ debtCollection: false }).text()).toContain("No items");
+	});
+
+	it("clears prefilled amount when tapping a mobile quick amount", async () => {
+		const wrapper = mountPayment({ modelValue: false, grandTotal: 6136 });
+		stateOf(wrapper).paymentMethods = [method];
+		await wrapper.setProps({ modelValue: true }); await flushPromises();
+		expect(wrapper.get('input[type="number"]').element.value).toBe("6136.00");
+		const quickBtn = wrapper.get('[data-testid="quick-amount"]');
+		const quickLabel = quickBtn.text().trim();
+		const quickAmount = Number(quickLabel.replace(/[^\d.]/g, ""));
+		await quickBtn.trigger("click"); await flushPromises();
+		expect(stateOf(wrapper).mobileCustomAmount).toBe("");
+		const recordBtn = button(wrapper, "debt-record-payment");
+		expect(recordBtn.element.disabled).toBe(false);
+		expect(recordBtn.text()).toContain(quickLabel);
+		await recordBtn.trigger("click"); await flushPromises();
+		expect(wrapper.emitted("payment-completed")).toHaveLength(1);
+		expect(wrapper.emitted("payment-completed")[0][0].paid_amount).toBe(quickAmount);
+	});
+
+	it("records the full balance after tapping a quick amount equal to it", async () => {
+		const wrapper = mountPayment({ modelValue: false, grandTotal: 100 });
+		stateOf(wrapper).paymentMethods = [method];
+		await wrapper.setProps({ modelValue: true }); await flushPromises();
+		expect(wrapper.get('input[type="number"]').element.value).toBe("100.00");
+		await wrapper.get('[data-testid="quick-amount"]').trigger("click"); await flushPromises();
+		expect(stateOf(wrapper).mobileCustomAmount).toBe("");
+		const recordBtn = button(wrapper, "debt-record-payment");
+		expect(recordBtn.element.disabled).toBe(false);
+		await recordBtn.trigger("click"); await flushPromises();
+		expect(wrapper.emitted("payment-completed")).toHaveLength(1);
+		expect(wrapper.emitted("payment-completed")[0][0].paid_amount).toBe(100);
+	});
+
+	it("allows partial bank debt payment even when exact amount mode is enabled", async () => {
+		settingsMock.useExactAmount = true;
+		const wrapper = mountPayment({ grandTotal: 1000 }); await setMethod(wrapper, bankMethod);
+		const input = wrapper.get('input[type="number"]');
+		expect(input.element.disabled).toBe(false);
+		await input.setValue("200");
+		await button(wrapper, "debt-record-payment").trigger("click"); await flushPromises();
+		const payload = wrapper.emitted("payment-completed")[0][0];
+		expect(payload.paid_amount).toBe(200);
+		expect(payload.is_partial_payment).toBe(true);
+	});
+
+	it("keeps bank input disabled in exact amount mode for a normal sale", async () => {
+		settingsMock.useExactAmount = true;
+		const wrapper = mountPayment({ debtCollection: false, grandTotal: 1000 }); await setMethod(wrapper, bankMethod);
+		expect(wrapper.get('input[type="number"]').element.disabled).toBe(true);
 	});
 });
