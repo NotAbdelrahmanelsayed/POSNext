@@ -1640,7 +1640,7 @@
 								data-testid="debt-record-payment"
 								@click="recordMobileDebtPayment"
 								:disabled="isSubmitting || debtPaymentBusy || !!mobileDebtAmountError || (mobileCustomAmount > 0 && roundCurrency(totalPaid + Number(mobileCustomAmount)) > roundCurrency(grandTotal)) || (!mobileCustomAmount && !canComplete)"
-								:class="['w-full font-bold rounded-lg flex items-center justify-center', mobileButtonSize.height, mobileButtonSize.text, mobileButtonSize.gap, isSubmitting || debtPaymentBusy ? 'bg-green-300 text-white cursor-not-allowed' : 'bg-green-500 text-white active:bg-green-600']"
+								:class="['w-full font-bold rounded-lg flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed', mobileButtonSize.height, mobileButtonSize.text, mobileButtonSize.gap, isSubmitting || debtPaymentBusy ? 'bg-green-300 text-white cursor-not-allowed' : 'bg-green-500 text-white active:bg-green-600']"
 							>
 								{{ isSubmitting || debtPaymentBusy ? __("Processing...") : __("Record payment {0}", [formatCurrency(mobileCustomAmount > 0 ? roundCurrency(totalPaid + Number(mobileCustomAmount)) : totalPaid)]) }}
 							</button>
@@ -1649,7 +1649,7 @@
 								data-testid="debt-pay-remaining"
 								@click="addMobileQuickPayment(remainingAmount)"
 								:disabled="isSubmitting || debtPaymentBusy"
-								:class="['w-full font-semibold rounded-lg border-2 flex items-center justify-center bg-white border-green-500 text-green-700 active:bg-green-50', mobileButtonSize.height, mobileButtonSize.text]"
+								:class="['w-full font-semibold rounded-lg border-2 flex items-center justify-center bg-white border-green-500 text-green-700 active:bg-green-50 disabled:opacity-50 disabled:cursor-not-allowed', mobileButtonSize.height, mobileButtonSize.text]"
 							>
 								{{ __("Pay the remaining {0}", [formatCurrency(remainingAmount)]) }}
 							</button>
