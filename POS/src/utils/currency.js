@@ -4,6 +4,7 @@
  *
  * Rounding Methods (matches frappe/utils/data.py):
  * - Banker's Rounding: Rounds .5 to nearest even number
+ * - Banker's Rounding (legacy): .5 to even only at precision 0, otherwise .5 up
  * - Commercial Rounding: Rounds .5 away from zero
  */
 
@@ -24,7 +25,8 @@ export function initPrecision(data) {
 	settings = {
 		currency: data.currency ?? 2,
 		float: data.float ?? 3,
-		rounding_method: data.rounding_method || "Banker's Rounding",
+		// Frappe falls back to the legacy method when the setting is empty
+		rounding_method: data.rounding_method || "Banker's Rounding (legacy)",
 		number_format: data.number_format || "#,###.##",
 	};
 	_formatterCache.clear();
@@ -215,6 +217,15 @@ function bankersRound(num, precision) {
 	return shifted / multiplier;
 }
 
+/** Matches frappe _bankers_rounding_legacy() */
+function legacyBankersRound(num, precision) {
+	const multiplier = 10 ** precision;
+	const shifted = Number((num * multiplier).toFixed(8));
+	const floor = Math.floor(shifted);
+	if (shifted - floor !== 0.5) return Math.round(shifted) / multiplier;
+	return (!precision && floor % 2 === 0 ? floor : floor + 1) / multiplier;
+}
+
 /**
  * Commercial Rounding - .5 rounds away from zero
  * Matches frappe _round_away_from_zero()
@@ -227,6 +238,13 @@ function commercialRound(num, precision) {
 
 	// Add epsilon in the direction of the sign, then round
 	const adjusted = num + Math.sign(num) * epsilon;
+
+	// Python's round() sends an exact tie to the even digit; toFixed() sends it up.
+	// A tie at this precision is always an odd multiple of 1 / 2^(precision + 1).
+	if (Math.abs(adjusted * 2 ** (precision + 1)) % 2 === 1) {
+		const floor = Math.floor(Math.abs(adjusted) * 10 ** precision);
+		return (Math.sign(num) * (floor + (floor % 2))) / 10 ** precision;
+	}
 	return Number(adjusted.toFixed(precision));
 }
 
@@ -239,14 +257,13 @@ function commercialRound(num, precision) {
 function round(value, precision) {
 	if (typeof value !== "number" || Number.isNaN(value)) return 0;
 
-	// Use Frappe's flt() if available in browser context
-	if (typeof window !== "undefined" && typeof window.flt === "function") {
-		return window.flt(value, precision);
-	}
-
-	// Apply rounding based on system setting
+	// Apply rounding based on system setting. Desk's window.flt() is not used: it
+	// differs from the server's Python flt(), which calculates the saved invoice.
 	if (settings.rounding_method === "Commercial Rounding") {
 		return commercialRound(value, precision);
+	}
+	if (settings.rounding_method === "Banker's Rounding (legacy)") {
+		return legacyBankersRound(value, precision);
 	}
 	return bankersRound(value, precision);
 }
@@ -268,6 +285,29 @@ export function round3(value) {
 /** Round using system currency precision */
 export function roundCurrency(value) {
 	return round(value, settings.currency);
+}
+
+/**
+ * Price one line the way ERPNext's calculate_item_values does: round the discounted
+ * unit rate, then unit rate × quantity. A fixed line amount is spread over the units,
+ * because the invoice stores only the unit rate; the discount is what is left.
+ */
+export function discountedLine(rate, qty, { percentage = 0, amount = 0 } = {}) {
+	const listRate = roundCurrency(rate);
+	const baseAmount = roundCurrency(listRate * qty);
+	let unitRate = listRate;
+	if (percentage > 0) {
+		unitRate = roundCurrency(listRate * (1 - percentage / 100));
+	} else if (amount > 0 && qty) {
+		unitRate = roundCurrency((baseAmount - amount) / qty);
+	}
+	const lineAmount = roundCurrency(unitRate * qty);
+	return {
+		unitRate,
+		baseAmount,
+		lineAmount,
+		discountAmount: roundCurrency(baseAmount - lineAmount),
+	};
 }
 
 /** Round using system float precision */

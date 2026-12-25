@@ -2389,7 +2389,14 @@ watch(
 	},
 );
 
+// A keyboard shortcut leaves the quantity field focused. Leaving it here runs the field's own
+// check first (0 removes the line, a refused quantity is put back), so what is shown is sold.
+function commitTypedQuantity() {
+	document.activeElement?.blur?.();
+}
+
 function openPaymentDialog(fromPayOther = false) {
+	commitTypedQuantity();
 	if (cartStore.isEmpty) {
 		showWarning(__("Please add items to cart before proceeding to payment"));
 		return;
@@ -2447,6 +2454,7 @@ async function loadQuickSaleMethods() {
 
 async function handleQuickCashSale() {
 	if (quickSaleBusy.value || cartStore.isSubmitting) return;
+	commitTypedQuantity();
 
 	const customerValue = cartStore.customer?.name || cartStore.customer;
 	if (!customerValue && !shiftStore.profileCustomer) {

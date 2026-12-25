@@ -7,7 +7,7 @@ import { shiftState } from "@/composables/useShift";
 import { SKIPPED, SkipIfBusyMutex } from "@/utils/mutex";
 import { call } from "@/utils/apiWrapper";
 import { logger } from "@/utils/logger";
-import { formatCurrency, roundCurrency } from "@/utils/currency";
+import { discountedLine, formatCurrency, roundCurrency } from "@/utils/currency";
 import { fnfLockedDiscountAmount } from "@/utils/friendsAndFamily";
 import { preCouponLineDiscount } from "@/utils/couponLines";
 import { checkoutAttempts } from "@/utils/checkoutAttempts";
@@ -68,12 +68,12 @@ export function useInvoice() {
 	// Submission state - prevents duplicate submissions
 	const isSubmitting = ref(false);
 
-	// Performance: Incrementally maintained aggregates (updated on add/remove/change)
-	// This avoids O(n) array reductions on every reactive change
+	// Totals of the cart, always summed fresh from the lines (rebuildIncrementalCache).
+	// Adding to and subtracting from a running total leaves float noise behind, enough
+	// to round a half cent the other way than ERPNext, which also sums line by line.
 	const _cachedSubtotal = ref(0);
 	const _cachedTotalTax = ref(0);
 	const _cachedTotalDiscount = ref(0);
-	const _cachedTotalPaid = ref(0);
 
 	// Resources
 	const updateInvoiceResource = createResource({
@@ -217,10 +217,12 @@ export function useInvoice() {
 		} else {
 			// Tax exclusive: Add tax on top of subtotal
 			// Use roundCurrency to match ERPNext's currency precision (from System Settings)
-			return roundCurrency(_cachedSubtotal.value + _cachedTotalTax.value - discount);
+			return roundCurrency(_cachedSubtotal.value + totalTax.value - discount);
 		}
 	});
-	const totalPaid = computed(() => _cachedTotalPaid.value);
+	const totalPaid = computed(() =>
+		payments.value.reduce((sum, payment) => sum + (payment.amount || 0), 0)
+	);
 
 	const remainingAmount = computed(() => {
 		return grandTotal.value - totalPaid.value;
@@ -240,16 +242,6 @@ export function useInvoice() {
 		);
 
 		if (existingItem) {
-			// Store old values before update for incremental cache adjustment
-			// Use price_list_rate for subtotal calculations (before discount)
-			// IMPORTANT: Calculate oldAmount using same rounding as cache to ensure consistency
-			const oldPriceListRate = existingItem.price_list_rate || existingItem.rate;
-			const oldAmount = roundCurrency(
-				existingItem.quantity * roundCurrency(oldPriceListRate)
-			);
-			const oldTax = existingItem.tax_amount || 0;
-			const oldDiscount = existingItem.discount_amount || 0;
-
 			// For serial items, merge the serial numbers
 			if (existingItem.has_serial_no && item.serial_no) {
 				const existingSerials = existingItem.serial_no
@@ -265,14 +257,6 @@ export function useInvoice() {
 				existingItem.quantity += quantity;
 			}
 			recalculateItem(existingItem);
-
-			// Update cache incrementally (new values - old values)
-			// Use rounded price_list_rate for subtotal to match ERPNext
-			const priceListRate = existingItem.price_list_rate || existingItem.rate;
-			_cachedSubtotal.value +=
-				roundCurrency(existingItem.quantity * roundCurrency(priceListRate)) - oldAmount;
-			_cachedTotalTax.value += (existingItem.tax_amount || 0) - oldTax;
-			_cachedTotalDiscount.value += (existingItem.discount_amount || 0) - oldDiscount;
 		} else {
 			const newItem = {
 				item_code: item.item_code,
@@ -317,16 +301,8 @@ export function useInvoice() {
 			invoiceItems.value.push(newItem);
 			// Recalculate the newly added item to apply taxes
 			recalculateItem(newItem);
-
-			// Update cache incrementally (add new item values)
-			// Use rounded price_list_rate for subtotal to match ERPNext
-			const priceListRate = newItem.price_list_rate || newItem.rate;
-			_cachedSubtotal.value += roundCurrency(
-				newItem.quantity * roundCurrency(priceListRate)
-			);
-			_cachedTotalTax.value += newItem.tax_amount || 0;
-			_cachedTotalDiscount.value += newItem.discount_amount || 0;
 		}
+		rebuildIncrementalCache();
 	}
 
 	/**
@@ -347,18 +323,6 @@ export function useInvoice() {
 		}
 
 		if (itemToRemove) {
-			// Update cache incrementally (subtract removed item values)
-			// Use effective rate (manually edited rate or price_list_rate)
-			const isManuallyEdited = itemToRemove.is_rate_manually_edited === 1;
-			const effectiveRate = isManuallyEdited
-				? itemToRemove.rate
-				: itemToRemove.price_list_rate || itemToRemove.rate;
-			_cachedSubtotal.value -= roundCurrency(
-				itemToRemove.quantity * roundCurrency(effectiveRate)
-			);
-			_cachedTotalTax.value -= itemToRemove.tax_amount || 0;
-			_cachedTotalDiscount.value -= itemToRemove.discount_amount || 0;
-
 			// Return serial numbers back to cache if item has serials
 			if (itemToRemove.serial_no && itemToRemove.has_serial_no) {
 				serialStore.returnSerials(itemCode, itemToRemove.serial_no);
@@ -372,6 +336,7 @@ export function useInvoice() {
 		} else {
 			invoiceItems.value = invoiceItems.value.filter((i) => i.item_code !== itemCode);
 		}
+		rebuildIncrementalCache();
 	}
 
 	/**
@@ -393,13 +358,6 @@ export function useInvoice() {
 		}
 
 		if (item) {
-			// Store old values before update for incremental cache adjustment
-			// Use effective rate (manually edited rate or price_list_rate)
-			const isManuallyEdited = item.is_rate_manually_edited === 1;
-			const effectiveRate = isManuallyEdited ? item.rate : item.price_list_rate || item.rate;
-			const oldAmount = roundCurrency(item.quantity * roundCurrency(effectiveRate));
-			const oldTax = item.tax_amount || 0;
-			const oldDiscount = item.discount_amount || 0;
 			const oldQuantity = item.quantity;
 
 			const newQuantity = Number.parseFloat(quantity) || 1;
@@ -424,29 +382,14 @@ export function useInvoice() {
 
 			item.quantity = newQuantity;
 			recalculateItem(item);
-
-			// Update cache incrementally (new values - old values)
-			// Use effective rate for manually edited items
-			_cachedSubtotal.value +=
-				roundCurrency(item.quantity * roundCurrency(effectiveRate)) - oldAmount;
-			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax;
-			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount;
+			rebuildIncrementalCache();
 		}
 	}
 
 	function updateItemRate(itemCode, rate, isManualEdit = false) {
 		const item = invoiceItems.value.find((i) => i.item_code === itemCode);
 		if (item) {
-			// Store old values before update for incremental cache adjustment
-			// Use effective rate (manually edited rate or price_list_rate)
-			const wasManuallyEdited = item.is_rate_manually_edited === 1;
-			const oldEffectiveRate = wasManuallyEdited
-				? item.rate
-				: item.price_list_rate || item.rate;
-			const oldAmount = roundCurrency(item.quantity * roundCurrency(oldEffectiveRate));
-			const oldTax = item.tax_amount || 0;
-			const oldDiscount = item.discount_amount || 0;
-
+			const previousRate = item.rate;
 			const newRate = Number.parseFloat(rate) || 0;
 
 			// Update rate but PRESERVE price_list_rate (original catalog price)
@@ -455,24 +398,14 @@ export function useInvoice() {
 			// price_list_rate is NOT updated - it remains the original catalog price
 
 			// Track manual rate edits for audit purposes
-			const originalPriceListRate = item.price_list_rate || oldEffectiveRate;
+			const originalPriceListRate = item.price_list_rate || previousRate;
 			if (isManualEdit && newRate !== originalPriceListRate) {
 				item.is_rate_manually_edited = 1;
 				item.original_rate = originalPriceListRate;
 			}
 
 			recalculateItem(item);
-
-			// Update cache incrementally (new values - old values)
-			// Use the new rate for manually edited items
-			const isNowManuallyEdited = item.is_rate_manually_edited === 1;
-			const newEffectiveRate = isNowManuallyEdited
-				? item.rate
-				: item.price_list_rate || item.rate;
-			_cachedSubtotal.value +=
-				roundCurrency(item.quantity * roundCurrency(newEffectiveRate)) - oldAmount;
-			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax;
-			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount;
+			rebuildIncrementalCache();
 		}
 	}
 
@@ -484,24 +417,10 @@ export function useInvoice() {
 			if (validDiscount < 0) validDiscount = 0;
 			if (validDiscount > 100) validDiscount = 100;
 
-			// Store old values before update for incremental cache adjustment
-			// Use effective rate (manually edited rate or price_list_rate)
-			const isManuallyEdited = item.is_rate_manually_edited === 1;
-			const effectiveRate = isManuallyEdited ? item.rate : item.price_list_rate || item.rate;
-			const oldAmount = roundCurrency(item.quantity * roundCurrency(effectiveRate));
-			const oldTax = item.tax_amount || 0;
-			const oldDiscount = item.discount_amount || 0;
-
 			item.discount_percentage = validDiscount;
 			item.discount_amount = 0; // Let recalculateItem compute it
 			recalculateItem(item);
-
-			// Update cache incrementally (new values - old values)
-			// Use effective rate for manually edited items
-			_cachedSubtotal.value +=
-				roundCurrency(item.quantity * roundCurrency(effectiveRate)) - oldAmount;
-			_cachedTotalTax.value += (item.tax_amount || 0) - oldTax;
-			_cachedTotalDiscount.value += (item.discount_amount || 0) - oldDiscount;
+			rebuildIncrementalCache();
 		}
 	}
 
@@ -625,25 +544,21 @@ export function useInvoice() {
 
 	function rebuildIncrementalCache() {
 		/**
-		 * Rebuild cache from scratch - used when bulk operations modify all items
-		 * (e.g., loading tax rules, applying discounts to all items)
+		 * Sum the cart totals from the lines. Runs after every change to a line.
 		 */
 		_cachedSubtotal.value = 0;
 		_cachedTotalTax.value = 0;
 		_cachedTotalDiscount.value = 0;
 
 		for (const item of invoiceItems.value) {
+			// A cart restored from an older draft: price it before it is shown or sent
+			if (item.discounted_rate === undefined && !item.is_free_item) recalculateItem(item);
 			// Use manually edited rate if set, otherwise use price_list_rate
 			const isManuallyEdited = item.is_rate_manually_edited === 1;
 			const effectiveRate = isManuallyEdited ? item.rate : item.price_list_rate || item.rate;
 			_cachedSubtotal.value += roundCurrency(item.quantity * roundCurrency(effectiveRate));
 			_cachedTotalTax.value += item.tax_amount || 0;
 			_cachedTotalDiscount.value += item.discount_amount || 0;
-		}
-
-		_cachedTotalPaid.value = 0;
-		for (const payment of payments.value) {
-			_cachedTotalPaid.value += payment.amount || 0;
 		}
 	}
 
@@ -655,7 +570,8 @@ export function useInvoice() {
 	 *
 	 * Calculation Flow:
 	 * 1. Base Amount    = price_list_rate × quantity
-	 * 2. Discount       = Applied based on percentage or fixed amount
+	 * 2. Discounted rate = Unit rate after the discount, rounded once (item.discounted_rate)
+	 *    Discount        = Base Amount - Discounted rate × quantity
 	 * 3. Net Amount     = Base Amount - Discount (may include/exclude tax)
 	 * 4. Tax Amount     = Calculated based on tax_inclusive mode
 	 * 5. Final Amount   = Stored in item.amount for backend processing
@@ -664,7 +580,7 @@ export function useInvoice() {
 	 * - item.rate always reflects the original list price (price_list_rate)
 	 * - Discounts are stored separately (discount_amount, discount_percentage)
 	 * - This allows UI to display original prices with clear discount visibility
-	 * - Backend receives calculated net rate (amount/quantity) for accurate totals
+	 * - Backend receives item.discounted_rate, the rate the screen total is made of
 	 *
 	 * Tax Modes:
 	 * - Tax Inclusive: Price includes tax. Extract net = gross / (1 + tax_rate)
@@ -677,8 +593,7 @@ export function useInvoice() {
 		// If rate was manually edited, use the edited rate; otherwise use price_list_rate
 		const isManuallyEdited = item.is_rate_manually_edited === 1;
 		const effectiveRate = isManuallyEdited ? item.rate : item.price_list_rate || item.rate;
-		const roundedRate = roundCurrency(effectiveRate);
-		const baseAmount = roundCurrency(item.quantity * roundedRate);
+		const { baseAmount } = discountedLine(effectiveRate, item.quantity);
 
 		// Calculate discount from either percentage or fixed amount
 		// A fixed-amount discount also gets a derived percentage (for display and
@@ -691,25 +606,41 @@ export function useInvoice() {
 			item.discount_amount > 0 &&
 			(!(item.discount_percentage > 0) ||
 				item.discount_percentage === item._derived_discount_percentage);
-		let discountAmount = 0;
+		let discount = {};
 		// Friends & Family (PN-130): the server's line amount is authoritative —
 		// a capped line carries an unrounded %, so recomputing would drift.
 		const fnfAmount = isManuallyEdited ? null : fnfLockedDiscountAmount(item, baseAmount);
 		if (fnfAmount !== null) {
-			discountAmount = fnfAmount;
+			discount = { amount: fnfAmount };
 		} else if (!amountMode && item.discount_percentage > 0) {
-			discountAmount = roundCurrency((baseAmount * item.discount_percentage) / 100);
+			discount = { percentage: item.discount_percentage };
 			item.discount_mode = "percentage";
 		} else if (item.discount_amount > 0) {
-			discountAmount = roundCurrency(item.discount_amount);
-			// Sync percentage when amount is provided directly
-			item.discount_percentage = baseAmount > 0 ? (discountAmount / baseAmount) * 100 : 0;
+			// The line can carry a cent more or less than the amount typed: start from the
+			// typed amount every time, so a qty change does not add up those cents.
+			const isDerived =
+				amountMode &&
+				item.discount_percentage > 0 &&
+				item.discount_amount === item._derived_discount_amount;
+			if (!isDerived) item._typed_discount_amount = roundCurrency(item.discount_amount);
+			discount = { amount: item._typed_discount_amount };
 			item.discount_mode = "amount";
-			item._derived_discount_percentage = item.discount_percentage;
 		} else {
 			item.discount_mode = null;
 		}
+		const { unitRate, lineAmount, discountAmount } = discountedLine(
+			effectiveRate,
+			item.quantity,
+			discount
+		);
+		item.discounted_rate = unitRate;
 		item.discount_amount = discountAmount;
+		if (item.discount_mode === "amount" && fnfAmount === null) {
+			// Sync percentage when amount is provided directly
+			item.discount_percentage = baseAmount > 0 ? (discountAmount / baseAmount) * 100 : 0;
+			item._derived_discount_percentage = item.discount_percentage;
+			item._derived_discount_amount = discountAmount;
+		}
 
 		// Calculate tax based on inclusive/exclusive mode
 		// Use currency precision for all monetary calculations to match ERPNext
@@ -719,13 +650,13 @@ export function useInvoice() {
 
 		if (taxInclusive.value && totalTaxRate > 0) {
 			// Tax-inclusive: Work backwards from gross to extract net and tax
-			const grossAmount = roundCurrency(baseAmount - discountAmount);
-			netAmount = roundCurrency(grossAmount / (1 + totalTaxRate / 100));
-			taxAmount = roundCurrency(grossAmount - netAmount);
+			netAmount = roundCurrency(lineAmount / (1 + totalTaxRate / 100));
+			taxAmount = roundCurrency(lineAmount - netAmount);
 		} else {
-			// Tax-exclusive: Calculate tax on top of net amount
-			netAmount = roundCurrency(baseAmount - discountAmount);
-			taxAmount = roundCurrency((netAmount * totalTaxRate) / 100);
+			// Tax-exclusive: tax on top of net amount. Not rounded here: ERPNext adds up
+			// the lines' tax and rounds the sum (see totalTax).
+			netAmount = lineAmount;
+			taxAmount = (totalTaxRate / 100) * netAmount;
 		}
 
 		// Update item fields with rounded values
@@ -739,21 +670,12 @@ export function useInvoice() {
 	}
 
 	/**
-	 * Compute the rate to send to ERPNext based on tax mode.
-	 * - Tax-inclusive: gross rate (price - discount, before tax extraction)
-	 * - Tax-exclusive: net rate (amount / qty, after discount)
+	 * The rate to send to ERPNext: the discounted unit rate the screen total was made of.
+	 * Never rebuilt from rounded line amounts, which can give another rate.
 	 */
 	function computeBackendRate(item) {
-		const qty = item.quantity || item.qty || 1;
-		const priceListRate = item.price_list_rate || item.rate || 0;
-		const discountAmount = item.discount_amount || 0;
-
-		if (taxInclusive.value) {
-			// Gross rate: price minus per-unit discount
-			return roundCurrency(priceListRate - discountAmount / qty);
-		}
-		// Net rate: total amount divided by quantity
-		return qty > 0 ? roundCurrency((item.amount || 0) / qty) : item.rate || 0;
+		if (item.discounted_rate === undefined) recalculateItem(item);
+		return item.discounted_rate;
 	}
 
 	/**
@@ -861,28 +783,15 @@ export function useInvoice() {
 			amount: amount,
 			type: payment.type,
 		});
-		// Update cache incrementally
-		_cachedTotalPaid.value += amount;
 	}
 
 	function removePayment(index) {
-		if (payments.value[index]) {
-			// Update cache incrementally (subtract removed payment)
-			_cachedTotalPaid.value -= payments.value[index].amount || 0;
-		}
 		payments.value.splice(index, 1);
 	}
 
 	function updatePayment(index, amount) {
 		if (payments.value[index]) {
-			// Store old value before update for incremental cache adjustment
-			const oldAmount = payments.value[index].amount || 0;
-			const newAmount = Number.parseFloat(amount) || 0;
-
-			payments.value[index].amount = newAmount;
-
-			// Update cache incrementally (new value - old value)
-			_cachedTotalPaid.value += newAmount - oldAmount;
+			payments.value[index].amount = Number.parseFloat(amount) || 0;
 		}
 	}
 
@@ -1425,7 +1334,6 @@ export function useInvoice() {
 		_cachedSubtotal.value = 0;
 		_cachedTotalTax.value = 0;
 		_cachedTotalDiscount.value = 0;
-		_cachedTotalPaid.value = 0;
 
 		// Set default customer from POS Profile if available
 		if (refreshCustomer) setDefaultCustomer();
@@ -1460,7 +1368,6 @@ export function useInvoice() {
 		_cachedSubtotal.value = 0;
 		_cachedTotalTax.value = 0;
 		_cachedTotalDiscount.value = 0;
-		_cachedTotalPaid.value = 0;
 
 		// Set default customer from POS Profile if available
 		setDefaultCustomer();

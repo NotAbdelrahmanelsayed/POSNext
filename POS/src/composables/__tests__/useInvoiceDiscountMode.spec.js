@@ -42,8 +42,9 @@ describe("useInvoice line discount mode", () => {
 
 		inv.updateItemQuantity("A", 3);
 		const after3 = inv.invoiceItems.value[0];
-		expect(after3.discount_amount).toBe(20);
-		expect(after3.amount).toBe(730);
+		// 730 / 3 is saved as the unit rate 243.33, so the line is 729.99
+		expect(after3.discount_amount).toBe(20.01);
+		expect(after3.amount).toBe(729.99);
 
 		inv.updateItemQuantity("A", 2);
 		const back = inv.invoiceItems.value[0];

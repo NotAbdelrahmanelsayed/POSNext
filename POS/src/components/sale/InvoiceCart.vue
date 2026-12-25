@@ -1397,7 +1397,7 @@
 											@click.stop
 											@focus="$event.target.select()"
 											@input="updateQuantity(item, $event.target.value)"
-											@blur="handleQuantityBlur(item)"
+											@blur="handleQuantityBlur(item, $event.target)"
 											@keydown.enter="$event.target.blur()"
 											type="text"
 											inputmode="decimal"
@@ -1856,6 +1856,7 @@ import {
 	formatCurrency as formatCurrencyUtil,
 } from "@/utils/currency"
 import { useFormatters } from "@/composables/useFormatters"
+import { useToast } from "@/composables/useToast"
 import { useCartSort } from "@/composables/useCartSort"
 import {
 	matchSegments,
@@ -1868,6 +1869,7 @@ import { logger } from "@/utils/logger"
 import { FeatherIcon } from "frappe-ui"
 
 const log = logger.create("InvoiceCart")
+const { showWarning } = useToast()
 import { createResource } from "frappe-ui"
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue"
 import { isDefaultCustomer } from "@/utils/defaultCustomer"
@@ -2655,8 +2657,8 @@ function updateQuantity(item, value) {
 	// If the input isn't a valid number (e.g., user cleared the field), do nothing
 	if (isNaN(qty)) return
 
-	// If quantity is zero or negative, remove the item from the cart
-	if (qty <= 0) return emit("remove-item", item.item_code, item.uom)
+	// Keep a leading zero editable until the cashier confirms it with blur or Enter.
+	if (qty <= 0) return
 
 	// For positive numbers, update quantity immediately (no rounding here while typing)
 	emit("update-quantity", item.item_code, qty, item.uom)
@@ -2670,9 +2672,10 @@ function updateQuantity(item, value) {
  *
  * @param {Object} item - Cart item that lost focus
  */
-function handleQuantityBlur(item) {
+function handleQuantityBlur(item, input) {
 	// When user leaves the input field, round and validate
-	if (!item.quantity || item.quantity <= 0) {
+	const typedQty = Number.parseFloat(input?.value)
+	if (!item.quantity || item.quantity <= 0 || typedQty <= 0) {
 		// If quantity is 0 or invalid, remove the item
 		emit("remove-item", item.item_code, item.uom)
 	} else {
@@ -2681,7 +2684,12 @@ function handleQuantityBlur(item) {
 		if (roundedQty !== item.quantity) {
 			emit("update-quantity", item.item_code, roundedQty, item.uom)
 		}
+		if (Number.isFinite(typedQty) && typedQty !== item.quantity) {
+			showWarning(__("Quantity updated to {0}", [formatQuantity(item.quantity)]))
+		}
 	}
+	// The cart can reject or cap a quantity; never leave an unsaved value visible.
+	if (input) input.value = formatQuantity(item.quantity)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
