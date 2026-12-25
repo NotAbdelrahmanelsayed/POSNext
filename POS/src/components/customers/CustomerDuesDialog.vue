@@ -1071,8 +1071,8 @@ async function handleLumpSumCompleted(paymentData) {
 		await loadStatement()
 		emit("payment-completed")
 	} catch (error) {
-		showError(error.message || __("Payment failed"))
 		await loadStatement()
+		showError(error.message || __("Payment failed"))
 	} finally {
 		payingLump.value = false
 	}
@@ -1092,8 +1092,8 @@ async function handleSinglePaymentCompleted(paymentData) {
 		await loadStatement()
 		emit("payment-completed")
 	} catch (error) {
-		showError(error.message || __("Payment failed"))
 		await loadStatement()
+		showError(error.message || __("Payment failed"))
 	}
 }
 
