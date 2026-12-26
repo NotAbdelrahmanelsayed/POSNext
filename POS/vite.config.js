@@ -26,7 +26,7 @@ function posGuardInjectPlugin() {
 				let html = await fs.readFile(htmlPath, "utf8")
 				const marker = "{% if easy_entry_installed %}"
 				if (!html.includes(marker)) {
-					const injection = `          {% if easy_entry_installed %}\n          <script src="/assets/easy_entry/js/pos_guard.js"></script>\n          {% endif %}\n`
+					const injection = `          {% if easy_entry_installed %}\n          <!-- Raise the version whenever pos_guard.js changes. -->\n          <script src="/assets/easy_entry/js/pos_guard.js?v=2"></script>\n          {% endif %}\n`
 					html = html.replace("</body>", injection + "          </body>")
 					await fs.writeFile(htmlPath, html, "utf8")
 					console.log("\n✓ pos_guard.js injected into pos.html")
