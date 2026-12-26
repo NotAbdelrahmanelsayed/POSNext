@@ -162,10 +162,10 @@ describe("CreateCustomerDialog country dropdown Back", () => {
 		window.history.back();
 		await vi.waitFor(() => expect(state.showCountryDropdown).toBe(false));
 		await nextTick();
-		expect(wrapper.props("modelValue")).toBe(true);
+		expect(wrapper.emitted("update:modelValue")).toBeUndefined();
 
 		window.history.back();
-		await vi.waitFor(() => expect(wrapper.props("modelValue")).toBe(false));
+		await vi.waitFor(() => expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]));
 	});
 });
 
