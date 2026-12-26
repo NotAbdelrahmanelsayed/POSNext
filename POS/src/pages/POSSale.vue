@@ -1201,6 +1201,7 @@ let _posInitPromise = null;
 </script>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import ShiftClosingDialog from "@/components/ShiftClosingDialog.vue";
 import ShiftOpeningDialog from "@/components/ShiftOpeningDialog.vue";
 import ClearCacheOverlay from "@/components/common/ClearCacheOverlay.vue";
@@ -3783,4 +3784,10 @@ function handleTabSwitch(tab) {
 		uiStore.setMobileTab(tab);
 	});
 }
+
+useBackToClose(() => !uiStore.isDesktop && uiStore.mobileActiveTab === "cart", () => uiStore.setMobileTab("items"), { priority: -1 });
+useBackToClose(() => uiStore.showClearCartDialog, () => { uiStore.showClearCartDialog = false; });
+useBackToClose(() => uiStore.showLogoutDialog, () => { uiStore.showLogoutDialog = false; }, { dismissible: () => !session.logout.loading });
+useBackToClose(() => uiStore.showSuccessDialog, () => { uiStore.showSuccessDialog = false; });
+useBackToClose(() => uiStore.showErrorDialog, () => uiStore.clearError());
 </script>

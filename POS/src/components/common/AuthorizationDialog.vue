@@ -122,6 +122,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { useAuthorizationDialog } from "@/composables/useAuthorization";
 import { isRateLimitError } from "@/utils/authorizationError";
 import { buildAuthorizationSummary } from "@/utils/authorizationSummary";
@@ -202,4 +203,6 @@ async function onApprove() {
 function onCancel() {
 	cancel();
 }
+
+useBackToClose(() => state.open, onCancel);
 </script>

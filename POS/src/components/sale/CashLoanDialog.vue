@@ -328,6 +328,7 @@ async function submitLoan() {
 // forwarding a shortcut to whatever dialog is underneath it on the stack.
 useDialogSubmit({
 	isOpen: open,
+	onBack: () => { if (!submitResource.loading) open.value = false; },
 	onSubmit: () => {},
 	canSubmit: () => false,
 	enter: false,

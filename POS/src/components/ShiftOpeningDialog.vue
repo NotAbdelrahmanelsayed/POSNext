@@ -559,6 +559,7 @@ async function openShift() {
 
 useDialogSubmit({
 	isOpen: open,
+	onBack: () => closeDialog("cancelled"),
 	onSubmit: () => {
 		if (step.value === 1) {
 			nextStep();

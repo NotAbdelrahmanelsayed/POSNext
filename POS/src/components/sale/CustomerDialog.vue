@@ -221,6 +221,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { useCustomerSearchStore } from "@/stores/customerSearch";
 import { canAutoFocus } from "@/utils/phoneLayout";
 import { Button, Dialog } from "frappe-ui";
@@ -325,6 +326,8 @@ async function handleCustomerCreated(customer) {
 	emit("customer-selected", customer);
 	show.value = false;
 }
+
+useBackToClose(show, () => { show.value = false; });
 </script>
 
 <style scoped>

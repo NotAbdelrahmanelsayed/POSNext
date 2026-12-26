@@ -1186,6 +1186,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 const returnRequests = createSubmitRequestTracker();
 const awaitingAuthorization = ref(false);
 const authorizationToken = ref(null);
@@ -2270,6 +2271,12 @@ function clearSearch() {
 	invoiceListFilter.value = "";
 	invoiceSearchInput.value?.focus();
 }
+
+useBackToClose(showDialog, () => { showDialog.value = false; });
+// Match the process window's X: leave its parent invoice list open.
+useBackToClose(() => returnModal.visible, () => { returnModal.visible = false; });
+useBackToClose(() => errorDialog.visible, closeErrorDialog);
+useBackToClose(() => returnExpiredDialog.visible, () => { returnExpiredDialog.visible = false; });
 </script>
 
 <style scoped>

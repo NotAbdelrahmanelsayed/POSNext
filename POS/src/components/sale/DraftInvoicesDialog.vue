@@ -202,6 +202,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import {
 	DEFAULT_CURRENCY,
 	DEFAULT_LOCALE,
@@ -389,4 +390,6 @@ function calculateTotal(items) {
 		}, 0)
 	);
 }
+
+useBackToClose(show, () => { show.value = false; });
 </script>

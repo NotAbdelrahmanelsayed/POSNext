@@ -340,6 +340,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { DEFAULT_CURRENCY, formatCurrency as formatCurrencyUtil } from "@/utils/currency";
 import { getInvoiceStatusColor } from "@/utils/invoice";
 import PaymentDialog from "@/components/sale/PaymentDialog.vue";
@@ -505,6 +506,8 @@ onMounted(() => {
 		loadSummary();
 	}
 });
+
+useBackToClose(show, handleClose);
 </script>
 
 <style scoped>

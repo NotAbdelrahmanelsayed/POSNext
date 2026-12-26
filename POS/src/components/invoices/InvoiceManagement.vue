@@ -921,6 +921,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import InvoiceFilters from "@/components/invoices/InvoiceFilters.vue";
 import PaymentDialog from "@/components/sale/PaymentDialog.vue";
 import { useInvoiceFilters } from "@/composables/useInvoiceFilters";
@@ -1377,6 +1378,8 @@ onMounted(() => {
 		loadUnpaidSummary();
 	}
 });
+
+useBackToClose(show, handleClose);
 </script>
 
 <style scoped>

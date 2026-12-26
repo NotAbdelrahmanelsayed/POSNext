@@ -428,6 +428,7 @@ import {
 	fetchVerificationStatus,
 } from "@/utils/customerVerification";
 import { logger } from "@/utils/logger";
+import { useBackToClose } from "@/composables/useBackToClose";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
 import { Button, Dialog, Input, createResource } from "frappe-ui";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -1201,6 +1202,7 @@ const resetForm = () => {
 	districts.value = [];
 	selectedCountryCode.value = "";
 	phoneNumber.value = "";
+	showCountryDropdown.value = false;
 	showAdditionalDetails.value = false;
 };
 
@@ -1295,6 +1297,13 @@ useDialogSubmit({
 		!checkingPermission.value &&
 		!showCountryDropdown.value,
 });
+
+useBackToClose(
+	() => show.value && showCountryDropdown.value,
+	() => {
+		showCountryDropdown.value = false;
+	}
+);
 </script>
 
 <style scoped>

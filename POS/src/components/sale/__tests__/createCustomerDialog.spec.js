@@ -3,6 +3,9 @@
  */
 import { mount, flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
+import { __resetBackToCloseForTests } from "@/composables/useBackToClose";
+import { fakeBackHistory } from "@/composables/__tests__/backHistory";
 
 const showSuccess = vi.fn();
 const showError = vi.fn();
@@ -132,6 +135,39 @@ function factory() {
 }
 
 const find = (wrapper, id) => wrapper.find(`[data-testid="${id}"]`);
+
+describe("CreateCustomerDialog country dropdown Back", () => {
+	let history;
+	let wrapper;
+
+	beforeEach(() => {
+		history = fakeBackHistory();
+	});
+
+	afterEach(async () => {
+		wrapper?.unmount();
+		await nextTick();
+		__resetBackToCloseForTests();
+		history.restore();
+	});
+
+	it("closes the country dropdown before closing the dialog", async () => {
+		wrapper = factory();
+		await wrapper.setProps({ modelValue: true });
+		const state = wrapper.vm.$.setupState;
+		await wrapper.find(".relative button").trigger("click");
+		await nextTick();
+		expect(state.showCountryDropdown).toBe(true);
+
+		window.history.back();
+		await vi.waitFor(() => expect(state.showCountryDropdown).toBe(false));
+		await nextTick();
+		expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+
+		window.history.back();
+		await vi.waitFor(() => expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]));
+	});
+});
 
 describe("CreateCustomerDialog existing-customer response", () => {
 	beforeEach(() => {

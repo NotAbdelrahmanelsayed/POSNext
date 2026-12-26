@@ -134,6 +134,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { FeatherIcon } from "frappe-ui";
 import { canAutoFocus } from "@/utils/phoneLayout";
 import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
@@ -399,6 +400,8 @@ onBeforeUnmount(() => {
 	document.removeEventListener("click", handleClickOutside);
 	removeScrollListeners();
 });
+
+useBackToClose(isOpen, close);
 </script>
 
 <style scoped>
