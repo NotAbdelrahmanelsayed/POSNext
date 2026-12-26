@@ -248,6 +248,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { useToast } from "@/composables/useToast";
 import { useFormatters } from "@/composables/useFormatters";
 import { DEFAULT_CURRENCY, formatCurrency as formatCurrencyUtil } from "@/utils/currency";
@@ -474,4 +475,6 @@ function formatDateTime(date, time) {
 	const timeStr = formatTime(time);
 	return [dateStr, timeStr].filter(Boolean).join(" ");
 }
+
+useBackToClose(show, () => { show.value = false; });
 </script>

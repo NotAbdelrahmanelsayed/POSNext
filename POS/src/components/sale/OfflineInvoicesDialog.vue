@@ -419,6 +419,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import {
 	DEFAULT_CURRENCY,
 	formatCurrency as formatCurrencyUtil,
@@ -557,4 +558,7 @@ useDialogSubmit({
 	isOpen: showDeleteConfirm,
 	onSubmit: confirmDelete,
 });
+
+useBackToClose(show, () => { show.value = false; });
+useBackToClose(showDetails, () => { showDetails.value = false; });
 </script>

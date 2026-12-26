@@ -274,6 +274,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { usePOSOffersStore } from "@/stores/posOffers";
 import { useItemSearchStore } from "@/stores/itemSearch";
 import {
@@ -385,4 +386,6 @@ function formatDate(dateStr) {
 		year: "numeric",
 	});
 }
+
+useBackToClose(show, () => { show.value = false; });
 </script>

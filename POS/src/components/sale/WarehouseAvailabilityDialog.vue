@@ -1326,6 +1326,7 @@ function deselectAllVariants() {
 
 useDialogSubmit({
 	isOpen: show,
+	onBack: closeDialog,
 	onSubmit: confirmVariantSelection,
 	canSubmit: () => showVariantSelection.value && selectedVariants.value.length > 0,
 });

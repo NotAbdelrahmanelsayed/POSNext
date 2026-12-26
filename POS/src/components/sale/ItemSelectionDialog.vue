@@ -997,5 +997,6 @@ useDialogSubmit({
 	isOpen,
 	onSubmit: confirm,
 	canSubmit: () => !!selectedOption.value,
+	onBack: cancel,
 });
 </script>

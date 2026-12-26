@@ -147,6 +147,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { ref, watch, nextTick } from "vue";
 import { FeatherIcon } from "frappe-ui";
 import { useSessionLock } from "@/composables/useSessionLock";
@@ -196,6 +197,8 @@ async function handleSignOut() {
 	await cleanupUserSession();
 	session.logout.submit();
 }
+
+useBackToClose(isLocked, () => {}, { dismissible: false });
 </script>
 
 <style scoped>

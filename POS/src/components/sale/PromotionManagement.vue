@@ -1243,6 +1243,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { isPromotionsAppInstalled, promoApi } from "@/utils/promoApi";
 import { usePOSPermissions } from "@/composables/usePermissions";
 import { useToast } from "@/composables/useToast";
@@ -2120,6 +2121,9 @@ function handleCouponSaved(data) {
 	// Emit event to parent if needed
 	emit("promotion-saved", data);
 }
+
+useBackToClose(show, handleClose);
+useBackToClose(() => show.value && showDeleteConfirm.value, cancelDelete);
 </script>
 
 <style scoped>

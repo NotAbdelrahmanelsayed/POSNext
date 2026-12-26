@@ -222,6 +222,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { computed, h, onUnmounted, ref, watch } from "vue";
 import { useLocale } from "@/composables/useLocale";
 import { isScanSoundEnabled, setScanSoundEnabled } from "@/utils/scanSound";
@@ -360,4 +361,7 @@ function removeDocumentListeners() {
 onUnmounted(() => {
 	removeDocumentListeners();
 });
+
+useBackToClose(isOpen, handleMenuItemClick);
+useBackToClose(() => isOpen.value && showLanguageDropdown.value, () => { showLanguageDropdown.value = false; });
 </script>

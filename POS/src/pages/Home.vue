@@ -303,6 +303,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { Dialog } from "frappe-ui";
 import { createResource } from "frappe-ui";
 import { onMounted, ref } from "vue";
@@ -400,4 +401,6 @@ function handleCloseShiftDialogToggle(value) {
 function startSale() {
 	router.push({ name: "POSSale" });
 }
+
+useBackToClose(showLogoutDialog, () => { showLogoutDialog.value = false; }, { dismissible: () => !session.logout.loading });
 </script>

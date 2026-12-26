@@ -769,6 +769,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { Badge, Button, FormControl, LoadingIndicator, FeatherIcon } from "frappe-ui";
 import SelectInput from "@/components/common/SelectInput.vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
@@ -1412,6 +1413,8 @@ async function loadUOMs() {
 		handleError(error, __("Failed to load UOMs"));
 	}
 }
+
+useBackToClose(show, handleClose);
 </script>
 
 <style scoped>

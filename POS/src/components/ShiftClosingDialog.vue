@@ -1759,6 +1759,7 @@ function getShiftDuration() {
 
 useDialogSubmit({
 	isOpen: open,
+	onBack: closeDialog,
 	onSubmit: submitClosing,
 	// A stray Enter or a barcode scan must not close the shift: the keyboard only
 	// submits from an amount field, once an amount was typed.

@@ -2212,6 +2212,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { usePOSSettingsStore } from "@/stores/posSettings";
 import {
 	DEFAULT_CURRENCY,
@@ -2348,13 +2349,22 @@ const emit = defineEmits([
 
 const show = computed({
 	get: () => props.modelValue,
-	set: (val) => emit("update:modelValue", val),
+	set: (val) => {
+		if (!val && (props.isSubmitting || debtPaymentBusy.value)) return;
+		emit("update:modelValue", val);
+	},
 });
 
 // Keyboard shield only: occupies the top of the useDialogSubmit stack while open so a
 // parent dialog (e.g. CustomerDuesDialog) can never receive Enter/Ctrl+S meant for this
 // dialog and mistakenly trigger its own submit handler.
-useDialogSubmit({ isOpen: show, onSubmit: () => {}, enter: false, ctrlS: false });
+useDialogSubmit({
+	isOpen: show,
+	onBack: () => { show.value = false; },
+	onSubmit: () => {},
+	enter: false,
+	ctrlS: false,
+});
 
 const paymentMethods = ref([]);
 const loadingPaymentMethods = ref(false);
@@ -4107,4 +4117,6 @@ watch(
 		}
 	}
 );
+
+useBackToClose(overpayConfirmVisible, () => resolveOverpayConfirm(false));
 </script>
