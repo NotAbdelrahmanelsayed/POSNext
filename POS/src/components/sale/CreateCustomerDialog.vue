@@ -428,6 +428,7 @@ import {
 	fetchVerificationStatus,
 } from "@/utils/customerVerification";
 import { logger } from "@/utils/logger";
+import { useBackToClose } from "@/composables/useBackToClose";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
 import { Button, Dialog, Input, createResource } from "frappe-ui";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -1295,6 +1296,8 @@ useDialogSubmit({
 		!checkingPermission.value &&
 		!showCountryDropdown.value,
 });
+
+useBackToClose(showCountryDropdown);
 </script>
 
 <style scoped>

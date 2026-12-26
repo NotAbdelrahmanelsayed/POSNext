@@ -2349,10 +2349,7 @@ const emit = defineEmits([
 
 const show = computed({
 	get: () => props.modelValue,
-	set: (val) => {
-		if (!val && (props.isSubmitting || debtPaymentBusy.value)) return;
-		emit("update:modelValue", val);
-	},
+	set: (val) => emit("update:modelValue", val),
 });
 
 // Keyboard shield only: occupies the top of the useDialogSubmit stack while open so a
@@ -2360,7 +2357,10 @@ const show = computed({
 // dialog and mistakenly trigger its own submit handler.
 useDialogSubmit({
 	isOpen: show,
-	onBack: () => { show.value = false; },
+	onBack: () => {
+		if (props.isSubmitting || debtPaymentBusy.value) return;
+		show.value = false;
+	},
 	onSubmit: () => {},
 	enter: false,
 	ctrlS: false,

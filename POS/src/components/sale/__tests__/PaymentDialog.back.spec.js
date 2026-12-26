@@ -86,6 +86,18 @@ describe("payment window Back", () => {
 		expect(wrapper.emitted("payment-completed")).toBeUndefined();
 	});
 
+	it("records a phone debt payment and closes the dialog", async () => {
+		await openPayment({ debtCollection: true });
+		const state = wrapper.vm.$.setupState;
+		state.lastSelectedMethod = { mode_of_payment: "Cash", type: "Cash" };
+		state.paymentEntries = [{ mode_of_payment: "Cash", amount: 100 }];
+		await nextTick();
+
+		await wrapper.get('[data-testid="debt-record-payment"]').trigger("click");
+		await vi.waitFor(() => expect(wrapper.emitted("payment-completed")).toHaveLength(1));
+		expect(wrapper.emitted("update:modelValue")).toEqual([[false]]);
+	});
+
 	it("uses Cancel for the overpay window, leaving payment open", async () => {
 		await openPayment();
 		const state = wrapper.vm.$.setupState;
