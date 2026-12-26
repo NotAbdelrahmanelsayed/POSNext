@@ -1202,6 +1202,7 @@ const resetForm = () => {
 	districts.value = [];
 	selectedCountryCode.value = "";
 	phoneNumber.value = "";
+	showCountryDropdown.value = false;
 	showAdditionalDetails.value = false;
 };
 
@@ -1297,7 +1298,12 @@ useDialogSubmit({
 		!showCountryDropdown.value,
 });
 
-useBackToClose(showCountryDropdown);
+useBackToClose(
+	() => show.value && showCountryDropdown.value,
+	() => {
+		showCountryDropdown.value = false;
+	}
+);
 </script>
 
 <style scoped>
