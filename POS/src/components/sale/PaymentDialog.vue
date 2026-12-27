@@ -2218,6 +2218,7 @@ import {
 	DEFAULT_CURRENCY,
 	formatCurrency as formatCurrencyUtil,
 	getCurrencySymbol,
+	getPrecision,
 	roundCurrency,
 } from "@/utils/currency";
 import { getPaymentIconKind, shouldShowSubtotal } from "@/utils/payment";
@@ -3479,7 +3480,7 @@ watch(show, (newVal) => {
 
 		// Pre-populate mobile input and focus first quick-amount button on desktop
 		if (props.grandTotal > 0) {
-			mobileCustomAmount.value = props.grandTotal.toFixed(2);
+			mobileCustomAmount.value = props.grandTotal.toFixed(getPrecision().currency);
 			nextTick(() => {
 				if (!canAutoFocus()) return;
 				mobileAmountInputRef.value?.focus();
@@ -3585,7 +3586,7 @@ function switchToNextPaymentMethod(partialAmount) {
 		if (newRemaining > 0) {
 			setNumpadValue(newRemaining);
 			// Also set mobile custom amount
-			mobileCustomAmount.value = newRemaining.toFixed(2);
+			mobileCustomAmount.value = newRemaining.toFixed(getPrecision().currency);
 		}
 		showInfo(
 			__("Points applied: {0}. Please pay remaining {1} with {2}", [
@@ -4085,7 +4086,8 @@ function handleAdditionalDiscountChange() {
 		discountAmount = 0;
 	}
 
-	emit("update-additional-discount", discountAmount);
+	// The invoice stores the discount rounded: take the same amount off the screen total
+	emit("update-additional-discount", roundCurrency(discountAmount));
 }
 
 function handleAdditionalDiscountTypeChange() {

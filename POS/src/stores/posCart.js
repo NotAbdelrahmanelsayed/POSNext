@@ -14,7 +14,7 @@ import {
 	restorePreCouponDiscount,
 	stashPreCouponDiscount,
 } from "@/utils/couponLines";
-import { getPrecision } from "@/utils/currency";
+import { getPrecision, roundCurrency } from "@/utils/currency";
 import { usePOSOffersStore } from "@/stores/posOffers";
 import { usePOSSettingsStore } from "@/stores/posSettings";
 import { usePOSShiftStore } from "@/stores/posShift";
@@ -1135,7 +1135,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			headerDiscount?.discountAmount,
 			isWholeCartCoupon(appliedCoupon.value) ? appliedCoupon.value : null
 		);
-		offerHeaderDiscount.value = amount;
+		offerHeaderDiscount.value = roundCurrency(amount);
 		const coupon = appliedCoupon.value;
 		if (isWholeCartCoupon(coupon)) {
 			if (keepCoupon) {

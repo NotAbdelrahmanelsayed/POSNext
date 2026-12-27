@@ -101,6 +101,20 @@ export function parseError(error) {
 	} else if (error.message) {
 		context.message = cleanErrorMessage(error.message);
 	}
+	const stockErrors = parseStockErrors(error);
+	if (stockErrors?.length) {
+		context.message = stockErrors
+			.map((item) =>
+				__("Insufficient quantity: {0}. Available {1} and requested {2}", [
+					item.item_name || __("this item"),
+					item.available_qty,
+					item.requested_qty,
+				])
+			)
+			.join(" ");
+		context.title = __("Insufficient stock");
+		context.technicalDetails = null;
+	}
 
 	// Categorize by exception type and message content
 	const normalizedMessage = (context.message || "").toLowerCase();
@@ -210,6 +224,32 @@ export function parseError(error) {
 	}
 
 	return context;
+}
+
+function parseStockErrors(error) {
+	const candidates = [error?.message, error?.exception, ...(error?.messages || [])];
+	if (error?._server_messages) {
+		try {
+			candidates.push(...JSON.parse(error._server_messages));
+		} catch {
+			// The regular error message remains available below.
+		}
+	}
+	for (const candidate of candidates) {
+		const value = candidate?.message ?? candidate;
+		if (typeof value !== "string") continue;
+		try {
+			let parsed = JSON.parse(cleanErrorMessage(value));
+			// An entry of _server_messages wraps the message in one more JSON object
+			if (typeof parsed?.message === "string") parsed = JSON.parse(parsed.message);
+			if (Array.isArray(parsed?.errors) && parsed.errors.length && parsed.errors.every((row) =>
+				Number.isFinite(Number(row.available_qty)) && Number.isFinite(Number(row.requested_qty))
+			)) return parsed.errors;
+		} catch {
+			// Not this structured stock validation error; keep checking other fields.
+		}
+	}
+	return null;
 }
 
 /**

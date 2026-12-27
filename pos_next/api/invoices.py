@@ -3453,6 +3453,7 @@ def _collect_stock_errors(items):
 			errors.append(
 				{
 					"item_code": d.get("item_code"),
+					"item_name": d.get("item_name") or _("this item"),
 					"warehouse": d.get("warehouse"),
 					"requested_qty": requested,
 					"available_qty": available,
