@@ -291,6 +291,8 @@ describe.each([
 
 	it("still closes with a zero count on a click", async () => {
 		await openDialog();
+		expect(wrapper.get('[data-testid="shift-close-dialog"]').exists()).toBe(true);
+		expect(wrapper.get('[data-testid="shift-close-submit"]').exists()).toBe(true);
 		await button("Close Shift").trigger("click");
 		await flushPromises();
 
