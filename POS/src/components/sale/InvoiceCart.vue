@@ -1736,6 +1736,7 @@
 				<button
 					type="button"
 					@click="$emit('pay-cash')"
+					data-testid="quick-cash-btn"
 					:disabled="items.length === 0 || quickSaleBusy"
 					:aria-busy="quickSaleBusy ? 'true' : 'false'"
 					:class="[
@@ -1753,6 +1754,7 @@
 					v-if="items.length > 0"
 					type="button"
 					@click="$emit('pay-other')"
+					data-testid="open-payment-btn"
 					:disabled="quickSaleBusy"
 					class="flex-shrink-0 min-h-[48px] px-3 rounded-xl border border-blue-600 bg-white text-blue-700 text-sm font-semibold active:bg-blue-50 disabled:opacity-60 whitespace-nowrap touch-manipulation flex items-center justify-center"
 				>
@@ -1777,6 +1779,7 @@
 				<button
 					type="button"
 					@click="handleProceedToPayment"
+					data-testid="open-payment-btn"
 					:disabled="items.length === 0"
 					:class="[
 						'flex-1 py-2.5 px-3 rounded-lg font-bold text-xs text-white transition-all flex items-center justify-center touch-manipulation',

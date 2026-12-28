@@ -66,6 +66,7 @@ describe("payment window Back", () => {
 
 	it("closes through the X model path and never submits a payment", async () => {
 		await openPayment();
+		expect(wrapper.get('[data-testid="payment-dialog"]').exists()).toBe(true);
 		window.history.back();
 		await vi.waitFor(() => expect(wrapper.emitted("update:modelValue")).toEqual([[false]]));
 		expect(wrapper.emitted("payment-completed")).toBeUndefined();

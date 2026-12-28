@@ -9,6 +9,7 @@
 		<template #body-content>
 			<!-- Two Column Layout - auto-sized on mobile, constrained on desktop -->
 			<div
+				data-testid="payment-dialog"
 				:class="[
 					'grid grid-cols-1 lg:grid-cols-5 items-stretch',
 					dynamicGap,
@@ -1696,6 +1697,7 @@
 								<!-- Pay on Account Button -->
 								<button
 									@click="confirmCreditSale"
+									data-testid="credit-sale-submit"
 									:disabled="isSubmitting || !isSalesPersonValid"
 									:class="[
 										'font-semibold rounded-lg flex items-center justify-center border-2',
@@ -1802,7 +1804,7 @@
 									(remainingAmount === 0 || (applyWriteOff && canWriteOff)) &&
 									totalPaid > 0
 								"
-								data-testid="complete-payment"
+								:data-testid="isSalesOrder ? 'complete-sales-order' : 'complete-payment'"
 								@click="completePayment"
 								:disabled="isSubmitting || !canComplete"
 								:class="[
@@ -2025,6 +2027,7 @@
 						<button
 							v-if="allowCreditSale"
 							@click="confirmCreditSale"
+							data-testid="credit-sale-submit"
 							:disabled="
 								paymentEntries.length > 0 || isSubmitting || !isSalesPersonValid
 							"
@@ -2086,6 +2089,7 @@
 						<!-- Exact cash (Enter): the primary action while nothing is entered -->
 						<button
 							v-if="exactCashMethod"
+							data-testid="exact-cash-submit"
 							@click="payExactCash"
 							:disabled="isSubmitting"
 							:class="[
@@ -2105,6 +2109,7 @@
 						<!-- Complete/Partial Payment Button -->
 						<button
 							v-else
+							:data-testid="isSalesOrder ? 'complete-sales-order' : 'complete-payment'"
 							@click="completePayment"
 							:disabled="!canComplete || isSubmitting"
 							:class="[

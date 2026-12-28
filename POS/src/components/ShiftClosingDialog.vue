@@ -2,6 +2,7 @@
 	<Dialog v-model="open" :options="{ title: __('Close POS Shift'), size: '4xl' }">
 		<template #body-content>
 			<div
+				data-testid="shift-close-dialog"
 				class="flex flex-col gap-3 md:gap-6 max-h-[calc(100dvh-13rem)] overflow-y-auto sm:max-h-none sm:overflow-visible"
 			>
 				<div v-if="closingDataResource.loading" class="text-center py-8 md:py-12">
@@ -1287,6 +1288,7 @@
 							variant="solid"
 							theme="blue"
 							@click="submitClosing"
+							data-testid="shift-close-submit"
 							:loading="closingDataResource.loading || submitResource.loading || submitting"
 							:disabled="!canSubmit"
 							class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0"

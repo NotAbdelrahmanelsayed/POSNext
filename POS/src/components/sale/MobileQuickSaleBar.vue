@@ -31,6 +31,7 @@
 				class="flex-shrink-0 min-h-[48px] px-3 rounded-xl border border-blue-600 bg-white text-blue-700 text-sm font-semibold active:bg-blue-50 disabled:opacity-60 whitespace-nowrap touch-manipulation"
 				:disabled="busy"
 				@click="emit('pay-other')"
+				data-testid="open-payment-btn"
 			>
 				{{ __("Other payment") }}
 			</button>
@@ -41,6 +42,7 @@
 				:disabled="busy"
 				:aria-busy="busy ? 'true' : 'false'"
 				@click="emit('pay-cash')"
+				data-testid="quick-cash-btn"
 			>
 				{{ busy ? __("Processing...") : __("Pay cash") }}
 			</button>

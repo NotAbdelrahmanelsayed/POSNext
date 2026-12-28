@@ -14,6 +14,7 @@
 					<Transition name="dialog-content">
 						<div
 							v-if="show"
+							data-testid="edit-item-dialog"
 							class="my-8 inline-block w-full max-w-md transform overflow-hidden rounded-xl bg-white text-left align-middle shadow-xl dialog-content z-dialog-content"
 						>
 							<!-- Header - matching frappe-ui Dialog style -->
@@ -187,6 +188,7 @@
 															</span>
 															<input
 																v-model.number="localRate"
+																data-testid="edit-item-rate-input"
 																type="number"
 																min="0"
 																step="0.01"
@@ -388,6 +390,7 @@
 											<!-- Item Discount Section (only if allowed by POS Profile) -->
 											<div
 												v-if="settingsStore.allowItemDiscount"
+												data-testid="edit-item-discount-section"
 												class="border-t border-gray-200 pt-4"
 											>
 												<label
@@ -420,6 +423,7 @@
 														<div class="relative">
 															<input
 																v-model.number="discountValue"
+																data-testid="edit-item-discount-input"
 																type="number"
 																min="0"
 																:max="
@@ -497,6 +501,7 @@
 										__("Cancel")
 									}}</Button>
 									<Button
+										data-testid="edit-item-save-btn"
 										variant="solid"
 										@click="updateItem"
 										:disabled="!hasStock || isCheckingStock"
