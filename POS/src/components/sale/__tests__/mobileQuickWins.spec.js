@@ -56,6 +56,7 @@ describe("mobile quick wins", () => {
 	it("uses 44px phone targets for cart edit and item dialog controls", () => {
 		const cart = readSource("src/components/sale/InvoiceCart.vue");
 		const dialog = readSource("src/components/sale/EditItemDialog.vue");
+		expect(dialog).toContain('class="grid grid-cols-1 sm:grid-cols-2 gap-4"');
 		expect(cart).toMatch(/class="[^"]*min-h-\[44px\] min-w-\[44px\][^"]*"[\s\S]{0,250}:aria-label="__\('Discount'\)"/);
 		expect(dialog).toContain("min-h-[44px] min-w-[44px]");
 		expect(dialog).toContain("h-11 sm:h-7");

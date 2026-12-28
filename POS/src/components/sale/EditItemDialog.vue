@@ -93,7 +93,7 @@
 											</div>
 
 											<!-- Two Column Layout for Quantity, UOM, Rate, Warehouse -->
-											<div class="grid grid-cols-2 gap-4">
+											<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 												<!-- Left Column: Quantity and Rate -->
 												<div class="flex flex-col gap-4">
 													<!-- Quantity Control -->
