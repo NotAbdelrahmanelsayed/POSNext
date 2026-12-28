@@ -1560,7 +1560,7 @@
 										v-if="!(item.has_serial_no && item.serial_no)"
 										type="button"
 										@click.stop="openEditDialog(item)"
-										class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-200 bg-gray-50 text-gray-700 hover:bg-blue-50 hover:text-blue-600 active:bg-blue-100 transition-colors flex-shrink-0 touch-manipulation"
+										class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 w-11 h-11 sm:w-auto sm:h-auto rounded-md border border-gray-200 bg-gray-50 text-gray-700 hover:bg-blue-50 hover:text-blue-600 active:bg-blue-100 transition-colors flex-shrink-0 touch-manipulation"
 										:aria-label="__('Discount')"
 										:title="__('Discount')"
 									>

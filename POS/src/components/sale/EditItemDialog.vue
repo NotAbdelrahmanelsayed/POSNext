@@ -32,7 +32,7 @@
 											<button
 												type="button"
 												@click="cancel"
-												class="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors"
+												class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors"
 											>
 												<FeatherIcon name="x" class="h-4 w-4" />
 											</button>
@@ -138,12 +138,12 @@
 														<!-- For non-serial items, show quantity controls -->
 														<div
 															v-else
-															class="w-full h-7 border border-gray-300 rounded-lg bg-white flex items-center overflow-hidden"
+															class="w-full min-h-[44px] sm:min-h-0 h-11 sm:h-7 border border-gray-300 rounded-lg bg-white flex items-center overflow-hidden"
 														>
 															<button
 																type="button"
 																@click="decrementQuantity"
-																class="w-7 h-7 min-w-7 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-base transition-colors flex items-center justify-center border-e border-gray-300"
+																class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:w-7 sm:h-7 sm:min-w-7 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-base transition-colors flex items-center justify-center border-e border-gray-300"
 															>
 																−
 															</button>
@@ -167,7 +167,7 @@
 															<button
 																type="button"
 																@click="incrementQuantity"
-																class="w-7 h-7 min-w-7 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-base transition-colors flex items-center justify-center border-s border-gray-300"
+																class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:w-7 sm:h-7 sm:min-w-7 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-base transition-colors flex items-center justify-center border-s border-gray-300"
 															>
 																+
 															</button>
@@ -180,7 +180,7 @@
 															class="block text-sm font-medium text-gray-700 mb-2 text-start"
 															>{{ __("Rate") }}</label
 														>
-														<div class="relative h-7">
+														<div class="relative h-11 sm:h-7">
 															<span
 																class="absolute inset-y-0 start-0 ps-3 flex items-center text-gray-500 text-sm font-medium"
 															>
@@ -198,7 +198,7 @@
 																		? 'bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent'
 																		: 'bg-gray-50 cursor-not-allowed'
 																"
-																class="w-full h-7 border border-gray-300 rounded-lg ps-12 pe-3 text-sm font-semibold"
+																class="w-full h-11 sm:h-7 border border-gray-300 rounded-lg ps-12 pe-3 text-sm font-semibold"
 																:title="rateEditDisabledReason"
 																@input="calculateTotals"
 															/>
@@ -231,7 +231,7 @@
 																>({{ __("Valuation Rate") }})</span
 															>
 														</label>
-														<div class="relative h-7">
+														<div class="relative h-11 sm:h-7">
 															<span
 																class="absolute inset-y-0 start-0 ps-3 flex items-center text-gray-500 text-sm font-medium"
 															>
@@ -248,7 +248,7 @@
 																		? 'bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent'
 																		: 'bg-gray-50 cursor-not-allowed'
 																"
-																class="w-full h-7 border border-gray-300 rounded-lg ps-12 pe-3 text-sm font-semibold"
+																class="w-full h-11 sm:h-7 border border-gray-300 rounded-lg ps-12 pe-3 text-sm font-semibold"
 															/>
 														</div>
 													</div>
@@ -296,6 +296,7 @@
 														<SelectInput
 															v-else
 															v-model="localUom"
+															:select-class="'h-11 sm:h-7'"
 															:options="uomOptions"
 														/>
 													</div>
@@ -308,6 +309,7 @@
 														>
 														<SelectInput
 															v-model="localWarehouse"
+															:select-class="'h-11 sm:h-7'"
 															:options="warehouseOptions"
 															@change="handleWarehouseChange"
 														/>
@@ -360,7 +362,7 @@
 															type="button"
 															@click="removeSerial(serial)"
 															:disabled="localSerials.length <= 1"
-															class="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+															class="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 															:title="
 																localSerials.length <= 1
 																	? __(
@@ -406,6 +408,7 @@
 														>
 														<SelectInput
 															v-model="discountType"
+															:select-class="'h-11 sm:h-7'"
 															:options="discountTypeOptions"
 															@change="handleDiscountTypeChange"
 														/>
@@ -432,7 +435,7 @@
 																		: undefined
 																"
 																step="0.01"
-																class="w-full h-7 border border-gray-300 rounded-lg px-3 pe-8 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+																class="w-full h-11 sm:h-7 border border-gray-300 rounded-lg px-3 pe-8 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
 																@input="calculateDiscount"
 															/>
 															<span
@@ -497,11 +500,12 @@
 							<!-- Actions - matching frappe-ui Dialog style -->
 							<div class="px-4 pb-7 pt-4 sm:px-6">
 								<div class="flex items-center justify-end gap-2">
-									<Button variant="subtle" @click="cancel">{{
+									<Button class="min-h-[44px] sm:min-h-0" variant="subtle" @click="cancel">{{
 										__("Cancel")
 									}}</Button>
 									<Button
 										data-testid="edit-item-save-btn"
+										class="min-h-[44px] sm:min-h-0"
 										variant="solid"
 										@click="updateItem"
 										:disabled="!hasStock || isCheckingStock"

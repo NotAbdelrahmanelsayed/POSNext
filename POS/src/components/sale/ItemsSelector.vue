@@ -164,7 +164,7 @@
 						v-if="!searchTerm"
 						class="absolute inset-y-0 end-16 sm:end-24 flex items-center pointer-events-none"
 					>
-						<kbd class="font-mono text-[11px] font-semibold leading-none bg-gray-800/65 text-white rounded px-1.5 py-0.5 select-none">F4</kbd>
+						<kbd class="hidden sm:inline-flex font-mono text-[11px] font-semibold leading-none bg-gray-800/65 text-white rounded px-1.5 py-0.5 select-none">F4</kbd>
 					</div>
 					<!-- Barcode Scan Icon and Auto-Add Toggle -->
 					<div class="absolute inset-y-0 end-0 pe-1 sm:pe-2 flex items-center gap-0.5">
@@ -483,6 +483,15 @@
 					<span v-else>{{ __("No results for {0}", [searchTerm]) }}</span>
 				</p>
 				<p v-else class="mt-2 text-xs text-gray-500">{{ __("No items available") }}</p>
+				<button
+					v-if="searchTerm?.trim()"
+					type="button"
+					data-testid="clear-search-btn"
+					class="mt-3 inline-flex min-h-[44px] items-center justify-center rounded-lg px-4 text-sm font-medium text-blue-700 hover:bg-blue-50 active:bg-blue-100 touch-manipulation"
+					@click="clearSearchAndResetInput()"
+				>
+					{{ __("Clear search") }}
+				</button>
 			</div>
 		</div>
 
