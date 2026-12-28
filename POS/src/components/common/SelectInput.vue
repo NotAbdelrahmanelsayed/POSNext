@@ -10,7 +10,7 @@
 			@keydown.escape="close"
 			@keydown.down.prevent="openAndFocusFirst"
 			:disabled="disabled"
-			class="w-full h-7 border border-gray-100 rounded bg-gray-100 hover:border-gray-200 hover:bg-gray-200 px-2 pe-8 text-base text-start transition-colors focus:border-gray-500 focus:outline-none focus:bg-white focus:shadow-sm flex items-center"
+			class="w-full min-h-[44px] sm:h-7 border border-gray-100 rounded bg-gray-100 hover:border-gray-200 hover:bg-gray-200 px-2 pe-8 text-base text-start transition-colors focus:border-gray-500 focus:outline-none focus:bg-white focus:shadow-sm flex items-center"
 			:class="[selectClass, disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer']"
 		>
 			<span class="truncate" :class="selectedLabel ? 'text-gray-900' : 'text-gray-500'">{{

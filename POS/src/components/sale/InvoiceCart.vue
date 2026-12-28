@@ -1066,6 +1066,7 @@
 					<!-- Close Shift -->
 					<button
 						type="button"
+						data-testid="close-shift-btn"
 						@click="$emit('close-shift')"
 						class="flex flex-col items-center justify-center p-3 sm:p-4 bg-white border border-gray-200 rounded-lg hover:border-orange-300 hover:bg-orange-50 active:bg-orange-100 transition-colors shadow-sm hover:shadow touch-manipulation group"
 						:title="__('Close current shift')"

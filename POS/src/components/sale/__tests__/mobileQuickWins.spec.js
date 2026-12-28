@@ -8,6 +8,21 @@ import { useSearchInput } from "@/composables/useSearchInput";
 const readSource = (path) => readFileSync(resolve(process.cwd(), path), "utf8");
 
 describe("mobile quick wins", () => {
+	it("exposes the item code on list-view rows", () => {
+		const source = readSource("src/components/sale/ItemsSelector.vue");
+		expect(source).toMatch(/<tr\s+v-for="\(item, index\) in displayedItems"[^>]*:data-item-code="item.item_code"/);
+	});
+
+	it("exposes the empty-cart Close Shift button test hook", () => {
+		const source = readSource("src/components/sale/InvoiceCart.vue");
+		expect(source).toMatch(/<!-- Close Shift -->\s*<button[^>]*data-testid="close-shift-btn"[^>]*@click="\$emit\('close-shift'\)"/);
+	});
+
+	it("uses a 44px mobile select trigger and retains its desktop height", () => {
+		const source = readSource("src/components/common/SelectInput.vue");
+		expect(source).toMatch(/<button[^>]*class="[^"]*min-h-\[44px\] sm:h-7[^"]*"/);
+	});
+
 	it("hides the F4 badge below sm and exposes clear search for empty matches", () => {
 		const source = readSource("src/components/sale/ItemsSelector.vue");
 		expect(source).toMatch(/<kbd class="hidden sm:inline-flex[^>]*>F4<\/kbd>/);

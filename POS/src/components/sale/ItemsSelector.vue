@@ -822,6 +822,7 @@
 						<tr
 							v-for="(item, index) in displayedItems"
 							:key="item.item_code"
+							:data-item-code="item.item_code"
 							@touchstart.passive="getOptimizedClickHandler(item).touchstart"
 							@touchmove.passive="getOptimizedClickHandler(item).touchmove"
 							@touchend.passive="getOptimizedClickHandler(item).touchend"
