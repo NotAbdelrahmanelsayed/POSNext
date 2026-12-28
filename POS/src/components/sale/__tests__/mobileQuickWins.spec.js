@@ -20,7 +20,7 @@ describe("mobile quick wins", () => {
 
 	it("uses a 44px mobile select trigger and retains its desktop height", () => {
 		const source = readSource("src/components/common/SelectInput.vue");
-		expect(source).toMatch(/<button[^>]*class="[^"]*min-h-\[44px\] sm:h-7[^"]*"/);
+		expect(source).toMatch(/<button[^>]*class="[^"]*min-h-\[44px\] sm:min-h-0 sm:h-7[^"]*"/);
 	});
 
 	it("hides the F4 badge below sm and exposes clear search for empty matches", () => {
