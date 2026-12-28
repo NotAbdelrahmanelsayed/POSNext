@@ -33,7 +33,7 @@
 				@click="emit('pay-other')"
 				data-testid="open-payment-btn"
 			>
-				{{ __("Other payment") }}
+				{{ __("Payment methods") }}
 			</button>
 
 			<button
@@ -44,7 +44,7 @@
 				@click="emit('pay-cash')"
 				data-testid="quick-cash-btn"
 			>
-				{{ busy ? __("Processing...") : __("Pay cash") }}
+				{{ busy ? __("Processing...") : __("Cash sale") }}
 			</button>
 		</div>
 	</div>

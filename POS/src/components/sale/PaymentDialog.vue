@@ -993,7 +993,7 @@
 									</svg>
 									<span
 										:class="['font-bold text-green-600', dynamicTextSize.body]"
-										>{{ __("Fully Paid") }}</span
+										>{{ __("Amount covered") }}</span
 									>
 								</div>
 							</div>

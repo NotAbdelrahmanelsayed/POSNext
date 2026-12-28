@@ -1746,10 +1746,10 @@
 							: 'bg-blue-600 shadow-sm active:bg-blue-700 disabled:opacity-60',
 					]"
 				>
-					{{ quickSaleBusy ? __("Processing...") : __("Pay cash") }}
+					{{ quickSaleBusy ? __("Processing...") : __("Cash sale") }}
 				</button>
 
-				<!-- Phone Secondary: Other payment (one-tap non-cash dialog) -->
+				<!-- Phone Secondary: Payment methods (one-tap non-cash dialog) -->
 				<button
 					v-if="items.length > 0"
 					type="button"
@@ -1758,7 +1758,7 @@
 					:disabled="quickSaleBusy"
 					class="flex-shrink-0 min-h-[48px] px-3 rounded-xl border border-blue-600 bg-white text-blue-700 text-sm font-semibold active:bg-blue-50 disabled:opacity-60 whitespace-nowrap touch-manipulation flex items-center justify-center"
 				>
-					{{ __("Other payment") }}
+					{{ __("Payment methods") }}
 				</button>
 
 				<!-- Phone Smaller Secondary: Hold order -->
