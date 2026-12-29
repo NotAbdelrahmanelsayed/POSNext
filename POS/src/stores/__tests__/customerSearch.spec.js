@@ -203,4 +203,14 @@ describe("locale-neutral phone search normalization", () => {
 	])("normalizes %s", (input, expected) => {
 		expect(normalizePhoneSearch(input)).toBe(expected);
 	});
+	it.each(["Studio 54", "alice123@example.com", "CUST-00042"])("preserves non-phone query %s", (input) => {
+		expect(normalizePhoneSearch(input)).toBe(input);
+	});
+	it.each([
+		["+20 100-555-1234", "201005551234"],
+		["0044 (20) 7946 0958", "442079460958"],
+		["010 555 1234", "0105551234"],
+	])("normalizes phone query %s", (input, expected) => {
+		expect(normalizePhoneSearch(input)).toBe(expected);
+	});
 });

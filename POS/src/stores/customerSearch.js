@@ -10,15 +10,17 @@ const log = logger.create("CustomerSearch");
 
 /** Normalize international phone input without assuming a country code. */
 export function normalizePhoneSearch(value) {
-	let normalized = String(value ?? "").trim().replace(/[\s().-]/g, "");
+	const trimmed = String(value ?? "").trim();
+	if (!/^\+?[\d\s().-]+$/.test(trimmed)) return trimmed;
+	let normalized = trimmed.replace(/[\s().-]/g, "");
+	if (normalized.startsWith("00")) normalized = `+${normalized.slice(2)}`;
 	if (normalized.startsWith("+")) normalized = normalized.slice(1);
-	else if (normalized.startsWith("00")) normalized = normalized.slice(2);
-	return normalized.replace(/\D/g, "");
+	return normalized.length >= 3 ? normalized : trimmed;
 }
 
 function findCachedPhoneMatches(term, customers, limit) {
 	const phoneTerm = normalizePhoneSearch(term);
-	if (phoneTerm.length < 2 || !/^\+?[\d\s().-]+$/.test(String(term).trim())) return [];
+	if (phoneTerm.length < 3 || !/^\+?[\d\s().-]+$/.test(String(term).trim())) return [];
 	return customers.filter((customer) => {
 		const phone = normalizePhoneSearch(customer.mobile_no || customer.phone);
 		return phone && phone.includes(phoneTerm);
@@ -161,7 +163,7 @@ export const useCustomerSearchStore = defineStore("customerSearch", () => {
 			if (!isOffline()) {
 				const response = await call("pos_next.api.customers.get_customers", {
 					pos_profile: profile,
-					search_term: normalizePhoneSearch(trimmedTerm) || trimmedTerm,
+					search_term: normalizePhoneSearch(trimmedTerm),
 					limit: safeLimit,
 				});
 				if (requestId !== activeRequestId) return [];

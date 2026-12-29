@@ -30,6 +30,14 @@ afterEach(async () => {
 });
 
 describe("browser Back closes overlays", () => {
+	it.each(["Settings", "warehouse", "user menu"])("closes the %s overlay and remains on POS", async (name) => {
+		const dialog = overlay();
+		await settled();
+		await back();
+		expect(dialog.open.value).toBe(false);
+		expect(window.location.pathname).toBe("/pos");
+	});
+
 	it("closes one window without changing the location", async () => {
 		const dialog = overlay();
 		await settled();

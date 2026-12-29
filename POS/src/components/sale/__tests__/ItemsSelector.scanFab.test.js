@@ -10,6 +10,7 @@ vi.hoisted(() => {
 
 import ItemsSelector from "../ItemsSelector.vue";
 import { usePOSUIStore } from "@/stores/posUI";
+import { useItemSearchStore } from "@/stores/itemSearch";
 import { SCAN_FAB_LEFT_KEY } from "@/utils/phoneLayout";
 
 vi.mock("frappe-ui", () => ({
@@ -90,7 +91,7 @@ vi.mock("@/stores/posSettings", async () => {
 			isLoaded: ref(true),
 			defaultScannerEnabled: ref(false),
 			defaultAutoAddEnabled: ref(false),
-			company: ref("Raff Store"),
+			company: ref("Main Store"),
 		})),
 	};
 });
@@ -214,23 +215,40 @@ describe("ItemsSelector phone camera/scan FAB", () => {
 		expect(w.find('button[aria-label="Scan with camera"]').exists()).toBe(false);
 	});
 
-	it("calls the same barcode scan action and does not autofocus search on phone", async () => {
+	it("opens the camera scanner, decodes a barcode, and releases camera tracks on close", async () => {
 		const w = mountSelector();
-		const searchInput = w.find("#item-search").element;
-		const focusSpy = vi.spyOn(searchInput, "focus");
-
+		const itemStore = useItemSearchStore();
+		const barcodeLookup = vi.spyOn(itemStore, "searchByBarcode");
+		const track = { stop: vi.fn() };
+		const stream = { getTracks: () => [track] };
+		Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: vi.fn().mockResolvedValue(stream) } });
+		let detect;
+		let frameCallback;
+		window.BarcodeDetector = class { constructor() { detect = vi.fn().mockResolvedValue([{ rawValue: "123456" }]); } detect(...args) { return detect(...args); } };
+		window.requestAnimationFrame = vi.fn((callback) => { frameCallback = callback; return 1; });
+		window.cancelAnimationFrame = vi.fn();
+		vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
 		const fab = w.find('button[aria-label="Scan with camera"]');
-		expect(w.vm.scannerEnabled).toBe(false);
-
 		await fab.trigger("click");
 		await nextTick();
-		expect(w.vm.scannerEnabled).toBe(true);
-		expect(fab.attributes("aria-pressed")).toBe("true");
+		expect(w.find('[data-testid="camera-scanner"]').exists()).toBe(true);
+		frameCallback();
+		await vi.waitFor(() => expect(barcodeLookup).toHaveBeenCalledWith("123456"));
+		expect(track.stop).toHaveBeenCalledOnce();
+		expect(w.find('[data-testid="camera-scanner"]').exists()).toBe(false);
+	});
 
-		await fab.trigger("click");
+	it("releases active camera tracks when unmounted", async () => {
+		const track = { stop: vi.fn() };
+		Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }) } });
+		window.BarcodeDetector = class { detect = vi.fn().mockResolvedValue([]); };
+		window.requestAnimationFrame = vi.fn(() => 1);
+		vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+		const w = mountSelector();
+		await w.find('[data-testid="phone-camera-scan-fab"]').trigger("click");
 		await nextTick();
-		expect(w.vm.scannerEnabled).toBe(false);
-		expect(fab.attributes("aria-pressed")).toBe("false");
+		w.unmount();
+		expect(track.stop).toHaveBeenCalledOnce();
 	});
 
 	it("places the FAB on physical left when pos-scan-fab-left is enabled (unaffected by RTL)", () => {

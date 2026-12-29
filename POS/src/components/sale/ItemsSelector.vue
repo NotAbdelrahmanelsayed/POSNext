@@ -1024,9 +1024,9 @@
 		type="button"
 		data-testid="phone-camera-scan-fab"
 		:aria-label="__('Scan with camera')"
-		:aria-pressed="scannerEnabled ? 'true' : 'false'"
-		@click="toggleBarcodeScanner"
-		:class="['fixed z-40 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg touch-manipulation active:scale-95', scannerEnabled ? 'bg-green-600' : 'bg-blue-600']"
+		:aria-pressed="cameraScannerOpen ? 'true' : 'false'"
+		@click="toggleCameraScanner"
+		:class="['fixed z-40 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg touch-manipulation active:scale-95', cameraScannerOpen ? 'bg-green-600' : 'bg-blue-600']"
 		:style="scanFabStyle"
 	>
 		<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -1034,6 +1034,11 @@
 			<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
 		</svg>
 	</button>
+	<div v-if="cameraScannerOpen" class="fixed inset-0 z-[70] bg-black/90 flex flex-col items-center justify-center p-4" data-testid="camera-scanner">
+		<video ref="cameraVideo" class="max-h-[70vh] w-full rounded-lg object-contain" autoplay playsinline muted data-testid="camera-video"></video>
+		<p class="mt-4 text-white" role="status">{{ cameraScannerError || __('Point the camera at a barcode') }}</p>
+		<button type="button" class="mt-4 min-h-[44px] rounded bg-white px-5 text-gray-900" data-testid="camera-close" @click="closeCameraScanner">{{ __('Close camera') }}</button>
+	</div>
 
 	<!-- Warehouse Availability Dialog -->
 	<WarehouseAvailabilityDialog
@@ -1072,6 +1077,7 @@ import { checkItemPrice, isItemMissingPrice } from "@/utils/priceValidator";
 import { shouldValidateItemStock } from "@/utils/stockValidator";
 import { shouldShowScanFab, useScanFabPosition } from "@/utils/phoneLayout";
 import { usePOSUIStore } from "@/stores/posUI";
+import { useBackToClose } from "@/composables/useBackToClose";
 
 const props = defineProps({
 	posProfile: String,
@@ -1156,6 +1162,50 @@ const {
 	isAnyDialogOpen,
 });
 
+async function toggleCameraScanner() {
+	if (cameraScannerOpen.value) return closeCameraScanner();
+	cameraScannerError.value = "";
+	cameraScannerOpen.value = true;
+	try {
+		if (!navigator.mediaDevices?.getUserMedia || !("BarcodeDetector" in window)) throw new Error("Camera barcode scanning is unavailable in this browser.");
+		cameraDetector = new window.BarcodeDetector();
+		cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+		await nextTick();
+		if (!cameraScannerOpen.value) return closeCameraScanner();
+		cameraVideo.value.srcObject = cameraStream;
+		await cameraVideo.value.play();
+		const detect = async () => {
+			if (!cameraScannerOpen.value || !cameraVideo.value) return;
+			try {
+				const codes = await cameraDetector.detect(cameraVideo.value);
+				if (codes[0]?.rawValue) {
+					const barcode = codes[0].rawValue;
+					closeCameraScanner();
+					try {
+						const item = await itemStore.searchByBarcode(barcode);
+						if (item) selectItem(item);
+						else showWarning(__("No item matches «{0}». Search by name or scan the barcode again.", [barcode]));
+					} catch (error) { showWarning(error?.message || __("Barcode lookup failed")); }
+					return;
+				}
+			} catch { /* Continue scanning after a transient decode failure. */ }
+			cameraFrame = requestAnimationFrame(detect);
+		};
+		cameraFrame = requestAnimationFrame(detect);
+	} catch (error) {
+		cameraScannerError.value = error?.message || __("Could not open the camera");
+	}
+}
+
+function closeCameraScanner() {
+	cameraScannerOpen.value = false;
+	if (cameraFrame) cancelAnimationFrame(cameraFrame);
+	cameraFrame = 0;
+	for (const track of cameraStream?.getTracks?.() || []) track.stop();
+	cameraStream = null;
+	if (cameraVideo.value) cameraVideo.value.srcObject = null;
+}
+
 // Keyboard-highlighted result: the parent's prop wins, else the search composable's
 const activeHighlightCode = computed(
 	() => props.highlightedCode ?? searchHighlightedCode.value ?? null
@@ -1171,6 +1221,14 @@ const skipPageReset = ref(false); // Skip page reset when navigating via paginat
 
 // Warehouse availability dialog state
 const showWarehouseDialog = ref(false);
+const cameraScannerOpen = ref(false);
+const cameraScannerError = ref("");
+const cameraVideo = ref(null);
+let cameraStream = null;
+let cameraFrame = 0;
+let cameraDetector = null;
+useBackToClose(cameraScannerOpen, closeCameraScanner);
+useBackToClose(showWarehouseDialog, () => { showWarehouseDialog.value = false; });
 const warehouseDialogItem = ref(null);
 
 // Infinite scroll refs
@@ -1408,6 +1466,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	closeCameraScanner();
 	// Cleanup background sync when component unmounts
 	itemStore.cleanup();
 
