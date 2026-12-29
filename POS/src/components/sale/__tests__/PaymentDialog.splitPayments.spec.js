@@ -57,6 +57,19 @@ async function openDialog(props = {}) {
 	return wrapper;
 }
 
+async function enterMobileAmount(amount) {
+	await nextTick();
+	const input = wrapper.get('input[placeholder="Custom"]');
+	await input.setValue(String(amount));
+	const addButton = wrapper.findAll('button').find((button) => button.text().trim() === 'Add');
+	await addButton.trigger('click');
+	await nextTick();
+}
+
+function submitButton() {
+	return wrapper.findAll('button').find((button) => button.text().includes('Complete Payment'));
+}
+
 afterEach(() => {
 	wrapper?.unmount();
 	wrapper = null;
@@ -82,16 +95,19 @@ describe("PaymentDialog split payments", () => {
 		state.paymentMethods = [method("Cash"), method("Card", "Bank")];
 		state.lastSelectedMethod = state.paymentMethods[0];
 
-		await state.addCustomPayment(state.paymentMethods[0], 40);
+		await enterMobileAmount(40);
 		await nextTick();
 		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("Remaining:");
 		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("60.00");
 
-		await state.addCustomPayment(state.paymentMethods[1], 60);
+		state.lastSelectedMethod = state.paymentMethods[1];
+		await enterMobileAmount(60);
 		await nextTick();
 		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toBe("Amount covered");
 
-		state.paymentEntries = [{ mode_of_payment: "Cash", amount: 105 }];
+		state.clearAll();
+		state.lastSelectedMethod = state.paymentMethods[0];
+		await enterMobileAmount(105);
 		await nextTick();
 		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("Change:");
 		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("5.00");
@@ -103,15 +119,47 @@ describe("PaymentDialog split payments", () => {
 		const state = wrapper.vm.$.setupState;
 		state.paymentMethods = [method("Card", "Bank")];
 		state.lastSelectedMethod = state.paymentMethods[0];
-		await state.addCustomPayment(state.paymentMethods[0], 40);
 		await nextTick();
 		expect(state.paymentEntries).toHaveLength(0);
 		expect(state.canComplete).toBe(false);
+		expect(submitButton().element.disabled).toBe(true);
 		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("Remaining:");
 
-		await state.addCustomPayment(state.paymentMethods[0], 100);
+		const payButton = wrapper.findAll('button').find((button) => button.text().includes("Pay"));
+		await payButton.trigger("click");
 		await nextTick();
 		expect(state.paymentEntries).toHaveLength(1);
 		expect(state.canComplete).toBe(true);
+		expect(submitButton().element.disabled).toBe(false);
+	});
+
+	it("shows applied write-off feedback and enables submit when it covers the balance", async () => {
+		await openDialog({ allowWriteOff: true, writeOffLimit: 2 });
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [method("Cash")];
+		state.lastSelectedMethod = state.paymentMethods[0];
+		await enterMobileAmount(98);
+		expect(submitButton().element.disabled).toBe(true);
+
+		state.applyWriteOff = true;
+		await nextTick();
+		const feedback = wrapper.get('[data-testid="payment-live-result"]').text();
+		expect(feedback).toContain("Write-off applied:");
+		expect(feedback).toContain("2.00");
+		expect(feedback).not.toContain("Remaining:");
+		expect(state.effectiveRemainingAmount).toBe(0);
+		expect(submitButton().element.disabled).toBe(false);
+	});
+
+	it("disables submit for non-cash overpayment in exact amount mode", async () => {
+		settingsMock.useExactAmount = true;
+		await openDialog();
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [method("Card", "Bank")];
+		state.lastSelectedMethod = state.paymentMethods[0];
+		await state.addCustomPayment(state.paymentMethods[0], 101);
+		await nextTick();
+		expect(state.paymentEntries).toHaveLength(0);
+		expect(submitButton().element.disabled).toBe(true);
 	});
 });

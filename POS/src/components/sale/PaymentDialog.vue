@@ -1116,7 +1116,8 @@
 								@click="clearAll"
 								:class="[
 									'text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors',
-								'min-h-11 min-w-11 inline-flex items-center justify-center',
+									isMobileView ? 'min-h-11 min-w-11' : '',
+									'inline-flex items-center justify-center',
 								]"
 								:title="__('Clear all payments')"
 							>
@@ -1446,7 +1447,14 @@
 							<bdi>{{ formatCurrency(changeAmount) }}</bdi>
 						</template>
 						<template v-else-if="paymentResultKind === 'remaining'">
-							{{ __("Remaining:") }} <bdi>{{ formatCurrency(remainingAmount) }}</bdi>
+							<template v-if="effectiveRemainingAmount > 0">
+								{{ __("Remaining:") }}
+								<bdi>{{ formatCurrency(effectiveRemainingAmount) }}</bdi>
+							</template>
+							<template v-else-if="writeOffAmount > 0">
+								{{ __("Write-off applied:") }}
+								<bdi>{{ formatCurrency(writeOffAmount) }}</bdi>
+							</template>
 						</template>
 						<template v-else>{{ __("Amount covered") }}</template>
 					</div>
@@ -1534,7 +1542,7 @@
 									:class="[
 										'font-semibold rounded transition-all flex-shrink-0',
 										isSmallMobile
-										? 'h-11 px-2 text-[10px]'
+										? 'h-11 min-w-11 px-2 text-[10px]'
 										: 'h-11 px-3 text-xs',
 										(isExactAmountModeActive &&
 											!isCashPaymentMethod(lastSelectedMethod)) ||
