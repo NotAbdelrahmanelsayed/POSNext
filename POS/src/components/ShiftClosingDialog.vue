@@ -1300,6 +1300,7 @@ import {
 	canSubmitClosingAmounts,
 	DEFAULT_CASH_DENOMINATIONS,
 	denominationClosingAmount,
+	initializeClosingPayments,
 	isCashPayment,
 } from "../utils/shiftAmountHelpers";
 import { eodPrintFailureMessage, printEODReport } from "../utils/printEod";
@@ -1406,14 +1407,9 @@ async function loadClosingData() {
 
 		// Make payment_reconciliation reactive
 		if (data.payment_reconciliation) {
-			data.payment_reconciliation = data.payment_reconciliation.map((payment) =>
-				reactive({
-					...payment,
-					closing_amount: payment.closing_amount ?? (isCashPayment(payment) ? "" : 0),
-					difference: 0,
-					_touched: !isCashPayment(payment) || payment.closing_amount != null,
-				})
-			);
+			data.payment_reconciliation = initializeClosingPayments(
+				data.payment_reconciliation,
+			).map((payment) => reactive({ ...payment, difference: 0 }));
 
 			// Calculate initial differences
 			data.payment_reconciliation.forEach((payment) => {

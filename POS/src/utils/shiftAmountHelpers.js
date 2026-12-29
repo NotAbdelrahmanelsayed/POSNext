@@ -1,9 +1,22 @@
 export const DEFAULT_CASH_DENOMINATIONS = [1, 2, 5, 10, 20, 50, 100, 200, 500]
 
 export function isCashPayment(payment) {
-	return String(payment?.mode_of_payment || "")
-		.toLowerCase()
-		.includes("cash")
+	return payment?.payment_type === "Cash" || payment?.type === "Cash"
+}
+
+// Currency fields serialized by Frappe default to 0.0. Treat those values as
+// unconfirmed until the cashier enters an amount, including for non-cash rows.
+export function initializeClosingPayments(payments) {
+	return (payments || []).map((payment) => {
+		const amount = payment.closing_amount
+		const hasSavedCount =
+			amount !== null && amount !== undefined && amount !== "" && Number(amount) !== 0
+		return {
+			...payment,
+			closing_amount: hasSavedCount ? amount : "",
+			_touched: Boolean(hasSavedCount),
+		}
+	})
 }
 
 export function isValidClosingCount(value) {
