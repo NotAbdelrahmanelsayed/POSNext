@@ -197,6 +197,7 @@ describe("ShiftOpeningDialog", () => {
 			expect(wrapper.text()).toContain("Opened at: 2026-01-02 10:30:00");
 			expect(wrapper.text()).not.toContain("SECRET-SHIFT");
 			expect(wrapper.findAll("input")).toHaveLength(0);
+			expect(wrapper.find('[data-testid="open-shift-empty-drawer"]').exists()).toBe(false);
 			expect(button("Join Shift")).toBeTruthy();
 			await click("Join Shift");
 

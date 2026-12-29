@@ -163,6 +163,17 @@
 								{{ __("No payment methods configured for this POS Profile") }}
 							</p>
 						</div>
+
+						<Button
+							v-if="canStartWithEmptyDrawer"
+							data-testid="open-shift-empty-drawer"
+							variant="subtle"
+							class="min-h-[44px] w-full"
+							:disabled="createShiftResource.loading || joiningExistingShift"
+							@click="startWithEmptyDrawer"
+						>
+							{{ __("ابدأ والدرج فارغ") }}
+						</Button>
 					</div>
 
 					<div v-if="dialogDataResource.error" class="rounded-md bg-red-50 p-4">
@@ -396,6 +407,16 @@ const selectedProfileOpenShift = computed(() => {
 	);
 });
 
+const joiningExistingShift = computed(() => !!selectedProfileOpenShift.value);
+const canStartWithEmptyDrawer = computed(
+	() =>
+		step.value === 2 &&
+		!dialogDataResource.value.loading &&
+		!joiningExistingShift.value &&
+		paymentMethods.value.length === 1 &&
+		paymentMethods.value[0].mode_of_payment === "Cash"
+);
+
 // Watch dialog open state
 // Use { immediate: true } to ensure initDialog runs even when
 // the component mounts with open already true (e.g., after logout with dialog open)
@@ -555,6 +576,12 @@ async function openShift() {
 			}
 		}
 	}
+}
+
+function startWithEmptyDrawer() {
+	if (!canStartWithEmptyDrawer.value || createShiftResource.value.loading) return;
+	openingBalances.value.Cash = 0;
+	openShift();
 }
 
 useDialogSubmit({

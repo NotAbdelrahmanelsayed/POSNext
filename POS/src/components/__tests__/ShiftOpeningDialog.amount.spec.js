@@ -34,8 +34,13 @@ vi.mock("frappe-ui", async () => {
 		createResource: ({ url }) => {
 			const resource = reactive({ data: null, loading: false, error: null });
 			const fetch = async (params) => {
-				resource.data = await server[url](params);
-				return resource.data;
+				resource.loading = true;
+				try {
+					resource.data = await server[url](params);
+					return resource.data;
+				} finally {
+					resource.loading = false;
+				}
 			};
 			const reset = () => Object.assign(resource, { data: null, error: null });
 			return Object.assign(resource, { fetch, submit: fetch, reload: fetch, reset });
@@ -130,6 +135,36 @@ describe("ShiftOpeningDialog opening amount", () => {
 		expect(server[CREATE].mock.calls[0][0].balance_details).toEqual([
 			{ mode_of_payment: "Cash", opening_amount: 250.5 },
 		]);
+	});
+
+	it("starts with an empty drawer through the normal open shift submit", async () => {
+		await openBalanceStep();
+		const emptyDrawerButton = wrapper.find('[data-testid="open-shift-empty-drawer"]');
+		expect(emptyDrawerButton.exists()).toBe(true);
+		expect(emptyDrawerButton.element.className).toContain("min-h-[44px]");
+		await emptyDrawerButton.trigger("click");
+		await flushPromises();
+
+		expect(server[CREATE]).toHaveBeenCalledTimes(1);
+		expect(server[CREATE].mock.calls[0][0].balance_details).toEqual([
+			{ mode_of_payment: "Cash", opening_amount: 0 },
+		]);
+	});
+
+	it("disables the empty drawer action while submitting", async () => {
+		let resolveCreate;
+		server[CREATE] = vi.fn(
+			() => new Promise((resolve) => {
+				resolveCreate = resolve;
+			})
+		);
+		await openBalanceStep();
+		const emptyDrawerButton = wrapper.find('[data-testid="open-shift-empty-drawer"]');
+		await emptyDrawerButton.trigger("click");
+
+		expect(emptyDrawerButton.attributes("disabled")).toBeDefined();
+		resolveCreate({});
+		await flushPromises();
 	});
 
 	it.each(Object.keys(submitWith))("does not send an unreadable amount with %s", async (way) => {
