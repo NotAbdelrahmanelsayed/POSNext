@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 import { flushPromises, mount } from "@vue/test-utils";
+import { nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({}));
@@ -182,6 +183,39 @@ describe.each([
 		await flushPromises();
 
 		expect(sent).toEqual([{ Cash: 250.5, Card: 40.25, Bank: 0, Wallet: 0 }]);
+	});
+
+	it("keeps the optional banknote counter collapsed by default", async () => {
+		await openDialog();
+
+		const disclosure = wrapper.find("details");
+		if (!hideExpected) {
+			expect(disclosure.exists()).toBe(false);
+			return;
+		}
+		expect(disclosure.exists()).toBe(true);
+		expect(disclosure.element.open).toBe(false);
+	});
+
+	it("sums banknote counts and uses the total through the normal submit flow", async () => {
+		await openDialog();
+		if (!hideExpected) return;
+		const disclosure = wrapper.find("details");
+		disclosure.element.open = true;
+		await nextTick();
+
+		for (const [denomination, count] of [[200, 2], [50, 1], [10, 3], [1, 2]]) {
+			const input = wrapper.find(`input[aria-label="Count ${denomination} banknotes"]`);
+			input.element.value = String(count);
+			await input.trigger("input");
+		}
+		expect(disclosure.text()).toContain("المجموع: 482.00");
+
+		await button("استخدام المجموع").trigger("click");
+		expect(field("Cash").element.value).toBe("482.00");
+		await button("Close Shift").trigger("click");
+		await flushPromises();
+		expect(sent).toEqual([{ Cash: 482, Card: 0, Bank: 0, Wallet: 0 }]);
 	});
 
 	it("shows the drawer label, formatted opening time, and profile fallback", async () => {
