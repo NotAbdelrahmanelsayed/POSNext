@@ -66,10 +66,23 @@ describe("payment window Back", () => {
 
 	it("closes through the X model path and never submits a payment", async () => {
 		await openPayment();
+		expect(wrapper.get('[data-testid="payment-dialog"]').exists()).toBe(true);
 		window.history.back();
 		await vi.waitFor(() => expect(wrapper.emitted("update:modelValue")).toEqual([[false]]));
 		expect(wrapper.emitted("payment-completed")).toBeUndefined();
 		expect(window.location.pathname).toBe("/pos");
+	});
+
+	it("labels a fully covered amount before payment submission", async () => {
+		await openPayment();
+		const state = wrapper.vm.$.setupState;
+		state.lastSelectedMethod = { mode_of_payment: "Cash", type: "Cash" };
+		state.paymentEntries = [{ mode_of_payment: "Cash", amount: 100 }];
+		await nextTick();
+
+		expect(wrapper.text()).toContain("Amount covered");
+		expect(wrapper.text()).not.toContain("Fully Paid");
+		expect(wrapper.emitted("payment-completed")).toBeUndefined();
 	});
 
 	it("refuses Back while submitting and can close after submission finishes", async () => {
