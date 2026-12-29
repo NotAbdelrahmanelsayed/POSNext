@@ -1066,6 +1066,7 @@
 					<!-- Close Shift -->
 					<button
 						type="button"
+						data-testid="close-shift-btn"
 						@click="$emit('close-shift')"
 						class="flex flex-col items-center justify-center p-3 sm:p-4 bg-white border border-gray-200 rounded-lg hover:border-orange-300 hover:bg-orange-50 active:bg-orange-100 transition-colors shadow-sm hover:shadow touch-manipulation group"
 						:title="__('Close current shift')"
@@ -1560,7 +1561,7 @@
 										v-if="!(item.has_serial_no && item.serial_no)"
 										type="button"
 										@click.stop="openEditDialog(item)"
-										class="inline-flex items-center justify-center w-11 h-11 rounded-md border border-gray-200 bg-gray-50 text-gray-700 hover:bg-blue-50 hover:text-blue-600 active:bg-blue-100 transition-colors flex-shrink-0 touch-manipulation"
+										class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 w-11 h-11 sm:w-auto sm:h-auto rounded-md border border-gray-200 bg-gray-50 text-gray-700 hover:bg-blue-50 hover:text-blue-600 active:bg-blue-100 transition-colors flex-shrink-0 touch-manipulation"
 										:aria-label="__('Discount')"
 										:title="__('Discount')"
 									>
@@ -1736,6 +1737,7 @@
 				<button
 					type="button"
 					@click="$emit('pay-cash')"
+					data-testid="quick-cash-btn"
 					:disabled="items.length === 0 || quickSaleBusy"
 					:aria-busy="quickSaleBusy ? 'true' : 'false'"
 					:class="[
@@ -1745,18 +1747,19 @@
 							: 'bg-blue-600 shadow-sm active:bg-blue-700 disabled:opacity-60',
 					]"
 				>
-					{{ quickSaleBusy ? __("Processing...") : __("Pay cash") }}
+					{{ quickSaleBusy ? __("Processing...") : __("Cash sale") }}
 				</button>
 
-				<!-- Phone Secondary: Other payment (one-tap non-cash dialog) -->
+				<!-- Phone Secondary: Payment methods (one-tap non-cash dialog) -->
 				<button
 					v-if="items.length > 0"
 					type="button"
 					@click="$emit('pay-other')"
+					data-testid="open-payment-btn"
 					:disabled="quickSaleBusy"
 					class="flex-shrink-0 min-h-[48px] px-3 rounded-xl border border-blue-600 bg-white text-blue-700 text-sm font-semibold active:bg-blue-50 disabled:opacity-60 whitespace-nowrap touch-manipulation flex items-center justify-center"
 				>
-					{{ __("Other payment") }}
+					{{ __("Payment methods") }}
 				</button>
 
 				<!-- Phone Smaller Secondary: Hold order -->
@@ -1777,6 +1780,7 @@
 				<button
 					type="button"
 					@click="handleProceedToPayment"
+					data-testid="open-payment-btn"
 					:disabled="items.length === 0"
 					:class="[
 						'flex-1 py-2.5 px-3 rounded-lg font-bold text-xs text-white transition-all flex items-center justify-center touch-manipulation',

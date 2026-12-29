@@ -2,6 +2,7 @@
 	<Dialog v-model="open" :options="{ title: __('Close POS Shift'), size: '4xl' }">
 		<template #body-content>
 			<div
+				data-testid="shift-close-dialog"
 				class="flex flex-col gap-3 md:gap-6 max-h-[calc(100dvh-13rem)] overflow-y-auto sm:max-h-none sm:overflow-visible"
 			>
 				<div v-if="closingDataResource.loading" class="text-center py-8 md:py-12">
@@ -1234,7 +1235,7 @@
 						v-if="!canSubmit && closingData && !showSuccessReport"
 						class="text-xs text-yellow-600 font-medium"
 					>
-						{{ __("Please enter all closing amounts") }}
+						{{ validationMessage }}
 					</div>
 					<div v-if="showSuccessReport" class="text-xs text-green-600 font-medium">
 						{{ __("✓ Shift closed successfully") }}
@@ -1263,7 +1264,7 @@
 							v-if="!canSubmit && closingData && !showSuccessReport"
 							class="hidden sm:block text-xs md:text-sm text-yellow-600 font-medium text-end"
 						>
-							{{ __("Please enter all closing amounts") }}
+							{{ validationMessage }}
 						</div>
 
 						<!-- Success message (shown in report view, desktop) -->
@@ -1287,6 +1288,7 @@
 							variant="solid"
 							theme="blue"
 							@click="submitClosing"
+							data-testid="shift-close-submit"
 							:loading="closingDataResource.loading || submitResource.loading || submitting"
 							:disabled="!canSubmit"
 							class="flex-1 sm:flex-none min-h-[44px] sm:min-h-0"
@@ -1438,9 +1440,10 @@ async function loadClosingData() {
 			data.payment_reconciliation = data.payment_reconciliation.map((payment) =>
 				reactive({
 					...payment,
-					closing_amount: payment.closing_amount ?? 0,
+					closing_amount:
+						payment.closing_amount ?? (isCashPayment(payment) ? "" : 0),
 					difference: 0,
-					_touched: true,
+					_touched: !isCashPayment(payment) || payment.closing_amount != null,
 				})
 			);
 
@@ -1484,6 +1487,29 @@ function handleAmountFocus(event) {
 	scrollInputIntoViewOnPhone(event?.target);
 }
 
+function isCashPayment(payment) {
+	return String(payment.mode_of_payment || "").trim().toLowerCase() === "cash";
+}
+
+const validationMessage = computed(() => {
+	const missingCash = closingData.value?.payment_reconciliation?.some(
+		(payment) => isCashPayment(payment) && !isValidCount(payment.closing_amount)
+	);
+	return missingCash
+		? __("Enter the counted cash amount to close the shift")
+		: __("Please enter all closing amounts");
+});
+
+function isValidCount(value) {
+	return (
+		value !== null &&
+		value !== undefined &&
+		value !== "" &&
+		Number.isFinite(Number(value)) &&
+		Number(value) >= 0
+	);
+}
+
 const canSubmit = computed(() => {
 	if (!closingData.value || !closingData.value.payment_reconciliation) return false;
 
@@ -1491,9 +1517,11 @@ const canSubmit = computed(() => {
 	return closingData.value.payment_reconciliation.every(
 		(payment) =>
 			payment._touched &&
-			payment.closing_amount !== null &&
-			payment.closing_amount !== undefined &&
-			payment.closing_amount !== ""
+			(isCashPayment(payment)
+				? isValidCount(payment.closing_amount)
+				: payment.closing_amount !== null &&
+				  payment.closing_amount !== undefined &&
+				  payment.closing_amount !== "")
 	);
 });
 

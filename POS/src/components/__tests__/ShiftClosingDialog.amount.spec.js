@@ -251,6 +251,7 @@ describe.each([
 
 	it("keeps an idle method in place while its amount is typed", async () => {
 		await openDialog();
+		await type("Cash", "0");
 		await button("Other payment methods").trigger("click");
 		const order = () => wrapper.findAll("input").map((el) => el.attributes("aria-label"));
 		const before = order();
@@ -273,7 +274,18 @@ describe.each([
 
 		expect(sent).toEqual([]);
 		expect(button("Close Shift").attributes("disabled")).toBeDefined();
-		expect(wrapper.text()).toContain("Please enter all closing amounts");
+		expect(wrapper.text()).toContain("Enter the counted cash amount to close the shift");
+	});
+
+	it("blocks closing while the counted cash field is blank", async () => {
+		await openDialog();
+
+		expect(field("Cash").element.value).toBe("");
+		expect(button("Close Shift").attributes("disabled")).toBeDefined();
+		expect(wrapper.text()).toContain("Enter the counted cash amount to close the shift");
+		await button("Close Shift").trigger("click");
+
+		expect(sent).toEqual([]);
 	});
 
 	it("does not close an untouched shift from the keyboard", async () => {
@@ -289,8 +301,11 @@ describe.each([
 		expect(sent).toEqual([]);
 	});
 
-	it("still closes with a zero count on a click", async () => {
+	it("closes when the cashier explicitly types a zero cash count", async () => {
 		await openDialog();
+		expect(wrapper.get('[data-testid="shift-close-dialog"]').exists()).toBe(true);
+		expect(wrapper.get('[data-testid="shift-close-submit"]').exists()).toBe(true);
+		await type("Cash", "0");
 		await button("Close Shift").trigger("click");
 		await flushPromises();
 
