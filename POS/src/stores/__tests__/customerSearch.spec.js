@@ -20,7 +20,7 @@ vi.mock("@/composables/useRealtimeCustomers", () => ({
 	}),
 }));
 
-const { useCustomerSearchStore } = await import("../customerSearch");
+const { normalizeEgyptianPhone, useCustomerSearchStore } = await import("../customerSearch");
 
 describe("customerSearch loadAllCustomers", () => {
 	beforeEach(() => {
@@ -34,5 +34,19 @@ describe("customerSearch loadAllCustomers", () => {
 		await store.loadAllCustomers("P1");
 		expect(call.mock.calls[0][1].modified_since).toBeNull();
 		expect(store.allCustomers.map((c) => c.name)).toEqual(["C1"]);
+	});
+
+	it("normalizes local and ISD-prefixed Egyptian phones and finds formatted partials", () => {
+		expect(normalizeEgyptianPhone("01012345678")).toBe("01012345678");
+		expect(normalizeEgyptianPhone("+201012345678")).toBe("01012345678");
+		expect(normalizeEgyptianPhone("20-1012345678")).toBe("01012345678");
+
+		const store = useCustomerSearchStore();
+		store.allCustomers = [
+			{ name: "C1", customer_name: "Mona", mobile_no: "+20 10-1234-5678" },
+			{ name: "C2", customer_name: "Omar", mobile_no: "01098765432" },
+		];
+		store.searchTerm = "20-101 23";
+		expect(store.filteredCustomers.map((customer) => customer.name)).toEqual(["C1"]);
 	});
 });

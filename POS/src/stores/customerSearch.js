@@ -8,6 +8,13 @@ import { computed, ref } from "vue";
 
 const log = logger.create("CustomerSearch");
 
+export function normalizeEgyptianPhone(value) {
+	const digits = (value || "").replace(/\D/g, "");
+	if (!digits) return "";
+	// Egypt's mobile numbers are commonly stored as 010… or 2010… / +2010….
+	return digits.startsWith("20") && digits[2] === "1" ? `0${digits.slice(2)}` : digits;
+}
+
 export const useCustomerSearchStore = defineStore("customerSearch", () => {
 	// State
 	const allCustomers = ref([]);
@@ -36,6 +43,7 @@ export const useCustomerSearchStore = defineStore("customerSearch", () => {
 			cached = {
 				name: (customer.customer_name || "").toLowerCase(),
 				mobile: (customer.mobile_no || "").toLowerCase(),
+				mobileDigits: normalizeEgyptianPhone(customer.mobile_no),
 				email: (customer.email_id || "").toLowerCase(),
 				id: (customer.name || "").toLowerCase(),
 				// Pre-compute word starts for super fast word matching
@@ -60,6 +68,10 @@ export const useCustomerSearchStore = defineStore("customerSearch", () => {
 		if (cached.mobile === term) return 250;
 		if (cached.mobile.startsWith(term)) return 225;
 		if (cached.mobile.includes(term)) return 150;
+		const phoneTerm = normalizeEgyptianPhone(term);
+		if (phoneTerm && cached.mobileDigits === phoneTerm) return 250;
+		if (phoneTerm && cached.mobileDigits.startsWith(phoneTerm)) return 225;
+		if (phoneTerm && cached.mobileDigits.includes(phoneTerm)) return 150;
 
 		// Email checks
 		if (cached.email.startsWith(term)) return 200;
@@ -114,11 +126,9 @@ export const useCustomerSearchStore = defineStore("customerSearch", () => {
 		// Ultra-fast search with early exit
 		const results = [];
 		const maxResults = 50;
-		let scanned = 0;
 
 		// First pass: Get exact and high-scoring matches ONLY
 		for (const cust of allCustomers.value) {
-			scanned++;
 			const score = quickMatch(term, cust);
 
 			if (score >= 240) {
@@ -129,9 +139,8 @@ export const useCustomerSearchStore = defineStore("customerSearch", () => {
 		}
 
 		// Second pass: Fill remaining slots with lower scores if needed
-		if (results.length < maxResults && scanned < allCustomers.value.length) {
-			for (let i = scanned; i < allCustomers.value.length; i++) {
-				const cust = allCustomers.value[i];
+		if (results.length < maxResults) {
+			for (const cust of allCustomers.value) {
 				const score = quickMatch(term, cust);
 
 				if (score > 0 && score < 240) {
