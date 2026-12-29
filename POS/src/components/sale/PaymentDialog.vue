@@ -874,7 +874,7 @@
 						</div>
 
 						<!-- Payment Status - Two Equal Halves -->
-						<div class="border-t border-gray-200">
+						<div class="hidden lg:block border-t border-gray-200">
 							<div class="grid grid-cols-2 divide-x divide-gray-200">
 								<!-- Paid (Left Half) -->
 								<div
@@ -1116,7 +1116,7 @@
 								@click="clearAll"
 								:class="[
 									'text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors',
-									isSmallMobile ? 'p-1' : 'p-1.5',
+								'min-h-11 min-w-11 inline-flex items-center justify-center',
 								]"
 								:title="__('Clear all payments')"
 							>
@@ -1169,8 +1169,8 @@
 								:class="[
 									'inline-flex items-center rounded-lg border-2 transition-all font-medium select-none touch-none',
 									isSmallMobile
-										? 'gap-0.5 px-1.5 h-7 text-[10px]'
-										: 'gap-1 lg:gap-2 px-2.5 lg:px-4 h-8 text-xs lg:h-11 lg:text-sm',
+									? 'gap-1 px-2 min-h-11 text-xs'
+									: 'gap-1 lg:gap-2 px-2.5 lg:px-4 min-h-11 text-xs lg:text-sm',
 									lastSelectedMethod?.mode_of_payment === method.mode_of_payment
 										? isWalletPaymentMethod(method.mode_of_payment)
 											? 'border-amber-500 bg-amber-50 text-amber-700'
@@ -1242,8 +1242,8 @@
 								:class="[
 									'inline-flex items-center rounded-lg border-2 transition-all font-medium',
 									isSmallMobile
-										? 'gap-0.5 px-1.5 h-7 text-[10px]'
-										: 'gap-1 lg:gap-2 px-2.5 lg:px-4 h-8 text-xs lg:h-11 lg:text-sm',
+									? 'gap-1 px-2 min-h-11 text-xs'
+									: 'gap-1 lg:gap-2 px-2.5 lg:px-4 min-h-11 text-xs lg:text-sm',
 									remainingAmount === 0 || remainingAvailableCredit === 0
 										? 'opacity-50 cursor-not-allowed'
 										: 'cursor-pointer',
@@ -1283,8 +1283,8 @@
 									:class="[
 										'inline-flex items-center rounded-lg border-2 transition-all font-medium select-none',
 										isSmallMobile
-											? 'gap-0.5 px-1.5 h-7 text-[10px]'
-											: 'gap-1 lg:gap-2 px-2.5 lg:px-4 h-8 text-xs lg:h-11 lg:text-sm',
+										? 'gap-1 px-2 min-h-11 text-xs'
+										: 'gap-1 lg:gap-2 px-2.5 lg:px-4 min-h-11 text-xs lg:text-sm',
 										selectedReceivableAccount === acc.name
 											? 'border-blue-500 bg-blue-50 text-blue-700'
 											: 'border-gray-200 bg-white hover:border-blue-400 hover:bg-blue-50 text-gray-700',
@@ -1428,6 +1428,29 @@
 
 					<!-- Mobile Payment Section - Dynamic & Responsive -->
 					<div
+						data-testid="payment-live-result"
+						aria-live="polite"
+						:class="[
+							'lg:hidden rounded-lg px-3 py-2 text-center text-sm font-semibold',
+							paymentResultKind === 'remaining'
+								? 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300'
+								: paymentResultKind === 'change'
+								? allowsOverpayment
+									? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300'
+									: 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300'
+								: 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300',
+						]"
+					>
+						<template v-if="paymentResultKind === 'change'">
+							{{ allowsOverpayment ? __("Change:") : __("Overpayment:") }}
+							<bdi>{{ formatCurrency(changeAmount) }}</bdi>
+						</template>
+						<template v-else-if="paymentResultKind === 'remaining'">
+							{{ __("Remaining:") }} <bdi>{{ formatCurrency(remainingAmount) }}</bdi>
+						</template>
+						<template v-else>{{ __("Amount covered") }}</template>
+					</div>
+					<div
 						class="lg:hidden flex flex-col"
 						:class="isSmallMobile ? 'gap-1' : 'gap-1.5'"
 					>
@@ -1448,7 +1471,7 @@
 									:disabled="isQuickAmountDisabled(amount)"
 									:class="[
 										'font-semibold rounded border transition-colors',
-										isSmallMobile ? 'py-1 text-[10px]' : 'py-1.5 text-xs',
+									isSmallMobile ? 'min-h-11 py-1 text-[10px]' : 'min-h-11 py-1.5 text-xs',
 										isQuickAmountDisabled(amount)
 											? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
 											: 'bg-white border-gray-200 text-gray-700 active:bg-blue-50 active:border-blue-400',
@@ -1490,9 +1513,9 @@
 										"
 										:class="[
 											'w-full border rounded focus:outline-none font-semibold',
-											isSmallMobile
-												? 'h-7 ps-5 pe-1.5 text-xs'
-												: 'h-8 ps-6 pe-2 text-sm',
+										isSmallMobile
+										? 'h-11 ps-5 pe-1.5 text-xs'
+										: 'h-11 ps-6 pe-2 text-sm',
 											isExactAmountModeActive &&
 											!isCashPaymentMethod(lastSelectedMethod)
 												? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
@@ -1511,8 +1534,8 @@
 									:class="[
 										'font-semibold rounded transition-all flex-shrink-0',
 										isSmallMobile
-											? 'h-7 px-2 text-[10px]'
-											: 'h-8 px-3 text-xs',
+										? 'h-11 px-2 text-[10px]'
+										: 'h-11 px-3 text-xs',
 										(isExactAmountModeActive &&
 											!isCashPaymentMethod(lastSelectedMethod)) ||
 										!mobileCustomAmount ||
@@ -2824,6 +2847,12 @@ const remainingAmount = computed(() => {
 const changeAmount = computed(() => {
 	const change = totalPaid.value - roundCurrency(props.grandTotal);
 	return change > 0 ? roundCurrency(change) : 0;
+});
+
+const paymentResultKind = computed(() => {
+	if (changeAmount.value > 0) return "change";
+	if (remainingAmount.value > 0) return "remaining";
+	return "covered";
 });
 
 // ===========================================

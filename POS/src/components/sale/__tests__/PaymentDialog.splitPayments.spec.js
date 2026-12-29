@@ -1,0 +1,117 @@
+/** @vitest-environment jsdom */
+import { mount } from "@vue/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
+import PaymentDialog from "../PaymentDialog.vue";
+
+const settingsMock = vi.hoisted(() => ({
+	enableSalesPersons: false,
+	allowAdditionalDiscount: false,
+	usePercentageDiscount: false,
+	useExactAmount: false,
+}));
+
+vi.hoisted(() => {
+	globalThis.__ = (text, args) => text.replace(/{(\d+)}/g, (_, i) => args?.[i] ?? `{${i}}`);
+});
+
+vi.mock("frappe-ui", () => ({
+	Dialog: { template: "<div><slot name='body-content' /></div>" },
+	FeatherIcon: { template: "<i />" },
+	createResource: () => ({ fetch: vi.fn(), reload: vi.fn(), submit: vi.fn() }),
+	call: vi.fn(),
+}));
+vi.mock("@/stores/posSettings", () => ({ usePOSSettingsStore: () => settingsMock }));
+vi.mock("@/composables/useToast", () => ({
+	useToast: () => ({ showWarning: vi.fn(), showInfo: vi.fn(), showSuccess: vi.fn(), showError: vi.fn() }),
+}));
+vi.mock("@/composables/useLongPress", () => ({
+	useLongPress: () => ({ onPointerDown: vi.fn(), onPointerUp: vi.fn(), onPointerCancel: vi.fn() }),
+}));
+vi.mock("@/composables/usePaymentNumpad", () => ({
+	usePaymentNumpad: () => ({
+		numpadDisplay: "", numpadValue: "", numpadInput: vi.fn(), numpadBackspace: vi.fn(),
+		numpadClear: vi.fn(), setNumpadValue: vi.fn(),
+	}),
+}));
+vi.mock("@/composables/useResponsivePayment", () => ({
+	useResponsivePayment: () => ({
+		dynamicDialogSize: {}, isMobileView: true, dialogContentMaxHeight: "100vh",
+		dynamicLeftColumnHeight: "auto", isCompactMode: false, isSmallMobile: true,
+		dynamicGap: "", dynamicTextSize: { header: "", amount: "", body: "", grandTotal: "" },
+		dynamicButtonHeight: "h-11", mobileButtonSize: { height: "h-11", text: "text-sm", gap: "gap-2", icon: "w-4 h-4" },
+		dynamicNumpadSize: {},
+	}),
+}));
+vi.mock("@/utils/offline/workerClient", () => ({ offlineWorker: {} }));
+
+const method = (mode_of_payment, type = "Cash") => ({ mode_of_payment, type });
+let wrapper;
+
+async function openDialog(props = {}) {
+	wrapper = mount(PaymentDialog, {
+		props: { modelValue: true, grandTotal: 100, currency: "USD", ...props },
+		global: { mocks: { __: globalThis.__ } },
+	});
+	await nextTick();
+	return wrapper;
+}
+
+afterEach(() => {
+	wrapper?.unmount();
+	wrapper = null;
+	settingsMock.useExactAmount = false;
+});
+
+describe("PaymentDialog split payments", () => {
+	it.each([
+		[1, ["Cash"]],
+		[2, ["Cash", "Card"]],
+		[4, ["Cash", "Card", "Transfer", "Voucher"]],
+	])("renders all %i POS Profile payment methods", async (_count, names) => {
+		await openDialog();
+		wrapper.vm.$.setupState.paymentMethods = names.map((name) => method(name));
+		await nextTick();
+		for (const name of names) expect(wrapper.text()).toContain(name);
+		expect(wrapper.findAll('[data-testid="payment-live-result"]')).toHaveLength(1);
+	});
+
+	it("updates remaining, covered, and cash change as split amounts are added", async () => {
+		await openDialog();
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [method("Cash"), method("Card", "Bank")];
+		state.lastSelectedMethod = state.paymentMethods[0];
+
+		await state.addCustomPayment(state.paymentMethods[0], 40);
+		await nextTick();
+		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("Remaining:");
+		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("60.00");
+
+		await state.addCustomPayment(state.paymentMethods[1], 60);
+		await nextTick();
+		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toBe("Amount covered");
+
+		state.paymentEntries = [{ mode_of_payment: "Cash", amount: 105 }];
+		await nextTick();
+		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("Change:");
+		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("5.00");
+	});
+
+	it("keeps non-cash exact amount validation and disables submit until covered", async () => {
+		settingsMock.useExactAmount = true;
+		await openDialog();
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [method("Card", "Bank")];
+		state.lastSelectedMethod = state.paymentMethods[0];
+		await state.addCustomPayment(state.paymentMethods[0], 40);
+		await nextTick();
+		expect(state.paymentEntries).toHaveLength(0);
+		expect(state.canComplete).toBe(false);
+		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("Remaining:");
+
+		await state.addCustomPayment(state.paymentMethods[0], 100);
+		await nextTick();
+		expect(state.paymentEntries).toHaveLength(1);
+		expect(state.canComplete).toBe(true);
+	});
+});

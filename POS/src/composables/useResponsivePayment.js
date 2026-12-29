@@ -139,7 +139,7 @@ export function useResponsivePayment() {
 
 		if (width < 360 || height < 550) {
 			return {
-				height: "h-9",
+				height: "h-11",
 				text: "text-xs",
 				icon: "w-3.5 h-3.5",
 				gap: "gap-1",
@@ -147,7 +147,7 @@ export function useResponsivePayment() {
 		}
 		if (width < 640) {
 			return {
-				height: "h-10",
+				height: "h-11",
 				text: "text-sm",
 				icon: "w-4 h-4",
 				gap: "gap-1.5",
