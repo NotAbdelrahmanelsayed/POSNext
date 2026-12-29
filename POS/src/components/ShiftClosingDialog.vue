@@ -771,6 +771,46 @@
 											<span class="text-xs font-medium text-gray-500 shrink-0">{{ __("EGP") }}</span>
 										</div>
 									</div>
+									<details
+										v-if="isCashPayment(payment)"
+										class="mt-3 border-t border-gray-100 pt-2"
+									>
+										<summary class="min-h-[44px] flex cursor-pointer items-center text-sm text-gray-600">
+											{{ __('عدّ الأوراق النقدية (اختياري)') }}
+										</summary>
+										<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+											<label
+											v-for="denomination in banknoteDenominations"
+												:key="denomination"
+												class="flex min-w-0 items-center gap-2 text-sm text-gray-700"
+											>
+												<span class="shrink-0">{{ denomination }} ×</span>
+												<Input
+													:modelValue="banknoteCounts[denomination]"
+													@input="(value) => updateBanknoteCount(denomination, value)"
+													type="number"
+													inputmode="numeric"
+													dir="ltr"
+													step="1"
+													min="0"
+													:disabled="submitResource.loading"
+													:aria-label="__('Count {0} banknotes', [denomination])"
+													class="min-w-0 flex-1 [&_input]:min-h-[44px] [&_input]:text-center [&_input]:[direction:ltr]"
+												/>
+											</label>
+										</div>
+										<div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+											<p class="text-sm font-medium text-gray-800">{{ __('المجموع') }}: {{ banknoteTotal.toFixed(2) }}</p>
+											<button
+												type="button"
+												class="min-h-[44px] rounded-md bg-gray-100 px-3 text-sm font-medium text-gray-800 hover:bg-gray-200"
+												:disabled="submitResource.loading"
+												@click="useBanknoteTotal(payment)"
+											>
+												{{ __('استخدام المجموع') }}
+											</button>
+										</div>
+									</details>
 								</div>
 								<button
 									v-if="paymentRowGroups.others.length"
@@ -1385,6 +1425,17 @@ const retryPrintLoading = ref(false);
 const submitting = ref(false); // Covers the request and the report printing after it
 const amountFields = ref(null);
 const amountsEdited = ref(false);
+const banknoteDenominations = [200, 100, 50, 20, 10, 5, 1];
+const banknoteCounts = ref(
+	Object.fromEntries(banknoteDenominations.map((denomination) => [denomination, 0]))
+);
+const banknoteTotal = computed(() =>
+	banknoteDenominations.reduce(
+		(total, denomination) =>
+			total + denomination * (Number(banknoteCounts.value[denomination]) || 0),
+		0
+	)
+);
 const showIdleWarning = ref(false);
 let _idleWarningTimer = null;
 
@@ -1478,6 +1529,19 @@ function updateClosingAmount(payment, value) {
 	payment._touched = true;
 	amountsEdited.value = true;
 	calculateDifference(payment);
+}
+
+function isCashPayment(payment) {
+	return payment.mode_of_payment?.toLowerCase().includes("cash");
+}
+
+function updateBanknoteCount(denomination, value) {
+	const count = Math.floor(Number(value));
+	banknoteCounts.value[denomination] = Number.isFinite(count) ? Math.max(0, count) : 0;
+}
+
+function useBanknoteTotal(payment) {
+	updateClosingAmount(payment, banknoteTotal.value.toFixed(2));
 }
 
 function handleAmountFocus(event) {
