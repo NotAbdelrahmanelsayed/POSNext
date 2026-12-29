@@ -370,6 +370,7 @@
 								:pos-profile="shiftStore.profileName"
 								:cart-items="cartStore.invoiceItems"
 								:currency="shiftStore.profileCurrency"
+								:has-local-dialog-open="hasAnyLocalDialogOpen"
 								@item-selected="handleItemSelected"
 							/>
 						</div>
@@ -1191,6 +1192,7 @@ import InvoiceHistoryDialog from "@/components/sale/InvoiceHistoryDialog.vue";
 import ShiftHistoryDialog from "@/components/sale/ShiftHistoryDialog.vue";
 import ItemSelectionDialog from "@/components/sale/ItemSelectionDialog.vue";
 import ItemsSelector from "@/components/sale/ItemsSelector.vue";
+import { useBackToClose } from "@/composables/useBackToClose";
 import OffersDialog from "@/components/sale/OffersDialog.vue";
 import OfflineInvoicesDialog from "@/components/sale/OfflineInvoicesDialog.vue";
 import UnsettledCheckoutBanner from "@/components/sale/UnsettledCheckoutBanner.vue";
@@ -1438,6 +1440,8 @@ const invoiceHistoryData = ref([]);
 
 // Shift History dialog
 const showShiftHistoryDialog = ref(false);
+
+const hasAnyLocalDialogOpen = computed(() => showPromotionManagement.value || showProductManagement.value || showPOSSettings.value || showStockLookup.value || showInvoiceManagement.value || showInvoiceDetail.value || showShiftHistoryDialog.value || showClearCacheDialog.value);
 
 // Stock sync status
 const isStockSyncActive = ref(false);
@@ -3596,5 +3600,14 @@ function handleTabSwitch(tab) {
 	requestAnimationFrame(() => {
 		uiStore.setMobileTab(tab);
 	});
+}
+useBackToClose(() => !uiStore.isDesktop && uiStore.mobileActiveTab === "cart", () => uiStore.setMobileTab("items"), { priority: -1 });
+for (const dialog of ["showPaymentDialog", "showCustomerDialog", "showSuccessDialog", "showOpenShiftDialog", "showCloseShiftDialog", "showDraftDialog", "showReturnDialog", "showExpenseDialog", "showCouponDialog", "showOffersDialog", "showBatchSerialDialog", "showHistoryDialog", "showOfflineInvoicesDialog", "showCreateCustomerDialog", "showClearCartDialog", "showItemSelectionDialog"]) {
+	useBackToClose(() => uiStore[dialog], () => { uiStore[dialog] = false; });
+}
+useBackToClose(() => uiStore.showLogoutDialog, () => { uiStore.showLogoutDialog = false; }, { dismissible: () => !session.logout.loading });
+useBackToClose(() => uiStore.showErrorDialog, () => uiStore.clearError());
+for (const dialog of [showClearCacheDialog, showPromotionManagement, showProductManagement, showStockLookup, showInvoiceManagement, showInvoiceDetail, showShiftHistoryDialog]) {
+	useBackToClose(dialog, () => { dialog.value = false; });
 }
 </script>

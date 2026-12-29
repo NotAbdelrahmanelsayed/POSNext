@@ -1,6 +1,7 @@
 <template>
 	<div ref="menuRef" class="relative">
 		<button
+			ref="triggerRef"
 			@click="isOpen = !isOpen"
 			class="flex items-center gap-3 px-3 py-2 hover:bg-gray-50 rounded-lg transition-colors"
 		>
@@ -27,7 +28,7 @@
 		<div
 			v-if="isOpen"
 			@click="handleMenuItemClick"
-			class="absolute end-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-gray-200 py-2 z-[250]"
+			class="absolute end-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-gray-200 py-2 z-[250] [&_button]:min-h-[44px] sm:[&_button]:min-h-0"
 		>
 			<!-- User Info Header -->
 			<div class="px-4 py-3 border-b border-gray-100 flex items-center">
@@ -55,6 +56,35 @@
 
 			<!-- Additional Actions -->
 			<slot name="additional-actions"></slot>
+
+			<!-- Phone Scan Button Position - Mobile Only -->
+			<div class="lg:hidden">
+				<hr class="my-2 border-gray-100" />
+				<button
+					type="button"
+					role="switch"
+					:aria-checked="scanFabLeft ? 'true' : 'false'"
+					data-testid="scan-fab-left-toggle"
+					@click.stop="toggleScanFabLeft"
+					class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center justify-between gap-3 transition-colors"
+				>
+					<span>{{ __("Move camera button to left") }}</span>
+					<span
+						:class="[
+							'inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors',
+							scanFabLeft ? 'bg-blue-600' : 'bg-gray-300',
+						]"
+						aria-hidden="true"
+					>
+						<span
+							:class="[
+								'block h-4 w-4 rounded-full bg-white shadow transition-transform',
+								scanFabLeft ? 'translate-x-4 rtl:-translate-x-4' : 'translate-x-0',
+							]"
+						></span>
+					</span>
+				</button>
+			</div>
 
 			<!-- Language Switcher - Mobile Only -->
 			<div class="md:hidden">
@@ -159,8 +189,9 @@
 </template>
 
 <script setup>
-import { computed, h, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, h, onUnmounted, ref, watch } from "vue";
 import { useLocale } from "@/composables/useLocale";
+import { useScanFabPosition } from "@/utils/phoneLayout";
 
 // Avatar Sub-component
 const Avatar = (props) => {
@@ -185,6 +216,7 @@ const Avatar = (props) => {
 };
 
 const { locale, supportedLocales, changeLocale } = useLocale();
+const { scanFabLeft, toggleScanFabLeft } = useScanFabPosition();
 
 const props = defineProps({
 	userName: {
@@ -212,6 +244,7 @@ const props = defineProps({
 const emit = defineEmits(["logout", "menu-opened", "menu-closed"]);
 
 const menuRef = ref(null);
+const triggerRef = ref(null);
 const isOpen = ref(false);
 const showLanguageDropdown = ref(false);
 
@@ -226,8 +259,10 @@ const userInitials = computed(() => {
 // Watch isOpen and emit events
 watch(isOpen, (newValue) => {
 	if (newValue) {
+		addDocumentListeners();
 		emit("menu-opened");
 	} else {
+		removeDocumentListeners();
 		emit("menu-closed");
 		showLanguageDropdown.value = false;
 	}
@@ -250,17 +285,32 @@ async function handleLanguageChange(code) {
 	await changeLocale(code);
 }
 
-function handleClickOutside(event) {
-	if (isOpen.value && menuRef.value && !menuRef.value.contains(event.target)) {
+function handlePointerDownOutside(event) {
+	if (menuRef.value && !menuRef.value.contains(event.target)) {
 		isOpen.value = false;
+		showLanguageDropdown.value = false;
 	}
 }
 
-onMounted(() => {
-	document.addEventListener("click", handleClickOutside);
-});
+function handleKeyDown(event) {
+	if (event.key === "Escape") {
+		isOpen.value = false;
+		showLanguageDropdown.value = false;
+		triggerRef.value?.focus();
+	}
+}
+
+function addDocumentListeners() {
+	document.addEventListener("pointerdown", handlePointerDownOutside);
+	document.addEventListener("keydown", handleKeyDown);
+}
+
+function removeDocumentListeners() {
+	document.removeEventListener("pointerdown", handlePointerDownOutside);
+	document.removeEventListener("keydown", handleKeyDown);
+}
 
 onUnmounted(() => {
-	document.removeEventListener("click", handleClickOutside);
+	removeDocumentListeners();
 });
 </script>

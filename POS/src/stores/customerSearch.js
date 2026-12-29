@@ -8,6 +8,23 @@ import { computed, ref } from "vue";
 
 const log = logger.create("CustomerSearch");
 
+/** Normalize international phone input without assuming a country code. */
+export function normalizePhoneSearch(value) {
+	let normalized = String(value ?? "").trim().replace(/[\s().-]/g, "");
+	if (normalized.startsWith("+")) normalized = normalized.slice(1);
+	else if (normalized.startsWith("00")) normalized = normalized.slice(2);
+	return normalized.replace(/\D/g, "");
+}
+
+function findCachedPhoneMatches(term, customers, limit) {
+	const phoneTerm = normalizePhoneSearch(term);
+	if (phoneTerm.length < 2 || !/^\+?[\d\s().-]+$/.test(String(term).trim())) return [];
+	return customers.filter((customer) => {
+		const phone = normalizePhoneSearch(customer.mobile_no || customer.phone);
+		return phone && phone.includes(phoneTerm);
+	}).slice(0, limit);
+}
+
 export const DEFAULT_SEARCH_LIMIT = 20;
 export const MAX_OFFLINE_CACHE_SIZE = 50;
 export const SEARCH_DEBOUNCE_MS = 250;
@@ -144,7 +161,7 @@ export const useCustomerSearchStore = defineStore("customerSearch", () => {
 			if (!isOffline()) {
 				const response = await call("pos_next.api.customers.get_customers", {
 					pos_profile: profile,
-					search_term: trimmedTerm,
+					search_term: normalizePhoneSearch(trimmedTerm) || trimmedTerm,
 					limit: safeLimit,
 				});
 				if (requestId !== activeRequestId) return [];
@@ -156,8 +173,9 @@ export const useCustomerSearchStore = defineStore("customerSearch", () => {
 			const cached = await offlineWorker.searchCachedCustomers(trimmedTerm, safeLimit);
 			if (requestId !== activeRequestId) return [];
 			const active = (Array.isArray(cached) ? cached : []).filter((c) => !c.disabled);
-			searchResults.value = active;
-			return active;
+			const phoneMatches = findCachedPhoneMatches(trimmedTerm, allCustomers.value, safeLimit);
+			searchResults.value = phoneMatches.length ? phoneMatches : active;
+			return searchResults.value;
 		} catch (error) {
 			if (requestId !== activeRequestId) return [];
 			log.error("Error searching customers:", error);
@@ -166,7 +184,8 @@ export const useCustomerSearchStore = defineStore("customerSearch", () => {
 				const cached = await offlineWorker.searchCachedCustomers(trimmedTerm, safeLimit);
 				if (requestId !== activeRequestId) return [];
 				const active = (Array.isArray(cached) ? cached : []).filter((c) => !c.disabled);
-				searchResults.value = active;
+				const phoneMatches = findCachedPhoneMatches(trimmedTerm, allCustomers.value, safeLimit);
+				searchResults.value = phoneMatches.length ? phoneMatches : active;
 				return active;
 			} catch {
 				searchResults.value = [];

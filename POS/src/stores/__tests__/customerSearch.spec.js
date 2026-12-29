@@ -31,7 +31,7 @@ vi.mock("@/composables/useRealtimeCustomers", () => ({
 
 globalThis.__ = (s, args) => (args ? s.replace(/\{(\d+)\}/g, (_, i) => args[i]) : s)
 
-const { useCustomerSearchStore, DEFAULT_SEARCH_LIMIT, MAX_OFFLINE_CACHE_SIZE, SEARCH_DEBOUNCE_MS } =
+const { normalizePhoneSearch, useCustomerSearchStore, DEFAULT_SEARCH_LIMIT, MAX_OFFLINE_CACHE_SIZE, SEARCH_DEBOUNCE_MS } =
 	await import("../customerSearch")
 
 describe("customerSearch server-side search & bounded cache", () => {
@@ -192,3 +192,15 @@ describe("customerSearch server-side search & bounded cache", () => {
 		expect(store.activePosProfile).toBeNull()
 	})
 })
+
+
+describe("locale-neutral phone search normalization", () => {
+	it.each([
+		["+1 (415) 555-0123", "14155550123"],
+		["001 415-555-0123", "14155550123"],
+		["+44 (0)20 1234 5678", "4402012345678"],
+		["415 555 0123", "4155550123"],
+	])("normalizes %s", (input, expected) => {
+		expect(normalizePhoneSearch(input)).toBe(expected);
+	});
+});

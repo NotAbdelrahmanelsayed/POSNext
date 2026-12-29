@@ -192,6 +192,8 @@
 							>F4</kbd
 						>
 						<button
+							v-if="uiStore.isDesktop"
+							data-testid="desktop-barcode-scan-btn"
 							@click="toggleBarcodeScanner"
 							:class="[
 								'flex items-center justify-center min-h-target min-w-target rounded-md transition-[background-color] duration-75 touch-manipulation pos-focus',
@@ -1016,6 +1018,23 @@
 		</div>
 	</div>
 
+	<!-- Mobile camera scan action -->
+	<button
+		v-if="showScanFab"
+		type="button"
+		data-testid="phone-camera-scan-fab"
+		:aria-label="__('Scan with camera')"
+		:aria-pressed="scannerEnabled ? 'true' : 'false'"
+		@click="toggleBarcodeScanner"
+		:class="['fixed z-40 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg touch-manipulation active:scale-95', scannerEnabled ? 'bg-green-600' : 'bg-blue-600']"
+		:style="scanFabStyle"
+	>
+		<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+			<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+			<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+		</svg>
+	</button>
+
 	<!-- Warehouse Availability Dialog -->
 	<WarehouseAvailabilityDialog
 		v-if="warehouseDialogItem"
@@ -1051,6 +1070,8 @@ import {
 import { performanceConfig } from "@/utils/performanceConfig";
 import { checkItemPrice, isItemMissingPrice } from "@/utils/priceValidator";
 import { shouldValidateItemStock } from "@/utils/stockValidator";
+import { shouldShowScanFab, useScanFabPosition } from "@/utils/phoneLayout";
+import { usePOSUIStore } from "@/stores/posUI";
 
 const props = defineProps({
 	posProfile: String,
@@ -1062,6 +1083,8 @@ const props = defineProps({
 		type: String,
 		default: DEFAULT_CURRENCY,
 	},
+	hasLocalDialogOpen: { type: Boolean, default: false },
+	isCameraOpen: { type: Boolean, default: false },
 	// Item code of the keyboard-highlighted result (ring on that card/row)
 	highlightedCode: {
 		type: String,
@@ -1076,6 +1099,22 @@ const { getItemStockStatus } = useStock();
 const settingsStore = usePOSSettingsStore();
 const { showError, showWarning } = useToast();
 const { isAnyDialogOpen } = useDialogState();
+const uiStore = usePOSUIStore();
+const { scanFabLeft } = useScanFabPosition();
+const showScanFab = computed(() => shouldShowScanFab({
+	isDesktop: uiStore.isDesktop,
+	mobileActiveTab: uiStore.mobileActiveTab,
+	isAnyDialogOpen: isAnyDialogOpen.value,
+	showPaymentDialog: uiStore.showPaymentDialog,
+	showShortcutsDialog: uiStore.showShortcutsDialog,
+	isCameraOpen: props.isCameraOpen,
+	hasLocalDialogOpen: props.hasLocalDialogOpen || showWarehouseDialog.value,
+}));
+const scanFabStyle = computed(() => ({
+	bottom: "calc(1rem + env(safe-area-inset-bottom, 0px))",
+	left: scanFabLeft.value ? "16px" : "auto",
+	right: scanFabLeft.value ? "auto" : "16px",
+}));
 
 // Use Pinia store
 const itemStore = useItemSearchStore();
