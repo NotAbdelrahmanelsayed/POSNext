@@ -191,7 +191,8 @@ export function parseError(error) {
 		normalizedMessage.includes("network") ||
 		normalizedMessage.includes("timeout") ||
 		normalizedMessage.includes("connection") ||
-		normalizedMessage.includes("fetch")
+		normalizedMessage.includes("fetch") ||
+		normalizedMessage === "load failed" // Safari
 	) {
 		context.type = "warning";
 		context.title = __("Connection Error");

@@ -39,6 +39,10 @@ vi.mock("@/composables/useToast", () => ({
 	useToast: () => ({ showSuccess, showError, showWarning }),
 }));
 
+vi.mock("@/stores/serialNumber", () => ({
+	useSerialNumberStore: () => ({ returnSerials: vi.fn() }),
+}));
+
 import { usePOSDraftsStore } from "@/stores/posDrafts";
 
 describe("posDrafts store — resume removes draft and updates count", () => {
@@ -65,6 +69,7 @@ describe("posDrafts store — resume removes draft and updates count", () => {
 			items,
 			customer,
 			applied_offers: ["OFFER-1"],
+			applied_coupon: null,
 		});
 		expect(store.draftsCount).toBe(0);
 		expect(store.drafts).toHaveLength(0);

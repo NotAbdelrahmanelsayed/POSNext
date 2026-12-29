@@ -24,7 +24,7 @@ function resolveCustomerId(customer) {
  * to a wa.me link carrying the message and a public image URL.
  */
 export function useWhatsAppStatement() {
-	const { showSuccess, showError } = useToast()
+	const { showSuccess, showError, showInfo } = useToast()
 	const sharingCustomer = ref(null)
 	const downloadingCustomer = ref(null)
 	const copyingCustomer = ref(null)
@@ -94,7 +94,11 @@ export function useWhatsAppStatement() {
 			const result = await fetchStatement(customerId, { company, posProfile })
 			await downloadStatementImage(result.image_url, result.file_name)
 		} catch (error) {
-			showError(error.message || __("Failed to download image"))
+			showError(
+				error?.message === "Failed to fetch"
+					? __("Failed to download image")
+					: error.message || __("Failed to download image"),
+			)
 		} finally {
 			downloadingCustomer.value = null
 		}
@@ -107,15 +111,25 @@ export function useWhatsAppStatement() {
 		copyingCustomer.value = customerId
 
 		try {
-			const result = await fetchStatement(customerId, { company, posProfile })
-			const copied = await copyStatementImage(result.image_url)
+			const resultPromise = fetchStatement(customerId, { company, posProfile })
+			// Begin the ClipboardItem write synchronously in the tap handler. Its
+			// image promise waits for the statement request and image download.
+			const copiedPromise = copyStatementImage(
+				resultPromise.then((result) => result.image_url),
+			)
+			const [result, copied] = await Promise.all([resultPromise, copiedPromise])
 			if (!copied) {
-				showError(__("Failed to copy image"))
+				await downloadStatementImage(result.image_url, result.file_name)
+				showInfo(__("Clipboard unavailable, image downloaded"))
 				return
 			}
 			showSuccess(__("Image copied to clipboard"))
 		} catch (error) {
-			showError(error.message || __("Failed to copy image"))
+			showError(
+				error?.message === "Failed to fetch"
+					? __("Failed to copy image")
+					: error.message || __("Failed to copy image"),
+			)
 		} finally {
 			copyingCustomer.value = null
 		}

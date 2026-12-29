@@ -47,6 +47,7 @@
 					</label>
 					<Input
 						v-model="form.amount"
+						@input="form.amount = $event"
 						type="number"
 						min="0"
 						step="0.01"
@@ -129,6 +130,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import AutocompleteSelect from "@/components/common/AutocompleteSelect.vue"
 import { useFormatters } from "@/composables/useFormatters"
 import { useOfflineStatus } from "@/composables/useOfflineStatus"
@@ -350,6 +352,8 @@ async function submitExpense() {
 		validationError.value = parsed.message
 	}
 }
+
+useBackToClose(open, () => { if (!submitResource.loading) open.value = false; });
 </script>
 
 <style scoped>

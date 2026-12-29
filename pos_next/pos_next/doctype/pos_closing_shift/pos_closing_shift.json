@@ -38,7 +38,9 @@
   "column_break_16",
   "taxes",
   "section_break_14",
-  "amended_from"
+  "amended_from",
+  "collected_amount",
+  "outstanding_total"
  ],
  "fields": [
   {
@@ -240,6 +242,22 @@
   {
    "fieldname": "section_break_if3m1",
    "fieldtype": "Section Break"
+  },
+  {
+   "default": "0",
+   "description": "Money actually taken during the shift. Excludes amounts put on customer account.",
+   "fieldname": "collected_amount",
+   "fieldtype": "Currency",
+   "label": "Collected Amount",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Invoiced value still owed by customers at the end of the shift.",
+   "fieldname": "outstanding_total",
+   "fieldtype": "Currency",
+   "label": "Outstanding Total",
+   "read_only": 1
   }
  ],
  "is_submittable": 1,

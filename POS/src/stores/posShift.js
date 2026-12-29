@@ -17,6 +17,10 @@ export const usePOSShiftStore = defineStore("posShift", () => {
 	const profileName = computed(() => currentProfile.value?.name);
 	const branchLabel = computed(() => getBranchLabel(currentProfile.value));
 	const profileCurrency = computed(() => currentProfile.value?.currency || DEFAULT_CURRENCY);
+	/** Company.default_currency — basis for POS expense amounts and shift limits. */
+	const companyCurrency = computed(
+		() => shiftState.value.company?.default_currency || profileCurrency.value
+	);
 	const profileWarehouse = computed(() => currentProfile.value?.warehouse);
 	const profileCompany = computed(() => currentProfile.value?.company);
 	const profileCustomer = computed(() => currentProfile.value?.customer);
@@ -79,7 +83,7 @@ export const usePOSShiftStore = defineStore("posShift", () => {
 
 	function updateCurrentTime() {
 		const now = new Date();
-		currentTime.value = now.toLocaleTimeString(DEFAULT_LOCALE, { hour12: false });
+		currentTime.value = now.toLocaleTimeString();
 	}
 
 	function startTimers() {
@@ -97,7 +101,8 @@ export const usePOSShiftStore = defineStore("posShift", () => {
 	}
 
 	async function checkShift() {
-		await checkOpeningShift.fetch();
+		// Offline start: the fetch fails, but its onError restores the shift from the local cache
+		await checkOpeningShift.fetch().catch(() => {});
 		return hasOpenShift.value;
 	}
 
@@ -114,6 +119,7 @@ export const usePOSShiftStore = defineStore("posShift", () => {
 		profileName,
 		branchLabel,
 		profileCurrency,
+		companyCurrency,
 		profileWarehouse,
 		profileCompany,
 		profileCustomer,

@@ -14,7 +14,13 @@
 					dynamicGap,
 					isMobileView ? '' : 'overflow-hidden',
 				]"
-				:style="isMobileView ? {} : { maxHeight: dialogContentMaxHeight }"
+				:style="{
+					// Whole dialog within 100dvh - 32px (6rem for title and padding)
+					maxHeight: isMobileView
+						? 'calc(100dvh - 32px - 6rem)'
+						: `min(${dialogContentMaxHeight}, calc(100dvh - 32px - 6rem))`,
+					overflowY: isMobileView ? 'auto' : undefined,
+				}"
 			>
 				<!-- Left Column (2/5): Sales Person + Invoice Summary -->
 				<div
@@ -27,7 +33,7 @@
 				>
 					<!-- Delivery Date for Sales Orders -->
 					<div
-						v-if="isSalesOrder"
+						v-if="isSalesOrder && !debtCollection"
 						class="bg-orange-50 border border-orange-200 rounded-lg p-2"
 					>
 						<div class="flex items-center gap-2">
@@ -58,7 +64,7 @@
 
 					<!-- Sales Person Selection (Compact) -->
 					<div
-						v-if="settingsStore.enableSalesPersons"
+						v-if="settingsStore.enableSalesPersons && !debtCollection"
 						:class="[
 							'rounded-lg p-2',
 							!isSalesPersonValid
@@ -66,6 +72,13 @@
 								: 'bg-purple-50 border border-purple-200',
 						]"
 					>
+						<p v-if="allItemsHaveSalesPerson" class="text-xs text-purple-700 mb-1.5">
+							{{
+								__(
+									"All items have a Sales Person — invoice-level selection is optional."
+								)
+							}}
+						</p>
 						<!-- Single Mode: Show selected person or dropdown -->
 						<template v-if="settingsStore.isSingleSalesPerson">
 							<!-- Show selected person as a nice display -->
@@ -500,9 +513,9 @@
 										dynamicTextSize.header,
 									]"
 								>
-									{{ __("Invoice Summary") }}
+									{{ debtCollection ? __("Customer balance") : __("Invoice Summary") }}
 								</h3>
-								<span class="text-gray-500 text-xs text-end">{{
+								<span v-if="!debtCollection || items.length > 0" class="text-gray-500 text-xs text-end">{{
 									items.length === 1
 										? __("1 item")
 										: __("{0} items", [items.length])
@@ -511,10 +524,16 @@
 							<div v-if="customer" class="text-gray-600 text-xs mt-0.5 text-start">
 								{{ customer?.customer_name || customer?.name || customer }}
 							</div>
+							<div
+								v-else-if="requiresCustomerForPayment"
+								class="text-amber-700 text-xs mt-0.5 text-start font-medium"
+							>
+								{{ __("Customer required for this payment method") }}
+							</div>
 						</div>
 
 						<!-- Promotional offers & coupons (same entry points as cart — usable while paying) -->
-						<div class="px-3 py-2 border-b border-gray-100 bg-gray-50/80 shrink-0">
+						<div v-if="!debtCollection" class="px-3 py-2 border-b border-gray-100 bg-gray-50/80 shrink-0">
 							<div class="flex gap-2">
 								<button
 									type="button"
@@ -654,7 +673,7 @@
 							</div>
 						</div>
 						<div
-							v-else
+							v-else-if="!debtCollection"
 							class="flex-1 px-3 py-4 text-center text-gray-400 text-sm flex items-center justify-center"
 						>
 							{{ __("No items") }}
@@ -664,7 +683,7 @@
 						<div class="border-t border-gray-200 bg-gray-50 px-3 py-2 space-y-1">
 							<!-- Additional Discount Row -->
 							<div
-								v-if="settingsStore.allowAdditionalDiscount"
+								v-if="settingsStore.allowAdditionalDiscount && !debtCollection"
 								class="pb-1.5 mb-1 border-b border-dashed border-orange-200"
 							>
 								<!-- Label with calculated amount -->
@@ -689,7 +708,7 @@
 									</div>
 									<span
 										v-if="localAdditionalDiscount > 0"
-										class="text-xs font-bold text-red-600"
+										class="text-xs font-bold text-[#0f7a4a]"
 									>
 										-{{ formatCurrency(calculatedAdditionalDiscount) }}
 									</span>
@@ -981,7 +1000,7 @@
 
 						<!-- Write-Off Toggle -->
 						<div
-							v-if="canWriteOff"
+							v-if="canWriteOff && !debtCollection"
 							class="border-t border-gray-200 px-4 py-3 bg-white"
 						>
 							<div class="flex items-center justify-between mb-1.5">
@@ -1223,6 +1242,9 @@
 									]"
 								>
 									{{ formatCurrency(availableWalletBalance) }}
+									<span v-if="walletInfo.balance_points" class="ms-0.5">
+										({{ walletInfo.balance_points }} {{ __("pts") }})
+									</span>
 								</span>
 								<!-- Payment Amount Badge -->
 								<span
@@ -1496,7 +1518,8 @@
 								<button
 									v-for="amount in quickAmounts"
 									:key="amount"
-									@click="addCustomPayment(lastSelectedMethod, amount)"
+									data-testid="quick-amount"
+									@click="addMobileQuickPayment(amount)"
 									:disabled="isQuickAmountDisabled(amount)"
 									:class="[
 										'font-semibold rounded border transition-colors',
@@ -1551,6 +1574,7 @@
 												? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
 												: 'bg-white border-gray-200 focus:ring-1 focus:ring-blue-500',
 										]"
+										@focus="debtCollection && $event.target.select()"
 										@keydown.enter.prevent="handleMobileAmountEnter"
 									/>
 								</div>
@@ -1603,16 +1627,43 @@
 						<!-- Mobile Action Buttons - Always visible at bottom -->
 						<div
 							:class="['flex-shrink-0', isSmallMobile ? 'space-y-1' : 'space-y-1.5']"
+							data-testid="mobile-footer-actions"
 						>
+							<div v-if="debtCollection && mobileDebtAmountError" class="text-xs text-red-600 text-center">
+								{{ mobileDebtAmountError }}
+							</div>
+							<div v-else-if="debtCollection && mobileCustomAmount > 0 && roundCurrency(totalPaid + Number(mobileCustomAmount)) < roundCurrency(grandTotal)" class="text-xs text-gray-500 text-center">
+								{{ __("Remaining after payment: {0}", [formatCurrency(roundCurrency(grandTotal - totalPaid - Number(mobileCustomAmount)))]) }}
+							</div>
+							<button
+								v-if="debtCollection && lastSelectedMethod && (mobileCustomAmount > 0 || canComplete)"
+								data-testid="debt-record-payment"
+								@click="recordMobileDebtPayment"
+								:disabled="isSubmitting || debtPaymentBusy || !!mobileDebtAmountError || (mobileCustomAmount > 0 && roundCurrency(totalPaid + Number(mobileCustomAmount)) > roundCurrency(grandTotal)) || (!mobileCustomAmount && !canComplete)"
+								:class="['w-full font-bold rounded-lg flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed', mobileButtonSize.height, mobileButtonSize.text, mobileButtonSize.gap, isSubmitting || debtPaymentBusy ? 'bg-green-300 text-white cursor-not-allowed' : 'bg-green-500 text-white active:bg-green-600']"
+							>
+								{{ isSubmitting || debtPaymentBusy ? __("Processing...") : __("Record payment {0}", [formatCurrency(mobileCustomAmount > 0 ? roundCurrency(totalPaid + Number(mobileCustomAmount)) : totalPaid)]) }}
+							</button>
+							<button
+								v-if="debtCollection && lastSelectedMethod && remainingAmount > 0 && totalPaid > 0 && !mobileCustomAmount"
+								data-testid="debt-pay-remaining"
+								@click="addMobileQuickPayment(remainingAmount)"
+								:disabled="isSubmitting || debtPaymentBusy"
+								:class="['w-full font-semibold rounded-lg border-2 flex items-center justify-center bg-white border-green-500 text-green-700 active:bg-green-50 disabled:opacity-50 disabled:cursor-not-allowed', mobileButtonSize.height, mobileButtonSize.text]"
+							>
+								{{ __("Pay the remaining {0}", [formatCurrency(remainingAmount)]) }}
+							</button>
 							<!-- Two buttons side by side when both needed -->
 							<div
 								v-if="
+									!debtCollection &&
 									lastSelectedMethod &&
 									remainingAmount > 0 &&
 									allowCreditSale &&
 									paymentEntries.length === 0
 								"
 								class="grid grid-cols-2"
+								data-testid="credit-sale-actions"
 								:class="isSmallMobile ? 'gap-1' : 'gap-1.5'"
 							>
 								<!-- Pay Full Amount Button -->
@@ -1644,13 +1695,15 @@
 								</button>
 								<!-- Pay on Account Button -->
 								<button
-									@click="addCreditAccountPayment"
-									:disabled="isSubmitting"
+									@click="confirmCreditSale"
+									:disabled="isSubmitting || !isSalesPersonValid"
 									:class="[
-										'font-semibold rounded-lg flex items-center justify-center',
-										isSubmitting
-											? 'bg-orange-300 text-white cursor-not-allowed'
-											: 'bg-orange-500 text-white active:bg-orange-600',
+										'font-semibold rounded-lg flex items-center justify-center border-2',
+										isSubmitting || !isSalesPersonValid
+											? 'border-gray-200 text-gray-400 cursor-not-allowed'
+											: creditConfirming
+											? 'border-amber-700 bg-amber-700 text-white'
+											: 'border-amber-600 bg-white text-amber-800 active:bg-amber-50',
 										mobileButtonSize.height,
 										mobileButtonSize.text,
 										mobileButtonSize.gap,
@@ -1692,7 +1745,11 @@
 										/>
 									</svg>
 									<span class="truncate">{{
-										isSubmitting ? __("Processing...") : __("On Account")
+										isSubmitting
+											? __("Processing...")
+											: creditConfirming
+											? __("Tap again to confirm")
+											: __("On Account")
 									}}</span>
 									<kbd class="hidden lg:inline font-mono text-[8px] leading-none rounded border border-current px-0.5 py-px opacity-60 select-none">Alt+C</kbd>
 								</button>
@@ -1700,7 +1757,8 @@
 
 							<!-- Single Pay button (when no credit sale option) -->
 							<button
-								v-else-if="lastSelectedMethod && remainingAmount > 0"
+								v-else-if="lastSelectedMethod && remainingAmount > 0 && (!debtCollection || (totalPaid === 0 && !mobileCustomAmount))"
+								data-testid="pay-full-remaining"
 								@click="addCustomPayment(lastSelectedMethod, remainingAmount)"
 								:disabled="isSubmitting"
 								:class="[
@@ -1728,13 +1786,23 @@
 								</svg>
 								<span>{{ __("Pay") }} {{ formatCurrency(remainingAmount) }}</span>
 							</button>
+							<button
+								v-if="!debtCollection && canComplete && totalPaid > 0 && remainingAmount > 0 && allowPartialPayment && !isSubmitting"
+								data-testid="partial-payment-complete"
+								@click="completePayment"
+								:class="['w-full font-semibold rounded-lg border-2 flex items-center justify-center bg-white border-blue-500 text-blue-700 active:bg-blue-50', mobileButtonSize.height, mobileButtonSize.text]"
+							>
+								{{ paymentButtonText }}
+							</button>
 
 							<!-- Complete Payment Button -->
 							<button
 								v-if="
+									!debtCollection &&
 									(remainingAmount === 0 || (applyWriteOff && canWriteOff)) &&
 									totalPaid > 0
 								"
+								data-testid="complete-payment"
 								@click="completePayment"
 								:disabled="isSubmitting || !canComplete"
 								:class="[
@@ -1817,7 +1885,10 @@
 						</div>
 
 						<!-- Keypad Grid (4 columns) -->
-						<div :class="['grid grid-cols-4', isCompactMode ? 'gap-1' : 'gap-1.5']">
+						<div
+							dir="ltr"
+							:class="['grid grid-cols-4', isCompactMode ? 'gap-1' : 'gap-1.5']"
+						>
 							<!-- Row 1: 7, 8, 9, Backspace -->
 							<button
 								v-for="num in ['7', '8', '9']"
@@ -1953,15 +2024,19 @@
 						<!-- Pay on Account Button (if credit sales enabled) -->
 						<button
 							v-if="allowCreditSale"
-							@click="addCreditAccountPayment"
-							:disabled="paymentEntries.length > 0 || isSubmitting"
+							@click="confirmCreditSale"
+							:disabled="
+								paymentEntries.length > 0 || isSubmitting || !isSalesPersonValid
+							"
 							:class="[
-								'flex-1 inline-flex items-center justify-center gap-2 transition-colors focus:outline-none',
+								'flex-1 inline-flex items-center justify-center gap-2 transition-colors focus:outline-none border-2',
 								dynamicButtonHeight,
 								'text-sm font-semibold px-4 rounded-lg',
-								paymentEntries.length > 0 || isSubmitting
-									? 'bg-orange-300 text-white cursor-not-allowed'
-									: 'bg-orange-500 text-white hover:bg-orange-600 active:bg-orange-700 focus-visible:ring-2 focus-visible:ring-orange-400',
+								paymentEntries.length > 0 || isSubmitting || !isSalesPersonValid
+									? 'border-gray-200 text-gray-400 cursor-not-allowed'
+									: creditConfirming
+									? 'border-amber-700 bg-amber-700 text-white'
+									: 'border-amber-600 bg-white text-amber-800 hover:bg-amber-50 focus-visible:ring-2 focus-visible:ring-amber-500',
 							]"
 						>
 							<svg
@@ -1999,13 +2074,37 @@
 								/>
 							</svg>
 							<span>{{
-								isSubmitting ? __("Processing...") : __("Pay on Account")
+								isSubmitting
+									? __("Processing...")
+									: creditConfirming
+									? __("Click again to confirm")
+									: __("Pay on Account")
 							}}</span>
 							<kbd class="font-mono text-[9px] leading-none rounded border border-current px-1 py-px opacity-60 select-none">Alt+C</kbd>
 						</button>
 
+						<!-- Exact cash (Enter): the primary action while nothing is entered -->
+						<button
+							v-if="exactCashMethod"
+							@click="payExactCash"
+							:disabled="isSubmitting"
+							:class="[
+								'flex-1 inline-flex items-center justify-center gap-2 transition-colors focus:outline-none',
+								dynamicButtonHeight,
+								'text-sm font-semibold px-5 rounded-lg bg-blue-700 text-white hover:bg-blue-800 focus-visible:ring-2 focus-visible:ring-blue-400',
+							]"
+						>
+							<FeatherIcon name="dollar-sign" class="w-4 h-4" />
+							<span dir="auto">{{
+								__("Exact cash {0}", [formatCurrency(remainingAmount)])
+							}}</span>
+							<kbd class="text-[11px] font-mono bg-blue-600 rounded px-1.5 py-0.5"
+								>Enter</kbd
+							>
+						</button>
 						<!-- Complete/Partial Payment Button -->
 						<button
+							v-else
 							@click="completePayment"
 							:disabled="!canComplete || isSubmitting"
 							:class="[
@@ -2113,6 +2212,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { usePOSSettingsStore } from "@/stores/posSettings";
 import {
 	DEFAULT_CURRENCY,
@@ -2159,6 +2259,10 @@ const props = defineProps({
 		default: false,
 	},
 	allowPartialPayment: {
+		type: Boolean,
+		default: false,
+	},
+	debtCollection: {
 		type: Boolean,
 		default: false,
 	},
@@ -2251,7 +2355,16 @@ const show = computed({
 // Keyboard shield only: occupies the top of the useDialogSubmit stack while open so a
 // parent dialog (e.g. CustomerDuesDialog) can never receive Enter/Ctrl+S meant for this
 // dialog and mistakenly trigger its own submit handler.
-useDialogSubmit({ isOpen: show, onSubmit: () => {}, enter: false, ctrlS: false });
+useDialogSubmit({
+	isOpen: show,
+	onBack: () => {
+		if (props.isSubmitting || debtPaymentBusy.value) return;
+		show.value = false;
+	},
+	onSubmit: () => {},
+	enter: false,
+	ctrlS: false,
+});
 
 const paymentMethods = ref([]);
 const loadingPaymentMethods = ref(false);
@@ -2277,6 +2390,8 @@ const walletInfo = ref({
 	wallet_exists: false,
 	wallet_balance: 0,
 	wallet_name: null,
+	balance_points: 0,
+	magento_loyalty: false,
 });
 const loadingWallet = ref(false);
 const walletPaymentMethods = ref(new Set()); // Set of mode_of_payment names that are wallet payments
@@ -2360,8 +2475,21 @@ function pulseRemaining() {
  * @param {number} typed - amount currently in the numpad/input buffer (0 if empty)
  * @param {Function} clearInput - clears whichever buffer the amount came from
  */
-async function applyPaymentEnter(typed, clearInput) {
+async function applyPaymentEnter(typed, clearInput, isMobile = false) {
 	if (props.isSubmitting) return;
+	if (props.debtCollection && typed > 0) {
+		if (!lastSelectedMethod.value) return;
+		if (roundCurrency(typed) > roundCurrency(remainingAmount.value)) return;
+		if (isMobile) {
+			mobileCustomAmount.value = String(typed);
+			await recordMobileDebtPayment();
+			clearInput();
+		} else {
+			await addCustomPayment(lastSelectedMethod.value, typed);
+			clearInput();
+		}
+		return;
+	}
 
 	if (typed > 0) {
 		if (!lastSelectedMethod.value) return;
@@ -2457,10 +2585,46 @@ const { numpadDisplay, numpadValue, numpadInput, numpadBackspace, numpadClear, s
 
 // Mobile custom amount state
 const mobileCustomAmount = ref("");
+const debtPaymentBusy = ref(false);
+const mobileDebtAmountError = computed(() => {
+	const amount = Number(mobileCustomAmount.value);
+	if (!props.debtCollection || amount <= 0) return "";
+	if (roundCurrency(totalPaid.value + amount) > roundCurrency(props.grandTotal)) {
+		return __("The amount is more than the remaining balance ({0})", [formatCurrency(remainingAmount.value)]);
+	}
+	return "";
+});
+
+async function recordMobileDebtPayment() {
+	if (debtPaymentBusy.value || props.isSubmitting) return;
+	debtPaymentBusy.value = true;
+	try {
+		const amount = Number(mobileCustomAmount.value);
+		if (amount <= 0 && !canComplete.value) return;
+		if (amount > 0) {
+			const beforeTotal = totalPaid.value;
+			await addCustomPayment(lastSelectedMethod.value, amount);
+			await nextTick();
+			if (roundCurrency(totalPaid.value) <= roundCurrency(beforeTotal)) return;
+			mobileCustomAmount.value = "";
+		}
+		if (canComplete.value) await completePayment();
+	} finally {
+		debtPaymentBusy.value = false;
+	}
+}
 const mobileAmountInputRef = ref(null);
 
 // Desktop first quick-amount button ref (focused on open for Enter-to-pay)
 const firstQuickAmountBtnRef = ref(null);
+
+function addMobileQuickPayment(amount) {
+	if (!lastSelectedMethod.value) return;
+	addCustomPayment(lastSelectedMethod.value, amount);
+	if (props.debtCollection) {
+		mobileCustomAmount.value = "";
+	}
+}
 
 function addMobileCustomPayment() {
 	const amount = Number.parseFloat(mobileCustomAmount.value);
@@ -2478,7 +2642,7 @@ function handleMobileAmountEnter() {
 			mobileAmountInputRef.value?.focus();
 			mobileAmountInputRef.value?.select();
 		});
-	});
+	}, true);
 }
 
 function numpadAddPayment() {
@@ -2603,6 +2767,8 @@ const walletInfoResource = createResource({
 			wallet_exists: false,
 			wallet_balance: 0,
 			wallet_name: null,
+			balance_points: 0,
+			magento_loyalty: false,
 		};
 		loadingWallet.value = false;
 	},
@@ -2662,6 +2828,30 @@ function isCashPaymentMethod(method) {
 	const name = (method.mode_of_payment || "").toLowerCase();
 	return name.includes("cash") || name.includes("نقد") || name.includes("نقدي");
 }
+
+// Check if a payment method posts to a Receivable account (requires customer)
+function isReceivablePaymentMethod(method) {
+	if (!method) return false;
+	return (method.account_type || "").toLowerCase() === "receivable";
+}
+
+function getCustomerName() {
+	if (!props.customer) return "";
+	if (typeof props.customer === "string") return props.customer;
+	return props.customer?.name || props.customer?.customer_name || "";
+}
+
+const requiresCustomerForPayment = computed(() => {
+	if (selectedReceivableAccount.value) return true;
+	return paymentEntries.value.some((entry) => {
+		const method = paymentMethods.value.find(
+			(m) => m.mode_of_payment === entry.mode_of_payment
+		);
+		return isReceivablePaymentMethod(method);
+	});
+});
+
+const hasCustomerForPayment = computed(() => !!getCustomerName());
 
 // Get available wallet balance for payment (considering already added wallet payments)
 const availableWalletBalance = computed(() => {
@@ -2745,7 +2935,13 @@ const totalSalesAllocation = computed(() => {
 	return selectedSalesPersons.value.reduce((sum, p) => sum + (p.allocated_percentage || 0), 0);
 });
 
-// Computed: Validation - sales person is required when enabled and online
+// Computed: Validation - sales person is required when enabled and online,
+// unless every cart line already has an item-level sales person.
+const allItemsHaveSalesPerson = computed(() => {
+	const cartItems = (props.items || []).filter((item) => !item?.is_free_item);
+	return cartItems.length > 0 && cartItems.every((item) => item?.sales_person);
+});
+
 const isSalesPersonValid = computed(() => {
 	// If sales persons feature is disabled, always valid
 	if (!settingsStore.enableSalesPersons) {
@@ -2756,7 +2952,11 @@ const isSalesPersonValid = computed(() => {
 	if (props.isOffline) {
 		return true;
 	}
-	// At least one sales person must be selected
+	// All lines covered by item-level SP → invoice-level SP not required
+	if (allItemsHaveSalesPerson.value) {
+		return true;
+	}
+	// At least one sales person must be selected at invoice level
 	return selectedSalesPersons.value.length > 0;
 });
 
@@ -2867,6 +3067,16 @@ async function loadPaymentMethods() {
 
 	loadingPaymentMethods.value = true;
 
+	// Load from cache using worker
+	const loadCachedPaymentMethods = async () => {
+		const cached = await offlineWorker.getCachedPaymentMethods(props.posProfile);
+		if (cached && cached.length > 0) {
+			paymentMethods.value = cached;
+			const defaultMethod = paymentMethods.value.find((m) => m.default);
+			lastSelectedMethod.value = defaultMethod || paymentMethods.value[0];
+		}
+	};
+
 	try {
 		if (props.isOffline) {
 			// Load from cache when offline using worker
@@ -2878,8 +3088,9 @@ async function loadPaymentMethods() {
 				}
 			}
 		} else {
-			// Load from server when online
-			await paymentMethodsResource.fetch();
+			// Load from server when online; a failed request (offline not detected yet,
+			// e.g. right after an offline start) falls back to the cache
+			await paymentMethodsResource.fetch().catch(loadCachedPaymentMethods);
 			// Receivable accounts for "Pay on Receivable Account" (online only)
 			receivableAccountsResource.fetch();
 		}
@@ -3060,7 +3271,7 @@ const effectiveRemainingAmount = computed(() => {
 // Note: Backend validation in POS Settings already prevents enabling use_exact_amount
 // together with allow_credit_sale or allow_partial_payment
 const isExactAmountModeActive = computed(() => {
-	return settingsStore.useExactAmount;
+	return !props.debtCollection && settingsStore.useExactAmount;
 });
 
 // Check if payment entries contain any cash payments
@@ -3114,7 +3325,12 @@ const isExactAmountValid = computed(() => {
 
 const canComplete = computed(() => {
 	// Check sales person validation first (mandatory when enabled)
-	if (!isSalesPersonValid.value) {
+	if (!props.debtCollection && !isSalesPersonValid.value) {
+		return false;
+	}
+
+	// Receivable payment modes require a customer on the invoice
+	if (requiresCustomerForPayment.value && !hasCustomerForPayment.value) {
 		return false;
 	}
 
@@ -3129,7 +3345,7 @@ const canComplete = computed(() => {
 	}
 
 	// If partial payment is allowed, can complete with any amount > 0
-	if (props.allowPartialPayment) {
+	if (props.debtCollection || props.allowPartialPayment) {
 		return totalPaid.value > 0 && paymentEntries.value.length > 0;
 	}
 
@@ -3159,7 +3375,14 @@ const paymentButtonText = computed(() => {
 const isLastMethodCash = computed(() => {
 	return !lastSelectedMethod.value || isCashPaymentMethod(lastSelectedMethod.value);
 });
-const { quickAmounts } = useQuickAmounts(remainingAmount, isLastMethodCash);
+const { quickAmounts: generatedQuickAmounts } = useQuickAmounts(remainingAmount, isLastMethodCash);
+const quickAmounts = computed(() => {
+	if (!props.debtCollection) return generatedQuickAmounts.value;
+	const exactBalance = roundCurrency(remainingAmount.value);
+	return [...generatedQuickAmounts.value.filter((amount) => roundCurrency(amount) <= exactBalance), exactBalance]
+		.filter((amount, index, values) => amount > 0 && values.indexOf(amount) === index)
+		.sort((a, b) => a - b);
+});
 
 // Whether a quick amount button should be disabled in exact-amount mode
 // Non-cash methods can only pay the exact remaining — no rounding allowed
@@ -3321,6 +3544,10 @@ function selectPaymentMethod(method) {
 // invoice's debit_to). It's a destination, not a tendered amount — the outstanding is
 // grand_total minus the cash tendered. Tapping again clears it (back to default Debtors).
 function toggleReceivableAccount(acc) {
+	if (!hasCustomerForPayment.value) {
+		showWarning(__("Please select a customer before paying on account"));
+		return;
+	}
 	selectedReceivableAccount.value = selectedReceivableAccount.value === acc.name ? "" : acc.name;
 	// Drop the active payment-method highlight so only one option looks active at a time.
 	if (selectedReceivableAccount.value) {
@@ -3373,6 +3600,13 @@ function switchToNextPaymentMethod(partialAmount) {
 // Consolidate payment entries: if a row with the same mode already exists,
 // add to it instead of creating a duplicate row.
 function _upsertPaymentEntry(method, amt) {
+	if (isReceivablePaymentMethod(method) && !hasCustomerForPayment.value) {
+		showWarning(
+			__("Please select a customer before paying with {0}", [method.mode_of_payment])
+		);
+		return;
+	}
+
 	const existing = paymentEntries.value.find(
 		(e) => e.mode_of_payment === method.mode_of_payment && !e.is_customer_credit
 	);
@@ -3412,7 +3646,7 @@ function quickAddPayment(method) {
 	}
 
 	// Exact amount validation for non-cash payments
-	if (isExactAmountModeActive.value && !isCashPaymentMethod(method)) {
+	if (!props.debtCollection && isExactAmountModeActive.value && !isCashPaymentMethod(method)) {
 		const currentNonCashTotal = paymentEntries.value
 			.filter((entry) => {
 				const m = paymentMethods.value.find(
@@ -3434,7 +3668,7 @@ function quickAddPayment(method) {
 	}
 
 	// For mixed payments in exact amount mode, validate total doesn't exceed grand total
-	if (isExactAmountModeActive.value && hasNonCashPayment.value && isCashPaymentMethod(method)) {
+	if (!props.debtCollection && isExactAmountModeActive.value && hasNonCashPayment.value && isCashPaymentMethod(method)) {
 		const maxAllowed = roundCurrency(props.grandTotal) - totalPaid.value;
 		if (maxAllowed <= 0) {
 			showInfo(__("Invoice fully paid. No additional payment needed."));
@@ -3520,6 +3754,12 @@ async function addCustomPayment(method, amount) {
 
 	let amt = Number.parseFloat(amount);
 	if (!amt || amt <= 0) return;
+	if (props.debtCollection && roundCurrency(amt) > roundCurrency(remainingAmount.value)) {
+		showWarning(
+			__("The amount is more than the remaining balance ({0})", [formatCurrency(remainingAmount.value)])
+		);
+		return;
+	}
 
 	let isPartialWalletPayment = false;
 
@@ -3538,7 +3778,7 @@ async function addCustomPayment(method, amount) {
 	}
 
 	// Exact amount validation for non-cash payments
-	if (isExactAmountModeActive.value && !isCashPaymentMethod(method)) {
+	if (!props.debtCollection && isExactAmountModeActive.value && !isCashPaymentMethod(method)) {
 		// Calculate the remaining amount after ALL existing payments (cash + non-cash)
 		// Non-cash payments in exact amount mode must equal the remaining balance exactly
 		const maxAllowed = roundCurrency(props.grandTotal - totalPaid.value);
@@ -3561,7 +3801,7 @@ async function addCustomPayment(method, amount) {
 	}
 
 	// For mixed payments in exact amount mode, validate total doesn't exceed grand total
-	if (isExactAmountModeActive.value && hasNonCashPayment.value && isCashPaymentMethod(method)) {
+	if (!props.debtCollection && isExactAmountModeActive.value && hasNonCashPayment.value && isCashPaymentMethod(method)) {
 		const newTotal = totalPaid.value + amt;
 		if (newTotal > roundCurrency(props.grandTotal)) {
 			showWarning(
@@ -3631,12 +3871,65 @@ function applyCustomerCredit() {
 }
 
 // Add "Pay on Account" - Credit Sale (invoice with outstanding amount)
+// Cash method for "Exact cash", offered while nothing has been entered yet
+const exactCashMethod = computed(() =>
+	paymentEntries.value.length === 0 &&
+	remainingAmount.value > 0 &&
+	!(applyWriteOff.value && canWriteOff.value)
+		? filteredPaymentMethods.value.find((m) => isCashPaymentMethod(m))
+		: null
+);
+
+// Pay the remainder in cash, then complete (Enter)
+async function payExactCash() {
+	await addCustomPayment(exactCashMethod.value, remainingAmount.value);
+	await nextTick();
+	if (remainingAmount.value === 0 && canComplete.value) completePayment();
+}
+
+// Pay on account (credit sale) needs a second click within 4 seconds
+const creditConfirming = ref(false);
+let creditConfirmTimer = null;
+
+function confirmCreditSale() {
+	if (!creditConfirming.value) {
+		creditConfirming.value = true;
+		creditConfirmTimer = setTimeout(() => {
+			creditConfirming.value = false;
+		}, 4000);
+		return;
+	}
+	clearTimeout(creditConfirmTimer);
+	creditConfirming.value = false;
+	addCreditAccountPayment();
+}
+
+/** Feather icon for a payment method, by account or Mode of Payment type */
+function paymentFeatherIcon(method) {
+	if (isCashPaymentMethod(method)) return "dollar-sign";
+	const type = (method?.type || "").toLowerCase();
+	return type === "bank"
+		? "home"
+		: type === "phone" || type.includes("mobile")
+		? "smartphone"
+		: "credit-card";
+}
+
 function addCreditAccountPayment() {
 	log.debug("[PaymentDialog] Add credit account payment (Pay Later):", {
 		grandTotal: props.grandTotal,
 		currentPaid: totalPaid.value,
 		remainingAmount: remainingAmount.value,
+		salesPersons: selectedSalesPersons.value,
+		isSalesPersonValid: isSalesPersonValid.value,
 	});
+
+	// Same sales-person gate as Complete Payment — credit sales still need
+	// coverage when the feature is enabled (backend validates too).
+	if (!props.debtCollection && !isSalesPersonValid.value) {
+		log.warn("[PaymentDialog] Cannot pay on account - sales person required");
+		return;
+	}
 
 	// Close dialog and complete as credit sale (0 payment)
 	// The backend will create an invoice with outstanding amount
@@ -3647,6 +3940,8 @@ function addCreditAccountPayment() {
 		is_credit_sale: true, // Mark as credit sale
 		paid_amount: 0,
 		outstanding_amount: props.grandTotal,
+		sales_team: selectedSalesPersons.value.length > 0 ? selectedSalesPersons.value : null,
+		delivery_date: isSalesOrder.value ? deliveryDate.value : null,
 	};
 
 	log.debug("[PaymentDialog] Emitting credit sale payment-completed:", paymentData);
@@ -3822,4 +4117,6 @@ watch(
 		}
 	}
 );
+
+useBackToClose(overpayConfirmVisible, () => resolveOverpayConfirm(false));
 </script>

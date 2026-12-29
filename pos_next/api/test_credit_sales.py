@@ -22,6 +22,24 @@ def _raise_runtime_error(message):
 
 
 class TestCreditSales(unittest.TestCase):
+	@patch("pos_next.api.credit_sales.frappe.log_error")
+	def test_customer_balance_query_is_accepted_by_the_database_layer(self, mock_log_error):
+		# An error here is logged and answered with zeros, so a refused query looks like no debt
+		credit_sales.get_customer_balance("No Such Customer", "No Such Company")
+
+		mock_log_error.assert_not_called()
+
+	@patch("pos_next.api.cash_loans.get_customer_loans", return_value={"total_outstanding": 5})
+	@patch("pos_next.api.credit_sales.frappe.get_all")
+	def test_customer_balance_adds_debt_and_loans_and_subtracts_credit(self, mock_get_all, _mock_loans):
+		mock_get_all.side_effect = [[SimpleNamespace(total=100)], [SimpleNamespace(total=-30)]]
+
+		balance = credit_sales.get_customer_balance("Guest", "Sonex")
+
+		self.assertEqual(balance["total_outstanding"], 100)
+		self.assertEqual(balance["total_credit"], 30)
+		self.assertEqual(balance["net_balance"], 75)
+
 	@patch("pos_next.api.credit_sales.frappe.throw", side_effect=_raise_runtime_error)
 	@patch("pos_next.api.credit_sales.frappe.qb.from_")
 	def test_validate_invoice_credit_rejects_mismatched_customer(self, mock_from, _mock_throw):

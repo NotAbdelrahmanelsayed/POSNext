@@ -248,6 +248,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { useToast } from "@/composables/useToast";
 import { useFormatters } from "@/composables/useFormatters";
 import { DEFAULT_CURRENCY, formatCurrency as formatCurrencyUtil } from "@/utils/currency";
@@ -427,7 +428,8 @@ function viewInvoice(invoice) {
 }
 
 function printInvoice(invoice) {
-	emit("print-invoice", invoice);
+	// Let the shared print handler fetch the complete invoice and resolve its POS receipt format.
+	emit("print-invoice", { name: invoice.name });
 }
 
 async function copyAsImage(invoice) {
@@ -442,7 +444,11 @@ async function copyAsImage(invoice) {
 		}
 	} catch (error) {
 		console.error("Error copying invoice image:", error);
-		showError(error?.message || __("Failed to create invoice image"));
+		showError(
+			error?.message === "Failed to fetch"
+				? __("Failed to create invoice image")
+				: error?.message || __("Failed to create invoice image"),
+		);
 	} finally {
 		copyingInvoice.value = null;
 	}
@@ -469,4 +475,6 @@ function formatDateTime(date, time) {
 	const timeStr = formatTime(time);
 	return [dateStr, timeStr].filter(Boolean).join(" ");
 }
+
+useBackToClose(show, () => { show.value = false; });
 </script>

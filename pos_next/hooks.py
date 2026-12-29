@@ -50,6 +50,8 @@ _asset_version = get_build_version()
 # include js in doctype views
 doctype_js = {
 	"Customer": "public/js/customer.js",
+	"User": "public/js/user.js",
+	"POS Profile": "public/js/pos_profile.js",
 	"Pricing Rule": "public/js/pricing_rule.js",
 	"Promotional Scheme": "public/js/promotional_scheme.js",
 }
@@ -93,7 +95,11 @@ jinja = {
 # --------
 fixtures = [
 	{"dt": "Role", "filters": [["role_name", "in", ["POSNext Cashier", "Nexus POS Manager"]]]},
-	{"dt": "Custom DocPerm", "filters": [["role", "in", ["POSNext Cashier"]]]},
+	{
+		"dt": "Custom DocPerm",
+		"filters": [["role", "in", ["POSNext Cashier", "Nexus POS Manager", "Customer", "POS User"]]],
+	},
+	{"dt": "Role Profile", "filters": [["role_profile", "in", ["POSNext Cashier"]]]},
 ]
 
 # Installation
@@ -101,6 +107,7 @@ fixtures = [
 
 # before_install = "pos_next.install.before_install"
 after_install = "pos_next.install.after_install"
+before_migrate = "pos_next.install.keep_standard_permissions"
 after_migrate = "pos_next.install.after_migrate"
 
 # Uninstallation
@@ -148,7 +155,11 @@ doc_events = {
 			"pos_next.realtime_events.emit_customer_event",
 			"pos_next.api.wallet.create_wallet_on_customer_insert",
 		],
-		"on_update": "pos_next.realtime_events.emit_customer_event",
+		"validate": "pos_next.api.email_verification.protect_email_verification_fields",
+		"on_update": [
+			"pos_next.api.email_verification.reset_email_verification_on_email_change",
+			"pos_next.realtime_events.emit_customer_event",
+		],
 		"on_trash": "pos_next.realtime_events.emit_customer_event",
 	},
 	"Sales Invoice": {
@@ -157,6 +168,7 @@ doc_events = {
 			"pos_next.api.wallet.validate_wallet_payment",
 			"pos_next.overrides.pricing_rule.apply_min_max_price_discounts",
 		],
+		"before_submit": "pos_next.authorization.gate.enforce_document",
 		"before_cancel": "pos_next.api.sales_invoice_hooks.before_cancel",
 		"on_submit": [
 			"pos_next.realtime_events.emit_stock_update_event",
@@ -170,15 +182,23 @@ doc_events = {
 		"after_insert": "pos_next.realtime_events.emit_invoice_created_event",
 	},
 	"POS Profile": {"on_update": "pos_next.realtime_events.emit_pos_profile_updated_event"},
-	"Promotional Scheme": {
-		"validate": "pos_next.overrides.pricing_rule.enforce_min_max_pricing_config",
-		"on_update": "pos_next.overrides.pricing_rule.sync_pos_only_to_pricing_rules",
+	"Sales Person": {
+		"validate": "pos_next.pos_next.utils.sales_person_commission.validate_sales_person_commission_tables"
 	},
-	"Pricing Rule": {"validate": "pos_next.overrides.pricing_rule.enforce_min_max_pricing_config"},
-	"Sales Order": {"validate": "pos_next.overrides.pricing_rule.apply_min_max_price_discounts"},
-	"Quotation": {"validate": "pos_next.overrides.pricing_rule.apply_min_max_price_discounts"},
-	"Delivery Note": {"validate": "pos_next.overrides.pricing_rule.apply_min_max_price_discounts"},
-	"POS Invoice": {"validate": "pos_next.overrides.pricing_rule.apply_min_max_price_discounts"},
+	"Mode of Payment": {
+		"after_insert": "pos_next.api.wallet.clear_wallet_payment_modes_cache",
+		"on_update": "pos_next.api.wallet.clear_wallet_payment_modes_cache",
+		"on_trash": "pos_next.api.wallet.clear_wallet_payment_modes_cache",
+	},
+	"Promotional Scheme": {
+		"validate": ["pos_next.overrides.pricing_rule.enforce_min_max_pricing_config"],
+		"on_update": ["pos_next.overrides.pricing_rule.sync_pos_only_to_pricing_rules"],
+	},
+	"Pricing Rule": {"validate": ["pos_next.overrides.pricing_rule.enforce_min_max_pricing_config"]},
+	"Sales Order": {"validate": ["pos_next.overrides.pricing_rule.apply_min_max_price_discounts"]},
+	"Quotation": {"validate": ["pos_next.overrides.pricing_rule.apply_min_max_price_discounts"]},
+	"Delivery Note": {"validate": ["pos_next.overrides.pricing_rule.apply_min_max_price_discounts"]},
+	"POS Invoice": {"validate": ["pos_next.overrides.pricing_rule.apply_min_max_price_discounts"]},
 }
 
 # Scheduled Tasks
@@ -262,6 +282,12 @@ scheduler_events = {
 # Authentication and authorization
 # --------------------------------
 
+# Restrict Nexus POS Manager Journal Entry desk/report access to POS expenses only.
+# Broader accounting roles are left unrestricted (see get_journal_entry_permission_query_conditions).
+permission_query_conditions = {
+	"Journal Entry": "pos_next.api.expenses.get_journal_entry_permission_query_conditions",
+}
+
 # auth_hooks = [
 # 	"pos_next.auth.validate"
 # ]
@@ -274,6 +300,19 @@ scheduler_events = {
 # }
 
 
+# Extension points consumed by POS Next, implemented by optional apps
+pos_next_loyalty_provider = []
+pos_next_bootstrap_settings = []
+pos_next_customer_validators = []
+pos_next_customer_prepare = []
+pos_next_customer_after_insert = []
+pos_next_customer_after_update = []
+pos_next_customer_resolve_existing = []
+
+
 website_route_rules = [
 	{"from_route": "/pos/<path:app_path>", "to_route": "pos"},
 ]
+
+# /pos is not the Desk: expose optional-app install flags to the Vue app.
+update_website_context = ["pos_next.optional_apps.update_pos_page_context"]

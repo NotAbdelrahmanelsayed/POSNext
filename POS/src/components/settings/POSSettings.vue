@@ -1212,6 +1212,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import CheckboxField from "@/components/settings/CheckboxField.vue"
 import NumberField from "@/components/settings/NumberField.vue"
 import SelectField from "@/components/settings/SelectField.vue"
@@ -1700,6 +1701,8 @@ onMounted(async () => {
 		clearInterval(statusInterval)
 	})
 })
+
+useBackToClose(show, handleClose);
 </script>
 
 <style scoped>

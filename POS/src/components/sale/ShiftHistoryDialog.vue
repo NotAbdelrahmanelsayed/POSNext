@@ -244,6 +244,7 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { DEFAULT_CURRENCY, DEFAULT_LOCALE, formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import { getShiftHistoryErrorKey, isShiftHistoryPermissionError } from "@/utils/shiftHistoryError"
 import { Button, Dialog, Input, createResource } from "frappe-ui"
@@ -533,4 +534,6 @@ function loadShifts() {
 	shiftsResource.reload()
 }
 
+
+useBackToClose(show, () => { show.value = false; });
 </script>

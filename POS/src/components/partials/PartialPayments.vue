@@ -334,11 +334,13 @@
 		:currency="currency"
 		:is-offline="false"
 		:allow-partial-payment="posSettingsStore.allowPartialPayment"
+		:debt-collection="true"
 		@payment-completed="handlePaymentCompleted"
 	/>
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { DEFAULT_CURRENCY, formatCurrency as formatCurrencyUtil } from "@/utils/currency";
 import { getInvoiceStatusColor } from "@/utils/invoice";
 import PaymentDialog from "@/components/sale/PaymentDialog.vue";
@@ -473,6 +475,8 @@ async function handlePaymentCompleted(paymentData) {
 		selectedInvoice.value = null;
 	} catch (error) {
 		console.error("[PartialPayments] Error adding payment:", error);
+		await loadInvoices();
+		await loadSummary();
 		showError(error.message || __("Failed to add payment"));
 	}
 }
@@ -502,6 +506,8 @@ onMounted(() => {
 		loadSummary();
 	}
 });
+
+useBackToClose(show, handleClose);
 </script>
 
 <style scoped>

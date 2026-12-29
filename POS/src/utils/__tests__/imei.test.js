@@ -66,6 +66,12 @@ describe("resolveExactSerialMatch", () => {
 		);
 	});
 
+	it("matches a serial with letters exactly as it is stored", () => {
+		const item = { item_code: "PHONE-1", has_serial_no: 1, serial_no: "35999d3d0902X" };
+		expect(resolveExactSerialMatch(item, "35999d3d0902X")).toBe("35999d3d0902X");
+		expect(resolveExactSerialMatch(item, "35999D3D0902x")).toBeNull();
+	});
+
 	it("returns null for partial IMEI prefix, item name, or item barcode", () => {
 		const item = {
 			item_code: "PHONE-1",

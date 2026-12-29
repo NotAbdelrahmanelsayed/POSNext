@@ -85,6 +85,13 @@ export function buildStatementMessage({
 	].join("\n")
 }
 
+function isPngResponse(response) {
+	return (
+		response.ok &&
+		response.headers?.get("content-type")?.toLowerCase().startsWith("image/png")
+	)
+}
+
 /** Copy an image blob to the clipboard so it can be pasted (Ctrl+V) directly into a chat. */
 async function copyImageToClipboard(blob) {
 	if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined")
@@ -99,9 +106,35 @@ async function copyImageToClipboard(blob) {
 
 /** Fetch a statement image and copy it to the system clipboard. */
 export async function copyStatementImage(imageUrl) {
-	const response = await fetch(imageUrl)
-	const blob = await response.blob()
-	return copyImageToClipboard(blob)
+	// Attach a rejection handler before checking clipboard support. imageUrl can
+	// itself be a promise, and callers start it in the tap handler.
+	const statementUrl = Promise.resolve(imageUrl)
+	const settledStatementUrl = statementUrl.catch(() => null)
+	if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
+		await settledStatementUrl
+		return false
+	}
+	const imageBlob = statementUrl
+		.then((url) => fetch(url))
+		.then((response) => {
+			if (!isPngResponse(response))
+				throw new Error("Statement image request did not return a PNG")
+			return response.blob()
+		})
+	const settledImageBlob = imageBlob.catch(() => null)
+	try {
+		// Start clipboard.write during the original tap. Safari requires the item
+		// to be created before awaiting the image fetch, with the blob supplied as
+		// a promise so the asynchronous request can finish afterward.
+		await navigator.clipboard.write([
+			new ClipboardItem({ "image/png": imageBlob }),
+		])
+		return Boolean(await settledImageBlob)
+	} catch {
+		// ClipboardItem may reject its promised payload without waiting for it.
+		await settledImageBlob
+		return false
+	}
 }
 
 /**
@@ -126,6 +159,8 @@ export async function shareStatementImage({
 	let blob = null
 	try {
 		const response = await fetch(imageUrl)
+		if (!isPngResponse(response))
+			throw new Error("Statement image request did not return a PNG")
 		blob = await response.blob()
 	} catch {
 		// Image fetch failed — fall through to a link-only message, nothing to attach.
@@ -176,6 +211,8 @@ export async function shareStatementImage({
 /** Download a statement image to the cashier's device as a real file (not just a browser tab). */
 export async function downloadStatementImage(imageUrl, fileName) {
 	const response = await fetch(imageUrl)
+	if (!isPngResponse(response))
+		throw new Error(__("Could not download the statement image."))
 	const blob = await response.blob()
 	const objectUrl = URL.createObjectURL(blob)
 

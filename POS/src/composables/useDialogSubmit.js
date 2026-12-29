@@ -1,4 +1,5 @@
-import { onBeforeUnmount, unref, watch } from "vue"
+import { isReadonly, isRef, onBeforeUnmount, toValue, watch } from "vue"
+import { useBackToClose } from "@/composables/useBackToClose"
 
 /**
  * Consistent keyboard confirm/close for dialogs.
@@ -12,6 +13,9 @@ import { onBeforeUnmount, unref, watch } from "vue"
  * and `@keydown.enter.stop` can keep it from ever seeing the event. Only `onEscape`
  * should be passed for hand-rolled overlay dialogs — frappe-ui `Dialog` already closes
  * on Esc natively (reka-ui), so passing it there would double-close.
+ *
+ * Back uses `onBack`, then `onEscape`, then a writable ref. Read-only
+ * computed refs and getters must supply `onBack`.
  *
  * A focused BUTTON only blocks Enter once the user has actually tabbed to it. Dialogs
  * auto-focus their first focusable element on open (usually the header × close button,
@@ -80,7 +84,8 @@ function handleKeydown(event) {
 	const isEnter = event.key === "Enter"
 	const isEscape = event.key === "Escape"
 
-	const allowed = () => !canSubmit || canSubmit()
+	// A key still held down from an earlier screen must not confirm this dialog.
+	const allowed = () => !event.repeat && (!canSubmit || canSubmit())
 
 	if (isCtrlS) {
 		// Always suppress the browser "Save page" dialog, regardless of guard.
@@ -136,7 +141,17 @@ export function useDialogSubmit(options) {
 		enter = true,
 		ctrlS = true,
 		onEscape = null,
+		onBack = null,
 	} = options
+	useBackToClose(
+		isOpen,
+		() => {
+			if (onBack) onBack()
+			else if (onEscape) onEscape()
+			else if (isRef(isOpen) && !isReadonly(isOpen)) isOpen.value = false
+		},
+		{ dismissible: options.dismissible ?? true },
+	)
 
 	const id = nextInstanceId++
 
@@ -157,7 +172,7 @@ export function useDialogSubmit(options) {
 	}
 
 	const stop = watch(
-		() => unref(isOpen),
+		() => toValue(isOpen),
 		(open) => {
 			if (open) {
 				pushToStack()

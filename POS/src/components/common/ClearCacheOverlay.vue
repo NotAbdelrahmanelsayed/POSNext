@@ -124,9 +124,10 @@
 </template>
 
 <script setup>
+import { useBackToClose } from "@/composables/useBackToClose";
 import { ref } from "vue";
 
-defineProps({
+const props = defineProps({
 	show: {
 		type: Boolean,
 		default: false,
@@ -149,6 +150,8 @@ function reset() {
 
 // Expose reset method to parent
 defineExpose({ reset });
+
+useBackToClose(() => props.show, () => emit("cancel"), { dismissible: () => !isClearing.value });
 </script>
 
 <style scoped>

@@ -65,7 +65,7 @@ describe("useSearchInput — duplicate serial in cart", () => {
 		searchInputRef.value = { value: "NEW-SERIAL-999", focus: vi.fn() };
 
 		handleKeyDown({ key: "Enter", preventDefault: vi.fn() });
-		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(newItem, false, "NEW-SERIAL-999"));
+		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(newItem, false, "NEW-SERIAL-999", expect.any(Function)));
 
 		expect(showWarning).not.toHaveBeenCalled();
 		cleanup();

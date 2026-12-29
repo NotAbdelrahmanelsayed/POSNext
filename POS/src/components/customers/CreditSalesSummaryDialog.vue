@@ -6,28 +6,28 @@
 			class="fixed inset-0 bg-black bg-opacity-50 z-[290]"
 			@click.self="handleClose"
 		>
-			<div class="fixed inset-0 flex items-center justify-center p-4">
-				<div class="w-full h-full max-w-[95vw] max-h-[95vh] bg-white rounded-lg shadow-2xl overflow-hidden flex flex-col">
+			<div class="fixed inset-0 flex items-center justify-center p-2 sm:p-4">
+				<div class="w-full h-full max-w-full sm:max-w-[95vw] max-h-[95vh] bg-white rounded-lg shadow-2xl overflow-hidden flex flex-col">
 
 					<!-- Header -->
-					<div class="flex items-center justify-between px-6 py-4 border-b bg-white flex-shrink-0">
-						<div class="flex items-center gap-3">
-							<div class="p-2 bg-gray-100 rounded-lg">
+					<div class="flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4 border-b bg-white flex-shrink-0">
+						<div class="flex items-center gap-3 min-w-0">
+							<div class="p-2 bg-gray-100 rounded-lg flex-shrink-0">
 								<svg class="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/>
 								</svg>
 							</div>
-							<div>
-								<h2 class="text-xl font-bold text-gray-900">{{ __('Credit Sales') }}</h2>
-								<p class="text-sm text-gray-600 mt-0.5">{{ __('Customers who owe money') }}</p>
+							<div class="min-w-0">
+								<h2 class="text-lg sm:text-xl font-bold text-gray-900 truncate">{{ __('Credit Sales') }}</h2>
+								<p class="text-xs sm:text-sm text-gray-600 mt-0.5 truncate">{{ __('Customers who owe money') }}</p>
 							</div>
 						</div>
-						<div class="flex items-center gap-2">
+						<div class="flex items-center gap-1 sm:gap-2 flex-shrink-0">
 							<button
 								type="button"
 								@click="loadSummary"
 								:disabled="loading"
-								class="p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors"
+								class="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors"
 								:title="__('Refresh')"
 							>
 								<svg class="w-5 h-5" :class="{ 'animate-spin': loading }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -37,7 +37,7 @@
 							<button
 								type="button"
 								@click="handleClose"
-								class="p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors"
+								class="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 text-gray-500 hover:bg-gray-100 active:bg-gray-200 rounded-lg transition-colors"
 								:title="__('Close')"
 							>
 								<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -48,7 +48,7 @@
 					</div>
 
 					<!-- Body -->
-					<div class="flex-1 overflow-y-auto">
+					<div class="flex-1 overflow-y-auto overflow-x-hidden">
 
 						<!-- Skeleton -->
 						<div v-if="loading" class="p-6 space-y-4">
@@ -59,7 +59,7 @@
 						</div>
 
 						<!-- Content -->
-						<div v-else-if="summary" class="p-6 space-y-6">
+						<div v-else-if="summary" class="p-4 sm:p-6 space-y-4 sm:space-y-6">
 
 							<!-- Total card -->
 							<div class="bg-orange-50 border-2 border-orange-300 rounded-xl p-5 text-center">
@@ -80,12 +80,12 @@
 										v-model="searchTerm"
 										type="text"
 										:placeholder="__('Search customers...')"
-										class="w-full ps-9 pe-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400"
+										class="w-full min-h-[44px] ps-9 pe-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-400 focus:border-orange-400"
 									/>
 								</div>
 								<select
 									v-model="sortOrder"
-									class="text-xs font-medium border border-gray-300 rounded-lg px-2 py-2.5 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-orange-400"
+									class="min-h-[44px] text-xs font-medium border border-gray-300 rounded-lg px-2 py-2.5 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-orange-400"
 								>
 									<option value="amount">{{ __('Sort: Amount') }}</option>
 									<option value="name">{{ __('Sort: Name') }}</option>
@@ -146,7 +146,7 @@
 										type="button"
 										@click.stop="shareViaWhatsApp(row)"
 										:disabled="sharingCustomer === row.customer || isOffline()"
-										class="p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0"
+										class="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0"
 										:title="__('Send via WhatsApp')"
 									>
 										<LoadingIndicator v-if="sharingCustomer === row.customer" class="w-4 h-4"/>
@@ -191,6 +191,7 @@ import { useWhatsAppStatement } from "@/composables/useWhatsAppStatement"
 import {
 	DEFAULT_CURRENCY,
 	formatCurrency as formatCurrencyUtil,
+	formatCurrencyNumber,
 } from "@/utils/currency"
 import { isOffline } from "@/utils/offline/offlineState"
 import { normalizeSearchText } from "@/utils/searchText"
@@ -297,7 +298,11 @@ useDialogSubmit({
 
 function formatCurrency(amount) {
 	const cur = summary.value?.currency || props.currency
-	return formatCurrencyUtil(Number.parseFloat(amount || 0), cur)
+	const num = Number.parseFloat(amount || 0)
+	if (cur === "EGP" && __("EGP") !== "EGP") {
+		return `${formatCurrencyNumber(num)} ${__("EGP")}`
+	}
+	return formatCurrencyUtil(num, cur)
 }
 </script>
 
