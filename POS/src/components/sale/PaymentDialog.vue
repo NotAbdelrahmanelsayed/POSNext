@@ -1116,7 +1116,7 @@
 								@click="clearAll"
 								:class="[
 									'text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors',
-									isMobileView ? 'min-h-11 min-w-11' : '',
+									isMobileView ? 'min-h-11 min-w-11' : 'p-1.5',
 									'inline-flex items-center justify-center',
 								]"
 								:title="__('Clear all payments')"
