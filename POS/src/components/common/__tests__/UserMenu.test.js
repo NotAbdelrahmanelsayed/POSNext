@@ -3,6 +3,7 @@ import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick, ref } from "vue";
 import UserMenu from "../UserMenu.vue";
+import { __resetBackToCloseForTests } from "@/composables/useBackToClose";
 
 vi.mock("@/composables/useLocale", () => ({
 	useLocale: () => ({
@@ -21,6 +22,7 @@ describe("UserMenu", () => {
 	afterEach(() => {
 		wrapper?.unmount();
 		wrapper = null;
+		__resetBackToCloseForTests();
 	});
 
 	function mountMenu() {
@@ -65,6 +67,21 @@ describe("UserMenu", () => {
 
 		expect(w.find(".z-\\[250\\]").exists()).toBe(false);
 		expect(document.activeElement).toBe(trigger.element);
+	});
+
+	it("closes the mounted dropdown when browser Back is pressed", async () => {
+		const w = mountMenu();
+		const trigger = w.find("button");
+		const baseState = window.history.state;
+		await trigger.trigger("click");
+		await nextTick();
+		expect(w.find(".z-\\[250\\]").exists()).toBe(true);
+
+		window.dispatchEvent(new PopStateEvent("popstate", { state: baseState }));
+		await nextTick();
+
+		expect(w.vm.$.setupState.isOpen).toBe(false);
+		expect(w.find(".z-\\[250\\]").exists()).toBe(false);
 	});
 
 	it("stays open on pointerdown inside the menu", async () => {

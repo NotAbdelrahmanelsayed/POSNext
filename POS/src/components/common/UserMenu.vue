@@ -191,6 +191,7 @@
 <script setup>
 import { computed, h, onUnmounted, ref, watch } from "vue";
 import { useLocale } from "@/composables/useLocale";
+import { useBackToClose } from "@/composables/useBackToClose";
 import { useScanFabPosition } from "@/utils/phoneLayout";
 
 // Avatar Sub-component
@@ -247,6 +248,7 @@ const menuRef = ref(null);
 const triggerRef = ref(null);
 const isOpen = ref(false);
 const showLanguageDropdown = ref(false);
+useBackToClose(isOpen, () => { isOpen.value = false; });
 
 const userInitials = computed(() => {
 	const parts = (props.userName || "").split(" ").filter(Boolean);

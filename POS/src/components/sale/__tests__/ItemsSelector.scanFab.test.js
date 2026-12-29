@@ -251,6 +251,55 @@ describe("ItemsSelector phone camera/scan FAB", () => {
 		expect(track.stop).toHaveBeenCalledOnce();
 	});
 
+	it("stops a stream that resolves for an obsolete open-close-reopen session", async () => {
+		let resolveFirst;
+		const firstStreamTrack = { stop: vi.fn() };
+		const secondTrack = { stop: vi.fn() };
+		const firstStream = { getTracks: () => [firstStreamTrack] };
+		const secondStream = { getTracks: () => [secondTrack] };
+		const getUserMedia = vi.fn()
+			.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+			.mockResolvedValueOnce(secondStream);
+		Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+		window.BarcodeDetector = class { detect = vi.fn().mockResolvedValue([]); };
+		window.requestAnimationFrame = vi.fn(() => 1);
+		window.cancelAnimationFrame = vi.fn();
+		vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+		const w = mountSelector();
+		const fab = w.find('button[aria-label="Scan with camera"]');
+		await fab.trigger("click");
+		await w.find('[data-testid="camera-close"]').trigger("click");
+		await fab.trigger("click");
+		await nextTick();
+		resolveFirst(firstStream);
+		await vi.waitFor(() => expect(firstStreamTrack.stop).toHaveBeenCalledOnce());
+		expect(getUserMedia).toHaveBeenCalledTimes(2);
+		expect(w.find('[data-testid="camera-scanner"]').exists()).toBe(true);
+	});
+
+	it("ignores a barcode decode that resolves after the camera closes", async () => {
+		let resolveDetect;
+		const itemStore = useItemSearchStore();
+		const barcodeLookup = vi.spyOn(itemStore, "searchByBarcode");
+		const track = { stop: vi.fn() };
+		Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }) } });
+		window.BarcodeDetector = class { detect = vi.fn(() => new Promise((resolve) => { resolveDetect = resolve; })); };
+		let frameCallback;
+		window.requestAnimationFrame = vi.fn((callback) => { frameCallback = callback; return 1; });
+		window.cancelAnimationFrame = vi.fn();
+		vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+		const w = mountSelector();
+		await w.find('[data-testid="phone-camera-scan-fab"]').trigger("click");
+		await nextTick();
+		frameCallback();
+		await vi.waitFor(() => expect(resolveDetect).toBeTypeOf("function"));
+		await w.find('[data-testid="camera-close"]').trigger("click");
+		resolveDetect([{ rawValue: "123456" }]);
+		await nextTick();
+		expect(barcodeLookup).not.toHaveBeenCalled();
+		expect(w.emitted("item-selected")).toBeUndefined();
+	});
+
 	it("places the FAB on physical left when pos-scan-fab-left is enabled (unaffected by RTL)", () => {
 		localStorage.setItem(SCAN_FAB_LEFT_KEY, "1");
 		const w = mountSelector();

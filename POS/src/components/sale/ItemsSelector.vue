@@ -1164,20 +1164,27 @@ const {
 
 async function toggleCameraScanner() {
 	if (cameraScannerOpen.value) return closeCameraScanner();
+	const sessionId = ++cameraSessionId;
 	cameraScannerError.value = "";
 	cameraScannerOpen.value = true;
 	try {
 		if (!navigator.mediaDevices?.getUserMedia || !("BarcodeDetector" in window)) throw new Error("Camera barcode scanning is unavailable in this browser.");
 		cameraDetector = new window.BarcodeDetector();
-		cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+		const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+		if (sessionId !== cameraSessionId || !cameraScannerOpen.value) {
+			for (const track of stream.getTracks?.() || []) track.stop();
+			return;
+		}
+		cameraStream = stream;
 		await nextTick();
-		if (!cameraScannerOpen.value) return closeCameraScanner();
+		if (sessionId !== cameraSessionId || !cameraScannerOpen.value) return;
 		cameraVideo.value.srcObject = cameraStream;
 		await cameraVideo.value.play();
 		const detect = async () => {
-			if (!cameraScannerOpen.value || !cameraVideo.value) return;
+			if (sessionId !== cameraSessionId || !cameraScannerOpen.value || !cameraVideo.value) return;
 			try {
 				const codes = await cameraDetector.detect(cameraVideo.value);
+				if (sessionId !== cameraSessionId || !cameraScannerOpen.value) return;
 				if (codes[0]?.rawValue) {
 					const barcode = codes[0].rawValue;
 					closeCameraScanner();
@@ -1193,11 +1200,13 @@ async function toggleCameraScanner() {
 		};
 		cameraFrame = requestAnimationFrame(detect);
 	} catch (error) {
+		if (sessionId !== cameraSessionId || !cameraScannerOpen.value) return;
 		cameraScannerError.value = error?.message || __("Could not open the camera");
 	}
 }
 
 function closeCameraScanner() {
+	cameraSessionId++;
 	cameraScannerOpen.value = false;
 	if (cameraFrame) cancelAnimationFrame(cameraFrame);
 	cameraFrame = 0;
@@ -1227,6 +1236,7 @@ const cameraVideo = ref(null);
 let cameraStream = null;
 let cameraFrame = 0;
 let cameraDetector = null;
+let cameraSessionId = 0;
 useBackToClose(cameraScannerOpen, closeCameraScanner);
 useBackToClose(showWarehouseDialog, () => { showWarehouseDialog.value = false; });
 const warehouseDialogItem = ref(null);

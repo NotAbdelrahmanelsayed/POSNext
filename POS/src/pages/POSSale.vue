@@ -28,8 +28,6 @@
 				:is-syncing="offlineStore.isSyncing"
 				:pending-invoices-count="offlineStore.totalPendingCount"
 				:is-any-dialog-open="uiStore.isAnyDialogOpen"
-				@menu-opened="showUserMenu = true"
-				@menu-closed="showUserMenu = false"
 				:cache-syncing="itemStore.cacheSyncing"
 				:cache-stats="itemStore.cacheStats"
 				:stock-sync-active="isStockSyncActive"
@@ -1426,7 +1424,6 @@ const canAccessProductManagement = ref(false);
 
 // Settings dialog
 const showPOSSettings = ref(false);
-const showUserMenu = ref(false);
 
 // Stock Lookup dialog (Products menu)
 const showStockLookup = ref(false);
@@ -3613,5 +3610,4 @@ useBackToClose(() => uiStore.showErrorDialog, () => uiStore.clearError());
 for (const dialog of [showClearCacheDialog, showPromotionManagement, showProductManagement, showPOSSettings, showStockLookup, showInvoiceManagement, showInvoiceDetail, showShiftHistoryDialog]) {
 	useBackToClose(dialog, () => { dialog.value = false; });
 }
-useBackToClose(showUserMenu, () => { showUserMenu.value = false; });
 </script>
