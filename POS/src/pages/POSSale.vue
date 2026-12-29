@@ -261,6 +261,7 @@
 					<button
 						v-if="canAccessShiftActions"
 						@click="handleCloseShift()"
+						data-testid="close-shift-btn"
 						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-orange-50 flex items-center gap-3 transition-colors"
 					>
 						<svg
@@ -339,6 +340,7 @@
 						</button>
 						<button
 							@click="handleTabSwitch('cart')"
+							data-testid="mobile-cart-tab"
 							:class="[
 								'flex-1 px-3 py-3 text-sm font-semibold transition-[color,background-color,border-color] duration-100 relative touch-manipulation',
 								uiStore.mobileActiveTab === 'cart'
@@ -366,6 +368,7 @@
 								<span>{{ __("Cart") }}</span>
 								<span
 									v-if="cartStore.itemCount > 0"
+									data-testid="mobile-cart-count"
 									class="bg-blue-600 text-white text-[10px] font-bold rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center shadow-sm"
 								>
 									{{ cartStore.itemCount }}
@@ -949,6 +952,7 @@
 							<!-- Recommended Action - BLUE -->
 							<button
 								@click="logoutWithCloseShift"
+								data-testid="close-shift-signout-btn"
 								:disabled="session.logout.loading"
 								class="w-full flex items-center justify-center px-5 py-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold rounded-lg shadow-lg hover:shadow-blue-500/30 transition-[background,box-shadow,opacity,transform] duration-200 disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.02] active:scale-[0.98]"
 							>

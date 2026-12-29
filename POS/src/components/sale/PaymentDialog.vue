@@ -9,6 +9,7 @@
 		<template #body-content>
 			<!-- Two Column Layout - auto-sized on mobile, constrained on desktop -->
 			<div
+				data-testid="payment-dialog"
 				:class="[
 					'grid grid-cols-1 lg:grid-cols-5 items-stretch',
 					dynamicGap,
@@ -992,7 +993,7 @@
 									</svg>
 									<span
 										:class="['font-bold text-green-600', dynamicTextSize.body]"
-										>{{ __("Fully Paid") }}</span
+										>{{ __("Amount covered") }}</span
 									>
 								</div>
 							</div>
@@ -1629,6 +1630,26 @@
 							:class="['flex-shrink-0', isSmallMobile ? 'space-y-1' : 'space-y-1.5']"
 							data-testid="mobile-footer-actions"
 						>
+							<div
+								data-testid="payment-live-result"
+								aria-live="polite"
+								:class="[
+									'rounded-lg px-3 py-2 text-center text-sm font-semibold',
+									paymentResultKind === 'change'
+										? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300'
+										: paymentResultKind === 'remaining'
+										? 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300'
+										: 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300',
+								]"
+							>
+								<template v-if="paymentResultKind === 'change'">
+									{{ __("Change:") }} <bdi>{{ formatCurrency(changeAmount) }}</bdi>
+								</template>
+								<template v-else-if="paymentResultKind === 'remaining'">
+									{{ __("Remaining:") }} <bdi>{{ formatCurrency(remainingAmount) }}</bdi>
+								</template>
+								<template v-else>{{ __("Amount covered") }}</template>
+							</div>
 							<div v-if="debtCollection && mobileDebtAmountError" class="text-xs text-red-600 text-center">
 								{{ mobileDebtAmountError }}
 							</div>
@@ -1696,6 +1717,7 @@
 								<!-- Pay on Account Button -->
 								<button
 									@click="confirmCreditSale"
+									data-testid="credit-sale-submit"
 									:disabled="isSubmitting || !isSalesPersonValid"
 									:class="[
 										'font-semibold rounded-lg flex items-center justify-center border-2',
@@ -1802,7 +1824,7 @@
 									(remainingAmount === 0 || (applyWriteOff && canWriteOff)) &&
 									totalPaid > 0
 								"
-								data-testid="complete-payment"
+								:data-testid="isSalesOrder ? 'complete-sales-order' : 'complete-payment'"
 								@click="completePayment"
 								:disabled="isSubmitting || !canComplete"
 								:class="[
@@ -2025,6 +2047,7 @@
 						<button
 							v-if="allowCreditSale"
 							@click="confirmCreditSale"
+							data-testid="credit-sale-submit"
 							:disabled="
 								paymentEntries.length > 0 || isSubmitting || !isSalesPersonValid
 							"
@@ -2083,9 +2106,29 @@
 							<kbd class="font-mono text-[9px] leading-none rounded border border-current px-1 py-px opacity-60 select-none">Alt+C</kbd>
 						</button>
 
+						<!-- Live payment result -->
+						<div
+							data-testid="payment-live-result"
+							aria-live="polite"
+							:class="[
+								'rounded-lg px-3 py-2 text-center text-sm font-semibold',
+								paymentResultKind === 'remaining'
+									? 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300'
+									: 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300',
+							]"
+						>
+							<template v-if="paymentResultKind === 'change'">
+								{{ __("Change:") }} <bdi>{{ formatCurrency(changeAmount) }}</bdi>
+							</template>
+							<template v-else-if="paymentResultKind === 'remaining'">
+								{{ __("Remaining:") }} <bdi>{{ formatCurrency(remainingAmount) }}</bdi>
+							</template>
+							<template v-else>{{ __("Amount covered") }}</template>
+						</div>
 						<!-- Exact cash (Enter): the primary action while nothing is entered -->
 						<button
 							v-if="exactCashMethod"
+							data-testid="exact-cash-submit"
 							@click="payExactCash"
 							:disabled="isSubmitting"
 							:class="[
@@ -2105,6 +2148,7 @@
 						<!-- Complete/Partial Payment Button -->
 						<button
 							v-else
+							:data-testid="isSalesOrder ? 'complete-sales-order' : 'complete-payment'"
 							@click="completePayment"
 							:disabled="!canComplete || isSubmitting"
 							:class="[
@@ -3145,6 +3189,12 @@ const remainingAmount = computed(() => {
 const changeAmount = computed(() => {
 	const change = totalPaid.value - roundCurrency(props.grandTotal);
 	return change > 0 ? roundCurrency(change) : 0;
+});
+
+const paymentResultKind = computed(() => {
+	if (changeAmount.value > 0) return "change";
+	if (remainingAmount.value > 0) return "remaining";
+	return "covered";
 });
 
 // ===========================================

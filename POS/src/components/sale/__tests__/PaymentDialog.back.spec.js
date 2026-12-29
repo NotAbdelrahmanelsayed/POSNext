@@ -50,6 +50,7 @@ describe("payment window Back", () => {
 	afterEach(async () => {
 		wrapper?.unmount();
 		await nextTick();
+		globalThis.__ = (text, args) => text.replace(/{(\d+)}/g, (_, i) => args?.[i] ?? `{${i}}`);
 		__resetBackToCloseForTests();
 		history.restore();
 	});
@@ -66,10 +67,62 @@ describe("payment window Back", () => {
 
 	it("closes through the X model path and never submits a payment", async () => {
 		await openPayment();
+		expect(wrapper.get('[data-testid="payment-dialog"]').exists()).toBe(true);
 		window.history.back();
 		await vi.waitFor(() => expect(wrapper.emitted("update:modelValue")).toEqual([[false]]));
 		expect(wrapper.emitted("payment-completed")).toBeUndefined();
 		expect(window.location.pathname).toBe("/pos");
+	});
+
+	it("labels a fully covered amount before payment submission", async () => {
+		await openPayment();
+		const state = wrapper.vm.$.setupState;
+		state.lastSelectedMethod = { mode_of_payment: "Cash", type: "Cash" };
+		state.paymentEntries = [{ mode_of_payment: "Cash", amount: 100 }];
+		await nextTick();
+
+		expect(wrapper.text()).toContain("Amount covered");
+		expect(wrapper.text()).not.toContain("Fully Paid");
+		expect(wrapper.emitted("payment-completed")).toBeUndefined();
+	});
+
+	it("shows the live remaining amount with the same currency rounding", async () => {
+		await openPayment({ grandTotal: 100.005 });
+		const result = wrapper.get('[data-testid="payment-live-result"]');
+		expect(result.attributes("aria-live")).toBe("polite");
+		expect(result.text()).toContain("Remaining:");
+		expect(result.text()).toContain("$ 100.00");
+	});
+
+	it("shows the live covered and change states", async () => {
+		await openPayment();
+		const state = wrapper.vm.$.setupState;
+		state.paymentEntries = [{ mode_of_payment: "Cash", amount: 100 }];
+		await nextTick();
+		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toBe("Amount covered");
+
+		state.paymentEntries = [{ mode_of_payment: "Cash", amount: 105 }];
+		await nextTick();
+		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("Change:");
+		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("$ 5.00");
+	});
+
+	it("uses the Arabic live result labels when the locale translator supplies them", async () => {
+		const labels = {
+			"Change:": "الباقي للعميل:",
+			"Remaining:": "متبقٍ على العميل:",
+			"Amount covered": "المبلغ مكتمل",
+		};
+		globalThis.__ = (text) => labels[text] || text;
+		await openPayment();
+		const result = wrapper.get('[data-testid="payment-live-result"]');
+		expect(result.text()).toBe("متبقٍ على العميل: $ 100.00");
+		wrapper.vm.$.setupState.paymentEntries = [{ mode_of_payment: "Cash", amount: 100 }];
+		await nextTick();
+		expect(result.text()).toBe("المبلغ مكتمل");
+		wrapper.vm.$.setupState.paymentEntries = [{ mode_of_payment: "Cash", amount: 103 }];
+		await nextTick();
+		expect(result.text()).toBe("الباقي للعميل: $ 3.00");
 	});
 
 	it("refuses Back while submitting and can close after submission finishes", async () => {
