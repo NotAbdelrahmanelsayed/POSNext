@@ -40,9 +40,11 @@ function mountCart(items = [line()], props = {}) {
 	setActivePinia(createPinia())
 	const cart = usePOSCartStore()
 	const settings = usePOSSettingsStore()
-	settings.settings = { allow_user_to_edit_item_discount: 1 }
+	settings.settings = { allow_user_to_edit_item_discount: 1, max_discount_allowed: 0 }
+	for (const item of items) cart.addItem(item, item.quantity, false, cart.posProfile)
 	const wrapper = mount(InvoiceCart, {
 		props: { items, subtotal: 200, grandTotal: 200, posProfile: "Test POS", currency: "USD", ...props },
+		attrs: { onRemoveItem: (code, uom) => cart.removeItem(code, uom) },
 		global: { mocks: { __: globalThis.__ }, stubs: { EditItemDialog: true, Teleport: true } },
 	})
 	return { wrapper, cart, settings }
@@ -59,13 +61,13 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		expect(wrapper.emitted("update-quantity")).toEqual([["ITEM-1", 3, "Nos"]])
 		await wrapper.get('[aria-label="Edit discount"]').trigger("click")
 		await wrapper.get('[aria-label="Discount value"]').setValue("15")
-		await wrapper.findAll("button").find((button) => button.text() === "Apply").trigger("click")
+		await wrapper.get('[aria-label="Discount value"]').trigger("keydown.enter")
 		expect(updateDetails).toHaveBeenLastCalledWith("ITEM-1", { discount_percentage: 15, discount_amount: 0 }, "Nos")
 
 		await wrapper.get('[aria-label="Edit discount"]').trigger("click")
 		await wrapper.get('[aria-label="Discount Type"]').setValue("amount")
 		await wrapper.get('[aria-label="Discount value"]').setValue("12.5")
-		await wrapper.findAll("button").find((button) => button.text() === "Apply").trigger("click")
+		await wrapper.get('[aria-label="Discount value"]').trigger("keydown.enter")
 		expect(updateDetails).toHaveBeenLastCalledWith("ITEM-1", { discount_percentage: 0, discount_amount: 12.5 }, "Nos")
 
 		settings.settings = { allow_user_to_edit_item_discount: 0 }
@@ -80,15 +82,69 @@ describe("InvoiceCart inline discounts and Undo", () => {
 
 	it("restores a removed normal line through the cart store and recomputes from the restored line", async () => {
 		const { wrapper, cart } = mountCart([line({ discount_percentage: 10 })], { subtotal: 180, grandTotal: 180 })
-		const addItem = vi.spyOn(cart, "addItem").mockImplementation(() => {})
-		const updateDetails = vi.spyOn(cart, "updateItemDetails").mockResolvedValue(true)
 		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")
 		expect(wrapper.get('[role="status"]').text()).toContain("Item removed")
 		await wrapper.get('[role="status"] button').trigger("click")
-		expect(addItem).toHaveBeenCalledWith(expect.objectContaining({ item_code: "ITEM-1", quantity: 2 }), 2, false, cart.posProfile)
-		expect(updateDetails).toHaveBeenCalledWith("ITEM-1", { discount_percentage: 10, discount_amount: 0 }, "Nos")
+		expect(cart.invoiceItems).toEqual(expect.arrayContaining([expect.objectContaining({ item_code: "ITEM-1", quantity: 2, discount_percentage: 10 })]))
 		expect(wrapper.find('[role="status"]').exists()).toBe(false)
 		wrapper.unmount()
+	})
+
+	it("blocks discounts above the configured cap and manual 100 percent", async () => {
+		const { wrapper, cart, settings } = mountCart([line()], { subtotal: 200, grandTotal: 200 })
+		settings.settings.max_discount_allowed = 10
+		await wrapper.get('[aria-label="Edit discount"]').trigger("click")
+		await wrapper.get('[aria-label="Discount value"]').setValue("50")
+		await wrapper.get('[aria-label="Discount value"]').trigger("keydown.enter")
+		expect(wrapper.get('[role="alert"]').text()).toContain("exceeds maximum allowed")
+		expect(cart.invoiceItems[0].discount_percentage).toBeFalsy()
+		await wrapper.get('[aria-label="Discount value"]').setValue("100")
+		await wrapper.get('[aria-label="Discount value"]').trigger("keydown.enter")
+		expect(wrapper.get('[role="alert"]').text()).toContain("less than 100%")
+		expect(cart.invoiceItems[0].discount_percentage).toBeFalsy()
+		wrapper.unmount()
+	})
+
+	it("undo preserves manually edited rates and fixed discount amounts", async () => {
+		const manual = line({ rate: 160, price_list_rate: 200, is_rate_manually_edited: 1, original_rate: 200 })
+		const { wrapper, cart } = mountCart([manual])
+		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")
+		await wrapper.get('[role="status"] button').trigger("click")
+		expect(cart.invoiceItems[0].rate).toBe(160)
+		wrapper.unmount()
+
+		const fixed = line({ discount_amount: 20, discount_percentage: 0 })
+		const second = mountCart([fixed])
+		await second.wrapper.get('[aria-label="Remove Item One"]').trigger("click")
+		await second.wrapper.get('[role="status"] button').trigger("click")
+		await second.cart.updateItemQuantity("ITEM-1", 4, "Nos")
+		expect(second.cart.invoiceItems[0].discount_mode).toBe("amount")
+		expect(second.cart.invoiceItems[0].discount_amount).toBe(20)
+		second.wrapper.unmount()
+	})
+
+	it("reopens a 10 percent line in percentage mode", async () => {
+		const { wrapper } = mountCart([line({ discount_percentage: 10, discount_amount: 20 })])
+		await wrapper.get('[aria-label="Edit discount"]').trigger("click")
+		expect(wrapper.get('[aria-label="Discount Type"]').element.value).toBe("percentage")
+		expect(wrapper.get('[aria-label="Discount value"]').element.value).toBe("10")
+		wrapper.unmount()
+	})
+
+	it("invalidates Undo on same-customer draft and shift changes, including store checkout", async () => {
+		for (const mutate of [
+			(cart) => { cart.currentDraftId = "other-draft" },
+			(cart) => { cart.posOpeningShift = "other-shift" },
+			(cart) => { cart.isSubmitting = true },
+		]) {
+			const { wrapper, cart } = mountCart([line()], { customer: { name: "Customer A" } })
+			cart.customer = { name: "Customer A" }
+			await wrapper.get('[aria-label="Remove Item One"]').trigger("click")
+			mutate(cart)
+			await flushPromises()
+			expect(wrapper.find('[role="status"]').exists()).toBe(false)
+			wrapper.unmount()
+		}
 	})
 
 	it("expires after 4000ms and a repeated delete replaces the snapshot and restarts the timer", async () => {
