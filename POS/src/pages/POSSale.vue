@@ -315,47 +315,11 @@
 								<span>{{ __("Items") }}</span>
 							</div>
 						</button>
-						<button
-							@click="handleTabSwitch('cart')"
-							:class="[
-								'flex-1 px-3 py-3 text-sm font-semibold transition-[color,background-color,border-color] duration-100 relative touch-manipulation',
-								uiStore.mobileActiveTab === 'cart'
-									? 'text-blue-600 border-b-3 border-blue-600 bg-blue-50'
-									: 'text-gray-600 hover:text-gray-800 hover:bg-gray-50 active:bg-gray-100',
-							]"
-							:aria-label="__('View cart')"
-							:aria-selected="uiStore.mobileActiveTab === 'cart'"
-							role="tab"
-						>
-							<div class="flex items-center justify-center gap-1.5">
-								<svg
-									class="w-5 h-5"
-									fill="none"
-									stroke="currentColor"
-									viewBox="0 0 24 24"
-								>
-									<path
-										stroke-linecap="round"
-										stroke-linejoin="round"
-										stroke-width="2"
-										d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"
-									/>
-								</svg>
-								<span>{{ __("Cart") }}</span>
-								<span
-									v-if="cartStore.itemCount > 0"
-									class="bg-blue-600 text-white text-[10px] font-bold rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center shadow-sm"
-								>
-									{{ cartStore.itemCount }}
-								</span>
-							</div>
-						</button>
 					</div>
 
 					<!-- Left: Items Selector (Desktop) / Tab Content (Mobile) -->
 					<keep-alive>
 						<div
-							v-if="uiStore.isDesktop || uiStore.mobileActiveTab === 'items'"
 							:style="{
 								width: uiStore.isDesktop ? uiStore.leftPanelWidth + 'px' : '100%',
 							}"
@@ -404,14 +368,18 @@
 					</div>
 
 					<!-- Right: Invoice Cart (Desktop) / Tab Content (Mobile) -->
-					<keep-alive>
+					<MobileCartSheet
+						:is-desktop="uiStore.isDesktop"
+						:item-count="cartStore.itemCount"
+						:total="cartStore.grandTotal"
+						:currency="shiftStore.profileCurrency"
+					>
 						<div
-							v-if="uiStore.isDesktop || uiStore.mobileActiveTab === 'cart'"
 							:class="[
 								'flex flex-col bg-gray-50 overflow-hidden',
-								uiStore.isDesktop ? 'flex-1' : 'flex-1',
+								uiStore.isDesktop ? 'flex-1' : 'h-full min-h-0',
 							]"
-							style="min-width: 300px; contain: layout style paint"
+							:style="uiStore.isDesktop ? 'min-width: 300px; contain: layout style paint' : 'min-width: 0'"
 						>
 							<InvoiceCart
 								ref="invoiceCartRef"
@@ -459,40 +427,8 @@
 								@show-shift-history="navigateToShiftHistory"
 							/>
 						</div>
-					</keep-alive>
+					</MobileCartSheet>
 
-					<!-- Mobile Floating Cart Button -->
-					<button
-						v-if="
-							!uiStore.isDesktop &&
-							uiStore.mobileActiveTab === 'items' &&
-							cartStore.itemCount > 0
-						"
-						@click="uiStore.setMobileTab('cart')"
-						class="lg:hidden fixed bottom-20 end-4 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-full p-4 shadow-2xl hover:shadow-3xl hover:from-blue-700 hover:to-blue-800 active:from-blue-800 active:to-blue-900 transition-[background,box-shadow,transform] duration-200 z-50 touch-manipulation active:scale-95 ring-4 ring-blue-100"
-						:aria-label="__('View cart with {0} items', [cartStore.itemCount])"
-					>
-						<div class="relative">
-							<svg
-								class="w-7 h-7"
-								fill="none"
-								stroke="currentColor"
-								viewBox="0 0 24 24"
-								stroke-width="2.5"
-							>
-								<path
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"
-								/>
-							</svg>
-							<span
-								class="absolute -top-2 -end-2 bg-red-500 text-white text-xs font-bold rounded-full min-w-[22px] h-[22px] px-1 flex items-center justify-center shadow-lg animate-pulse"
-							>
-								{{ cartStore.itemCount }}
-							</span>
-						</div>
-					</button>
 
 					<!-- PWA Install Badge (Mobile Only) -->
 					<InstallAppBadge />
@@ -1187,6 +1123,7 @@ import { applyVerificationPatch } from "@/utils/customerVerification";
 import CustomerDialog from "@/components/sale/CustomerDialog.vue";
 import DraftInvoicesDialog from "@/components/sale/DraftInvoicesDialog.vue";
 import InvoiceCart from "@/components/sale/InvoiceCart.vue";
+import MobileCartSheet from "@/components/sale/MobileCartSheet.vue";
 import InvoiceHistoryDialog from "@/components/sale/InvoiceHistoryDialog.vue";
 import ShiftHistoryDialog from "@/components/sale/ShiftHistoryDialog.vue";
 import ItemSelectionDialog from "@/components/sale/ItemSelectionDialog.vue";
