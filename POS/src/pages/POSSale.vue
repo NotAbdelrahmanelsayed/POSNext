@@ -425,6 +425,7 @@
 								:pos-profile="shiftStore.profileName"
 								:company="shiftStore.profileCompany"
 								:currency="shiftStore.profileCurrency"
+								:checkout-open="uiStore.showPaymentDialog"
 								:applied-offers="cartStore.appliedOffers"
 								:warehouses="profileWarehouses"
 								@update-quantity="cartStore.updateItemQuantity"
@@ -2299,6 +2300,8 @@ function handleEditCustomer(customer) {
 }
 
 async function handleProceedToPayment() {
+	// F9 enters here directly, bypassing InvoiceCart's click handler.
+	invoiceCartRef.value?.invalidateUndoForCheckout();
 	if (cartStore.isEmpty) {
 		showWarning(__("Please add items to cart before proceeding to payment"));
 		return;

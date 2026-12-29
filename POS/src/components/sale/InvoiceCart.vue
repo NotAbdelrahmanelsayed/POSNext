@@ -1786,7 +1786,7 @@ function removeWithUndo(item) {
 
 function undoRemoval() {
 	if (!undoItem.value) return;
-	if (undoIdentitySnapshot.value !== undoIdentity()) {
+	if (props.checkoutOpen || undoIdentitySnapshot.value !== undoIdentity()) {
 		clearUndo();
 		return;
 	}
@@ -1804,6 +1804,7 @@ function undoRemoval() {
 	if (!item.discount_source || item.discount_source === "manual_discount") {
 		restore.discount_percentage = item.discount_percentage || 0;
 		restore.discount_amount = item.discount_amount || 0;
+		if (item.discount_mode === "amount") restore.discount_percentage = 0;
 	}
 	if (Object.keys(restore).length) {
 		cartStore.updateItemDetails(item.item_code, restore, item.uom);
@@ -1813,9 +1814,11 @@ function undoRemoval() {
 function toggleQuickDiscount(item) {
 	const key = `${item.item_code}-${item.uom}`;
 	quickDiscountKey.value = quickDiscountKey.value === key ? null : key;
-	quickDiscountType.value = Number(item.discount_percentage) > 0
-		? "percentage"
-		: Number(item.discount_amount) > 0 ? "amount" : "percentage";
+	quickDiscountType.value =
+		item.discount_mode === "amount" ||
+		(Number(item.discount_amount) > 0 && !Number(item.discount_percentage))
+		? "amount"
+		: "percentage";
 	quickDiscountValue.value = Number(quickDiscountType.value === "percentage" ? item.discount_percentage : item.discount_amount || 0);
 	quickDiscountError.value = "";
 }
@@ -1900,6 +1903,10 @@ const props = defineProps({
 		default: () => [],
 	},
 	allowPosExpense: {
+		type: Boolean,
+		default: false,
+	},
+	checkoutOpen: {
 		type: Boolean,
 		default: false,
 	},
@@ -3021,6 +3028,7 @@ onBeforeUnmount(() => {
 });
 
 defineExpose({
+	invalidateUndoForCheckout: clearUndo,
 	focusCustomerSearch() {
 		if (props.customer) {
 			// Show the search over the assigned customer; it stays until another is picked
