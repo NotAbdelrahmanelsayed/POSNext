@@ -17,17 +17,17 @@
 		</button>
 
 		<Teleport to="body" :disabled="isDesktop">
-			<div v-show="isDesktop || isOpen" :class="isDesktop ? 'h-full min-h-0 min-w-0 overflow-x-hidden' : 'fixed inset-0 z-[200]'" :role="isDesktop ? undefined : 'presentation'">
+			<div v-show="isDesktop || isOpen" :class="isDesktop ? 'h-full min-h-0 min-w-0 overflow-hidden' : 'fixed inset-0 z-[200]'" :role="isDesktop ? undefined : 'presentation'">
 				<template v-if="!isDesktop">
 					<button class="absolute inset-0 h-full w-full bg-black/40" :aria-label="__('Close cart')" @click="close" />
 				</template>
-				<section data-mobile-cart-sheet :class="isDesktop ? 'h-full min-h-0 min-w-0 overflow-x-hidden' : 'absolute inset-x-0 bottom-[var(--pos-footer-h,24px)] flex max-h-[calc(100dvh_-_var(--pos-footer-h,24px))] min-h-0 flex-col overflow-hidden rounded-t-2xl bg-gray-50 shadow-2xl transition-transform duration-200 pb-[env(safe-area-inset-bottom)]'" :role="isDesktop || !isOpen ? undefined : 'dialog'" :aria-modal="isDesktop || !isOpen ? undefined : 'true'" :aria-label="isDesktop || !isOpen ? undefined : __('Cart')" :aria-expanded="isDesktop ? undefined : String(isOpen)">
+				<section data-mobile-cart-sheet :class="isDesktop ? 'flex h-full min-h-0 min-w-0 flex-col overflow-hidden' : 'absolute inset-x-0 bottom-[var(--pos-footer-h,24px)] flex max-h-[calc(100dvh_-_var(--pos-footer-h,24px))] min-h-0 flex-col overflow-hidden rounded-t-2xl bg-gray-50 shadow-2xl transition-transform duration-200 pb-[env(safe-area-inset-bottom)]'" :role="isDesktop || !isOpen ? undefined : 'dialog'" :aria-modal="isDesktop || !isOpen ? undefined : 'true'" :aria-label="isDesktop || !isOpen ? undefined : __('Cart')" :aria-expanded="isDesktop ? undefined : String(isOpen)">
 					<header v-if="!isDesktop" class="flex min-h-14 shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4">
 						<h2 class="font-semibold">{{ __('Cart') }}</h2>
 						<button type="button" class="min-h-11 min-w-11 rounded-lg text-gray-700 hover:bg-gray-100" :aria-label="__('Close cart')" @click="close">×</button>
 					</header>
 					<ToastSlot v-if="!isDesktop && isOpen" :priority="1" />
-					<div :class="isDesktop ? 'h-full min-h-0 min-w-0 overflow-x-hidden' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain'"><slot /></div>
+					<div :class="isDesktop ? 'flex min-h-0 min-w-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain'"><slot /></div>
 				</section>
 			</div>
 		</Teleport>

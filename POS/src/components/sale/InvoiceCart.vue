@@ -62,7 +62,7 @@
   ============================================================================
 -->
 <template>
-	<div class="flex min-h-0 min-w-0 flex-col h-full overflow-x-hidden bg-white">
+	<div class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white">
 		<!-- Header with Customer -->
 		<div class="shrink-0 px-2.5 py-2 border-b border-gray-200 bg-gray-50">
 			<!-- Inline Customer Search/Selection -->
