@@ -10,12 +10,15 @@ class TestCustomerDuesValidation(unittest.TestCase):
 	def test_rejects_non_positive_and_non_finite_amounts(self):
 		for amount in (0, -1, "NaN", "Infinity", "-Infinity"):
 			with self.subTest(amount=amount):
-				with self.assertRaises(Exception):
+				with self.assertRaises(customer_dues.frappe.ValidationError):
 					customer_dues._validated_amount(amount)
 
 	def test_accepts_positive_full_or_partial_amount(self):
 		self.assertEqual(customer_dues._validated_amount("100"), 100)
 		self.assertEqual(customer_dues._validated_amount("12.34"), 12.34)
+
+	def test_amount_is_normalized_to_currency_precision(self):
+		self.assertEqual(customer_dues._validated_amount("12.345"), 12.35)
 
 
 if __name__ == "__main__":

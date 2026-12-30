@@ -459,7 +459,7 @@
 					</div>
 
 					<div v-if="customer && customerBalance.total_outstanding > 0" class="flex min-h-11 items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 text-sm text-amber-900">
-						<span>{{ __('Existing customer balance') }}</span><bdi class="font-semibold">{{ formatCurrency(customerBalance.total_outstanding) }}</bdi>
+						<span>{{ __('Existing customer balance') }}</span><bdi class="font-semibold">{{ formatCurrency(customerBalance.total_outstanding, customerBalance.currency || props.currency) }}</bdi>
 					</div>
 
 					<!-- Outstanding Balance Row (full width, two columns) -->
@@ -2222,6 +2222,21 @@ const customerBalance = ref({
 	net_balance: 0,
 });
 const loadingCredit = ref(false);
+let customerBalanceGeneration = 0;
+async function fetchCustomerBalance() {
+	const token = ++customerBalanceGeneration;
+	const name = props.customer?.name || props.customer;
+	customerBalance.value = { total_outstanding: 0, total_credit: 0, net_balance: 0 };
+	if (!name || !props.company) { loadingCredit.value = false; return; }
+	loadingCredit.value = true;
+	try {
+		const data = await customerBalanceResource.fetch();
+		if (token !== customerBalanceGeneration || name !== (props.customer?.name || props.customer)) return;
+		customerBalance.value = data?.message || data || { total_outstanding: 0, total_credit: 0, net_balance: 0 };
+	} catch {
+		if (token === customerBalanceGeneration) customerBalance.value = { total_outstanding: 0, total_credit: 0, net_balance: 0 };
+	} finally { if (token === customerBalanceGeneration) loadingCredit.value = false; }
+}
 
 // Wallet state
 const walletInfo = ref({
@@ -2397,22 +2412,12 @@ const customerBalanceResource = createResource({
 	auto: false,
 	onSuccess(data) {
 		log.debug("[PaymentDialog] Customer balance loaded:", data);
-		customerBalance.value = data || {
-			total_outstanding: 0,
-			total_credit: 0,
-			net_balance: 0,
-		};
+		// Balance is assigned by the generation guarded fetch wrapper.
 		log.debug("[PaymentDialog] Net balance:", customerBalance.value.net_balance);
 		loadingCredit.value = false;
 	},
 	onError(error) {
 		log.error("[PaymentDialog] Error loading customer balance:", error);
-		customerBalance.value = {
-			total_outstanding: 0,
-			total_credit: 0,
-			net_balance: 0,
-		};
-		loadingCredit.value = false;
 	},
 });
 
@@ -3089,7 +3094,7 @@ watch(
 		const creditEnabled = allowCreditSale || allowCustomerCreditPayment;
 		if (creditEnabled && customer && company) {
 			log.debug("[PaymentDialog] Pre-fetching customer balance for:", customer);
-			customerBalanceResource.fetch();
+			fetchCustomerBalance();
 			customerCreditResource.fetch();
 		}
 	},
@@ -3117,7 +3122,7 @@ watch(show, (newVal) => {
 		// any redemptions made by other cashiers since the last open.
 		const creditEnabled = props.allowCreditSale || props.allowCustomerCreditPayment;
 		if (creditEnabled && props.customer && props.company) {
-			customerBalanceResource.fetch();
+			fetchCustomerBalance();
 			customerCreditResource.fetch();
 		}
 		selectedSalesPersons.value = [];
@@ -3641,8 +3646,8 @@ function completePayment() {
 	show.value = false;
 }
 
-function formatCurrency(amount) {
-	return formatCurrencyUtil(Number.parseFloat(amount || 0), props.currency);
+function formatCurrency(amount, currency = props.currency) {
+	return formatCurrencyUtil(Number.parseFloat(amount || 0), currency);
 }
 
 // Get total amount for a specific payment method

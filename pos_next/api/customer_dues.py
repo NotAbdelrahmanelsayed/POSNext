@@ -3,6 +3,8 @@
 
 """Customer receivables collection through native ERPNext Payment Entries."""
 
+import hashlib
+import json
 import math
 
 import frappe
@@ -26,6 +28,8 @@ def _profile_and_shift(pos_profile, pos_opening_shift, user):
 
 
 def _invoices(customer, company, lock=False):
+	if not frappe.has_permission("Sales Invoice", "read"):
+		frappe.throw(_("You do not have permission to read Sales Invoices"), frappe.PermissionError)
 	query = frappe.qb.from_(frappe.qb.DocType("Sales Invoice")).select(
 		"name", "outstanding_amount", "debit_to", "currency", "posting_date"
 	).where(
@@ -36,7 +40,11 @@ def _invoices(customer, company, lock=False):
 	).orderby("posting_date").orderby("name")
 	if lock:
 		query = query.for_update()
-	return query.run(as_dict=True)
+	rows = query.run(as_dict=True)
+	for row in rows:
+		frappe.has_permission("Sales Invoice", "read", row.name, throw=True)
+		frappe.has_permission("Company", "read", company, throw=True)
+	return rows
 
 
 def _validated_amount(amount):
@@ -63,10 +71,17 @@ def get_customer_due_summary(customer, pos_profile, company=None):
 	company = company or profile.company
 	if company != profile.company:
 		frappe.throw(_("Company does not match POS Profile"), frappe.ValidationError)
+	frappe.has_permission("Company", "read", company, throw=True)
 	rows = _invoices(customer, company)
+	currency = profile.currency or frappe.db.get_value("Company", company, "default_currency")
+	if currency != frappe.db.get_value("Company", company, "default_currency"):
+		frappe.throw(_("Customer dues collection requires the company currency"), frappe.ValidationError)
+	if any(row.currency != currency for row in rows):
+		frappe.throw(_("Outstanding invoices must use the POS Profile currency"), frappe.ValidationError)
 	return {
 		"customer": customer,
 		"company": company,
+		"currency": currency,
 		"total_outstanding": flt(sum(flt(row.outstanding_amount) for row in rows)),
 		"invoices": [
 			{"name": row.name, "outstanding_amount": flt(row.outstanding_amount), "posting_date": row.posting_date}
@@ -86,6 +101,7 @@ def pay_customer_due(customer, pos_profile, pos_opening_shift, mode_of_payment, 
 	if frappe.db.get_value("Customer", customer, "disabled"):
 		frappe.throw(_("Customer is disabled"), frappe.ValidationError)
 	company = profile.company
+	frappe.has_permission("Company", "read", company, throw=True)
 	if shift.company and shift.company != company:
 		frappe.throw(_("Company does not match POS Profile"), frappe.ValidationError)
 	if not any(row.mode_of_payment == mode_of_payment for row in profile.payments):
@@ -104,27 +120,45 @@ def pay_customer_due(customer, pos_profile, pos_opening_shift, mode_of_payment, 
 	if reference_no and request_id:
 		frappe.throw(_("Use either a reference number or a request ID"), frappe.ValidationError)
 	rows = _invoices(customer, company, lock=True)
-	identity = request_id or reference_no
-	if identity:
+	currency = profile.currency or frappe.db.get_value("Company", company, "default_currency")
+	company_currency = frappe.db.get_value("Company", company, "default_currency")
+	if currency != company_currency:
+		frappe.throw(_("Customer dues collection requires the company currency"), frappe.ValidationError)
+	if any(row.currency != currency for row in rows):
+		frappe.throw(_("Outstanding invoices must use the POS Profile currency"), frappe.ValidationError)
+	if request_id:
+		payload = [user, company, pos_profile, pos_opening_shift, customer, mode_of_payment, f"{amount:.2f}", currency, "Receive"]
+		digest = hashlib.sha256(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+		marker = f"[POS_DUE_REQ:{request_id}:{digest}]"
+		lock_name = "pos_due_" + hashlib.sha256(f"{company}:{request_id}".encode()).hexdigest()[:48]
+		acquired = frappe.db.sql("SELECT GET_LOCK(%s, 10)", lock_name, as_list=True)
+		if not acquired or acquired[0][0] != 1:
+			frappe.throw(_("Another payment request is being processed; try again"), frappe.ValidationError)
 		prior = frappe.db.sql(
-			"""SELECT name FROM `tabPayment Entry`
-			WHERE company = %(company)s AND party = %(customer)s
-				AND reference_no = %(identity)s AND docstatus = 1
+			"""SELECT name, remarks FROM `tabPayment Entry`
+			WHERE company = %(company)s AND remarks LIKE %(marker)s AND docstatus = 1
 			ORDER BY creation LIMIT 1 FOR UPDATE""",
-			{"company": company, "customer": customer, "identity": identity},
+			{"company": company, "marker": f"%[POS_DUE_REQ:{request_id}:%"},
 			as_list=True,
 		)
-		prior = prior[0][0] if prior else None
 		if prior:
-			return _receipt(prior, customer, company)
+			if marker not in prior[0][1]:
+				frappe.db.sql("SELECT RELEASE_LOCK(%s)", lock_name)
+				frappe.throw(_("Duplicate request ID with different payment details"), frappe.ValidationError)
+			prior_doc = frappe.get_doc("Payment Entry", prior[0][0])
+			frappe.has_permission("Payment Entry", "read", prior_doc.name, throw=True)
+			if prior_doc.party != customer or prior_doc.company != company or prior_doc.mode_of_payment != mode_of_payment or prior_doc.paid_to != account:
+				frappe.db.sql("SELECT RELEASE_LOCK(%s)", lock_name)
+				frappe.throw(_("Duplicate request ID with different payment details"), frappe.ValidationError)
+			frappe.db.sql("SELECT RELEASE_LOCK(%s)", lock_name)
+			return _receipt(prior_doc.name, customer, company)
 	total = flt(sum(flt(row.outstanding_amount) for row in rows), 2)
 	if amount > total:
 		frappe.throw(_("Payment exceeds the customer's outstanding balance"), frappe.ValidationError)
 	if not rows:
 		frappe.throw(_("Customer has no outstanding invoices"), frappe.ValidationError)
-	currency = frappe.db.get_value("Company", company, "default_currency")
-	if any(row.currency != currency for row in rows):
-		frappe.throw(_("Outstanding invoices must use the company currency"), frappe.ValidationError)
+	if frappe.db.get_value("Account", account, "account_currency") not in (None, "", currency):
+		frappe.throw(_("Deposit account currency must match the POS Profile currency"), frappe.ValidationError)
 	receivable_accounts = {row.debit_to for row in rows}
 	accounts = frappe.get_all("Account", filters={"name": ["in", list(receivable_accounts)]}, fields=["name", "company", "account_currency"])
 	account_by_name = {row.name: row for row in accounts}
@@ -154,29 +188,54 @@ def pay_customer_due(customer, pos_profile, pos_opening_shift, mode_of_payment, 
 	entry.paid_to = account
 	entry.paid_amount = amount
 	entry.received_amount = amount
+	if entry.paid_from_account_currency != currency or entry.paid_to_account_currency != currency:
+		frappe.throw(_("Payment accounts must use the POS Profile currency"), frappe.ValidationError)
 	entry.source_exchange_rate = 1
 	entry.target_exchange_rate = 1
-	entry.reference_no = request_id or reference_no or ""
+	entry.reference_no = pos_opening_shift
 	entry.reference_date = nowdate()
 	entry.remarks = _("Customer dues collected at POS shift {0}").format(pos_opening_shift)
+	if reference_no:
+		entry.remarks += f"\n{_('Reference')}: {reference_no}"
+	if request_id:
+		entry.remarks += f"\n{marker}"
 	entry.references = []
 	for invoice, allocated in allocations:
-		entry.append("references", {"reference_doctype": "Sales Invoice", "reference_name": invoice.name, "account": invoice.debit_to, "allocated_amount": allocated})
+		from erpnext.accounts.doctype.payment_entry.payment_entry import get_reference_details
+		ref = get_reference_details("Sales Invoice", invoice.name, currency, "Customer", customer)
+		terms = frappe.get_all("Payment Schedule", filters={"parent": invoice.name, "parenttype": "Sales Invoice", "outstanding": [">", 0]}, fields=["payment_term", "outstanding"], order_by="due_date asc, idx asc")
+		term_left = allocated
+		if terms:
+			for term in terms:
+				term_amount = min(term_left, flt(term.outstanding, 2))
+				if term_amount <= 0:
+					continue
+				entry.append("references", {"reference_doctype": "Sales Invoice", "reference_name": invoice.name, "account": invoice.debit_to, "allocated_amount": term_amount, "payment_term": term.payment_term})
+				term_left = flt(term_left - term_amount, 2)
+				if term_left <= 0:
+					break
+		if term_left > 0:
+			entry.append("references", {"reference_doctype": "Sales Invoice", "reference_name": invoice.name, "account": ref.account or invoice.debit_to, "allocated_amount": term_left})
 	entry.insert()
 	entry.submit()
+	if request_id:
+		frappe.db.sql("SELECT RELEASE_LOCK(%s)", lock_name)
 	return {
 		"payment_entry": entry.name,
 		"paid_amount": amount,
 		"remaining_balance": flt(total - amount, 2),
 		"allocated_invoices": [{"invoice": row.name, "amount": allocated} for row, allocated in allocations],
+		"currency": currency,
 	}
 
 
 def _receipt(payment_entry, customer, company):
 	entry = frappe.get_doc("Payment Entry", payment_entry)
+	frappe.has_permission("Payment Entry", "read", entry.name, throw=True)
 	return {
 		"payment_entry": entry.name,
 		"paid_amount": flt(entry.paid_amount),
 		"remaining_balance": flt(sum(flt(row.outstanding_amount) for row in _invoices(customer, company)), 2),
 		"allocated_invoices": [{"invoice": row.reference_name, "amount": flt(row.allocated_amount)} for row in entry.references],
+		"currency": entry.paid_from_account_currency,
 	}
