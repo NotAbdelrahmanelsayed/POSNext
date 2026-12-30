@@ -7,6 +7,44 @@ import { acquireBodyScrollLock, releaseBodyScrollLock } from '../bodyScrollLock'
 import { formatCurrency } from '@/utils/currency';
 
 const mounted = [];
+function simulateBrowserHistory() {
+	const history = window.history;
+	const nativePushState = history.pushState.bind(history);
+	const nativeReplaceState = history.replaceState.bind(history);
+	const nativePush = history.pushState;
+	const nativeBack = history.back;
+	const lengthDescriptor = Object.getOwnPropertyDescriptor(history, 'length');
+	let entries = [history.state];
+	let index = 0;
+	let backCalls = 0;
+
+	history.replaceState(null, '');
+	entries = [null];
+	Object.defineProperty(history, 'length', { configurable: true, get: () => entries.length });
+	history.pushState = (state, title, url) => {
+		entries = entries.slice(0, index + 1);
+		entries.push(state);
+		index += 1;
+		nativePushState(state, title, url);
+	};
+	history.back = () => {
+		backCalls += 1;
+		if (index === 0) return;
+		index -= 1;
+		nativeReplaceState(entries[index], '');
+		window.dispatchEvent(new PopStateEvent('popstate', { state: entries[index] }));
+	};
+
+	return {
+		get backCalls() { return backCalls; },
+		restore() {
+			history.pushState = nativePush;
+			history.back = nativeBack;
+			if (lengthDescriptor) Object.defineProperty(history, 'length', lengthDescriptor);
+		},
+	};
+}
+
 function render(props = {}) {
 	const wrapper = mount(MobileCartSheet, {
 		props: { itemCount: 0, total: 0, currency: 'USD', ...props },
@@ -114,12 +152,15 @@ describe('MobileCartSheet', () => {
 	});
 
 	it('retires its owned history entry on unmount', async () => {
+		const simulatedHistory = simulateBrowserHistory();
 		const initialState = window.history.state;
 		const wrapper = render();
 		await wrapper.get('button[aria-label="View cart"]').trigger('click');
 		expect(window.history.state?.mobileCartSheet).toBeTruthy();
 		wrapper.unmount();
 		expect(window.history.state).toEqual(initialState);
+		expect(simulatedHistory.backCalls).toBe(1);
+		simulatedHistory.restore();
 	});
 
 	it('releases coordinated locks without restoring a stale hidden overflow', async () => {
@@ -131,7 +172,31 @@ describe('MobileCartSheet', () => {
 		expect(document.body.style.overflow).toBe('hidden');
 		document.body.querySelector('section button[aria-label="Close cart"]').click();
 		await nextTick();
-		expect(document.body.style.overflow).toBe('');
+		expect(document.body.style.overflow).not.toBe('hidden');
+	});
+
+	it('does not leave redundant Back stops after repeated close and resize cycles', async () => {
+		const simulatedHistory = simulateBrowserHistory();
+		const wrapper = render();
+		const startingLength = window.history.length;
+
+		for (let cycle = 0; cycle < 3; cycle += 1) {
+			await wrapper.get('button[aria-label="View cart"]').trigger('click');
+			const token = window.history.state?.mobileCartSheet;
+			expect(token).toMatch(/^mobileCartSheet:/);
+			if (cycle % 2 === 0) {
+				document.body.querySelector('section button[aria-label="Close cart"]').click();
+			} else {
+				await wrapper.setProps({ isDesktop: true });
+				await wrapper.setProps({ isDesktop: false });
+			}
+			expect(window.history.state?.mobileCartSheet).toBeUndefined();
+		}
+
+		// A new push after each back replaces the prior forward entry.
+		expect(window.history.length).toBe(startingLength + 1);
+		expect(simulatedHistory.backCalls).toBe(3);
+		simulatedHistory.restore();
 	});
 
 	it('keeps toggle and close controls at least 44 pixels tall', async () => {

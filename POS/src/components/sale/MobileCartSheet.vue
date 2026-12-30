@@ -21,7 +21,7 @@
 				<template v-if="!isDesktop">
 					<button class="absolute inset-0 h-full w-full bg-black/40" :aria-label="__('Close cart')" @click="close" />
 				</template>
-				<section :class="isDesktop ? 'h-full min-h-0' : 'absolute inset-x-0 bottom-[var(--pos-footer-h,24px)] flex max-h-[calc(100dvh_-_var(--pos-footer-h,24px))] min-h-0 flex-col overflow-hidden rounded-t-2xl bg-gray-50 shadow-2xl transition-transform duration-200 pb-[env(safe-area-inset-bottom)]'" :role="isDesktop || !isOpen ? undefined : 'dialog'" :aria-modal="isDesktop || !isOpen ? undefined : 'true'" :aria-label="isDesktop || !isOpen ? undefined : __('Cart')" :aria-expanded="isDesktop ? undefined : String(isOpen)">
+				<section data-mobile-cart-sheet :class="isDesktop ? 'h-full min-h-0' : 'absolute inset-x-0 bottom-[var(--pos-footer-h,24px)] flex max-h-[calc(100dvh_-_var(--pos-footer-h,24px))] min-h-0 flex-col overflow-hidden rounded-t-2xl bg-gray-50 shadow-2xl transition-transform duration-200 pb-[env(safe-area-inset-bottom)]'" :role="isDesktop || !isOpen ? undefined : 'dialog'" :aria-modal="isDesktop || !isOpen ? undefined : 'true'" :aria-label="isDesktop || !isOpen ? undefined : __('Cart')" :aria-expanded="isDesktop ? undefined : String(isOpen)">
 					<header v-if="!isDesktop" class="flex min-h-14 shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4">
 						<h2 class="font-semibold">{{ __('Cart') }}</h2>
 						<button type="button" class="min-h-11 min-w-11 rounded-lg text-gray-700 hover:bg-gray-100" :aria-label="__('Close cart')" @click="close">×</button>
@@ -48,9 +48,10 @@ const props = defineProps({
 const isOpen = ref(false);
 const formattedTotal = computed(() => formatCurrency(props.total, props.currency));
 const ownerToken = `mobileCartSheet:${Math.random().toString(36).slice(2)}`;
-let previousState;
+let activeToken = null;
 let ownsHistoryEntry = false;
 let ownsScrollLock = false;
+let ignoringRetirementPopstate = false;
 function acquireScrollLock() {
 	if (ownsScrollLock) return;
 	acquireBodyScrollLock(ownerToken);
@@ -64,9 +65,14 @@ function releaseScrollLock() {
 }
 
 function retireHistoryEntry() {
-	if (!ownsHistoryEntry) return;
-	if (window.history.state?.mobileCartSheet === ownerToken) {
-		window.history.replaceState(previousState ?? null, '');
+	if (!ownsHistoryEntry || !activeToken) return;
+	const token = activeToken;
+	activeToken = null;
+	if (window.history.state?.mobileCartSheet === token) {
+		ignoringRetirementPopstate = true;
+		window.history.back();
+	} else {
+		window.removeEventListener('popstate', onPopstate);
 	}
 	ownsHistoryEntry = false;
 }
@@ -76,7 +82,6 @@ function close() {
 	isOpen.value = false;
 	releaseScrollLock();
 	window.removeEventListener('keydown', onKeydown);
-	window.removeEventListener('popstate', onPopstate);
 	retireHistoryEntry();
 }
 
@@ -85,17 +90,25 @@ function onKeydown(event) {
 }
 
 function onPopstate() {
+	if (ignoringRetirementPopstate) {
+		ignoringRetirementPopstate = false;
+		window.removeEventListener('popstate', onPopstate);
+		return;
+	}
 	// The browser already retired our entry by navigating back.
 	ownsHistoryEntry = false;
+	activeToken = null;
 	close();
+	window.removeEventListener('popstate', onPopstate);
 }
 
 function open() {
 	if (isOpen.value || props.isDesktop) return;
-	previousState = window.history.state;
+	const previousState = window.history.state;
+	activeToken = `${ownerToken}:${Math.random().toString(36).slice(2)}`;
 	acquireScrollLock();
 	isOpen.value = true;
-	window.history.pushState({ ...(previousState || {}), mobileCartSheet: ownerToken }, '');
+	window.history.pushState({ ...(previousState || {}), mobileCartSheet: activeToken }, '');
 	ownsHistoryEntry = true;
 	window.addEventListener('keydown', onKeydown);
 	window.addEventListener('popstate', onPopstate);
@@ -106,10 +119,12 @@ watch(() => props.isDesktop, (isDesktop) => {
 });
 
 onBeforeUnmount(() => {
-	if (!isOpen.value) return;
-	releaseScrollLock();
-	window.removeEventListener('keydown', onKeydown);
-	window.removeEventListener('popstate', onPopstate);
-	retireHistoryEntry();
+	if (isOpen.value) {
+		releaseScrollLock();
+		window.removeEventListener('keydown', onKeydown);
+		retireHistoryEntry();
+	} else {
+		window.removeEventListener('popstate', onPopstate);
+	}
 });
 </script>

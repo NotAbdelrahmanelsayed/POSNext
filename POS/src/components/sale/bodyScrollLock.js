@@ -3,13 +3,18 @@ let overflowBeforeLocks = '';
 
 export function acquireBodyScrollLock(owner) {
 	if (owners.has(owner)) return;
-	if (owners.size === 0) overflowBeforeLocks = document.body.style.overflow;
+	if (owners.size === 0 && document.body.style.overflow !== 'hidden') {
+		overflowBeforeLocks = document.body.style.overflow;
+	}
 	owners.add(owner);
 	document.body.style.overflow = 'hidden';
 }
 
 export function releaseBodyScrollLock(owner) {
 	if (!owners.delete(owner) || owners.size > 0) return;
-	document.body.style.overflow = overflowBeforeLocks;
+	const externalDialogIsOpen = [...document.querySelectorAll(
+		'dialog[open], [role="dialog"][aria-modal="true"], [data-scroll-locked], [data-reka-dialog-content], [data-vaul-drawer], .modal.show, .frappe-modal',
+	)].some((element) => !element.closest('[data-mobile-cart-sheet]'));
+	if (!externalDialogIsOpen) document.body.style.overflow = overflowBeforeLocks;
 	overflowBeforeLocks = '';
 }
