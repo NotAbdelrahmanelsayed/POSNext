@@ -2549,6 +2549,7 @@ async function handlePaymentCompleted(paymentData) {
 			uiStore.setLastOfflinePrintDoc(offlinePrintDoc);
 			cacheOfflineReceiptPayload(offlineReceiptName, offlinePrintDoc);
 			uiStore.showPaymentDialog = false;
+			mobileCartSheetRef.value?.close();
 			cartStore.clearCart();
 			const nextTabOffline = tabAfterSale(uiStore.isDesktop);
 			if (nextTabOffline) uiStore.setMobileTab(nextTabOffline);
@@ -2663,6 +2664,7 @@ async function handlePaymentCompleted(paymentData) {
 				const paidAmount = paymentData.paid_amount || invoiceTotal;
 
 				uiStore.showPaymentDialog = false;
+				mobileCartSheetRef.value?.close();
 				cartStore.clearCart();
 				const nextTabOnline = tabAfterSale(uiStore.isDesktop);
 				if (nextTabOnline) uiStore.setMobileTab(nextTabOnline);

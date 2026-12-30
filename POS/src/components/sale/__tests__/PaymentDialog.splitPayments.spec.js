@@ -89,6 +89,20 @@ afterEach(() => {
 
 describe("PaymentDialog split payments", () => {
 
+	it('preserves the Raff mobile payment selector around the live result', async () => {
+		await openDialog();
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [method('Cash')];
+		state.lastSelectedMethod = state.paymentMethods[0];
+		await nextTick();
+		// pos-patch.js uses the first .lg:hidden for hints and partial-payment actions.
+		const section = wrapper.element.querySelector('.lg\\:hidden');
+		const result = wrapper.get('[data-testid="payment-live-result"]').element;
+		expect(section.classList.contains('flex-col')).toBe(true);
+		expect(result.parentElement).toBe(section);
+		expect(section.querySelector('input[type="number"]')).not.toBeNull();
+	});
+
 	it.each(["success", "error"])("ignores stale balance %s after switching A to B with credit disabled", async (result) => {
 		await openDialog({ customer: "A", company: "Store", allowCreditSale: true });
 		const state = wrapper.vm.$.setupState;

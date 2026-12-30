@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
+import saleSource from '@/pages/POSSale.vue?raw';
+import { tabAfterSale, shouldShowSuccessDialog } from '@/utils/phoneLayout';
 import MobileCartSheet from '../MobileCartSheet.vue';
 import { acquireBodyScrollLock, releaseBodyScrollLock } from '../bodyScrollLock';
 import { formatCurrency } from '@/utils/currency';
@@ -112,6 +114,51 @@ describe('MobileCartSheet', () => {
 		wrapper.unmount();
 		expect(document.body.style.overflow).toBe('clip');
 		document.body.style.overflow = '';
+	});
+
+	it.each([false, true])('closes the sheet and restores scrolling after sale success (offline=%s)', async (isOffline) => {
+		const simulatedHistory = simulateBrowserHistory();
+		document.body.style.overflow = 'clip';
+		const wrapper = render({ itemCount: 1, total: 10 });
+		await wrapper.get('button[aria-label="View cart"]').trigger('click');
+		expect(document.body.style.overflow).toBe('hidden');
+		const clearCart = vi.fn();
+		const showError = vi.fn();
+		const showSuccess = vi.fn();
+		// Run the actual page handler with isolated checkout services and a real sheet.
+		const dependencies = {
+			cartStore: { customer: 'Customer', invoiceItems: [], grandTotal: 10,
+				formatItemsForSubmission: () => [], clearCart,
+				submitInvoice: async () => ({ name: 'INV-1', grand_total: 10 }) },
+			shiftStore: {}, posSettingsStore: {},
+			offlineStore: { isOffline, saveInvoiceOffline: async () => ({ offline_id: 'OFF-1' }) },
+			uiStore: { showPaymentDialog: true, isDesktop: false, setMobileTab: vi.fn(),
+				setLastOfflinePrintDoc: vi.fn(), clearLastOfflinePrintDoc: vi.fn(), showError },
+			mobileCartSheetRef: { value: wrapper.vm },
+			editingOfflineContext: null, previousCartHash: '',
+			cacheOfflineReceiptPayload: vi.fn(), tabAfterSale, shouldShowSuccessDialog,
+			stockStore: { refresh: async () => {} }, loadInvoiceHistoryData: async () => {},
+			showSuccess, showWarning: vi.fn(), shortInvoiceNo: (name) => name,
+			__: (text) => text, log: { error: vi.fn() }, parseError: () => ({}),
+		};
+		const handler = saleSource.slice(saleSource.indexOf('async function handlePaymentCompleted('),
+			saleSource.indexOf('\nfunction handleClearCart('));
+		const checkout = new Function(...Object.keys(dependencies), `${handler}; return handlePaymentCompleted;`)
+			(...Object.values(dependencies));
+		try {
+			await checkout({ paid_amount: 10 });
+			await nextTick();
+			expect(showError).not.toHaveBeenCalled();
+			expect(showSuccess).toHaveBeenCalled();
+			expect(clearCart).toHaveBeenCalledOnce();
+			expect(dependencies.uiStore.showPaymentDialog).toBe(false);
+			expect(wrapper.get('button[aria-label="View cart"]').attributes('aria-expanded')).toBe('false');
+			expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+			expect(document.body.style.overflow).toBe('clip');
+			expect(simulatedHistory.backCalls).toBe(1);
+		} finally {
+			simulatedHistory.restore();
+		}
 	});
 
 	it('renders only the normal cart slot on desktop', () => {

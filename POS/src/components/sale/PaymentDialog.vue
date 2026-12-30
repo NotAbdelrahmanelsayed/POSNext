@@ -1480,39 +1480,39 @@
 
 					<!-- Mobile Payment Section - Dynamic & Responsive -->
 					<div
-						data-testid="payment-live-result"
-						aria-live="polite"
-						:class="[
-							'lg:hidden rounded-lg px-3 py-2 text-center text-sm font-semibold',
-							paymentResultKind === 'remaining'
-								? 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300'
-								: paymentResultKind === 'change'
-								? allowsOverpayment
-									? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300'
-									: 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300'
-								: 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300',
-						]"
-					>
-						<template v-if="paymentResultKind === 'change'">
-							{{ allowsOverpayment ? __("Change:") : __("Overpayment:") }}
-							<bdi>{{ formatCurrency(changeAmount) }}</bdi>
-						</template>
-						<template v-else-if="paymentResultKind === 'remaining'">
-							<template v-if="effectiveRemainingAmount > 0">
-								{{ __("Remaining:") }}
-								<bdi>{{ formatCurrency(effectiveRemainingAmount) }}</bdi>
-							</template>
-							<template v-else-if="writeOffAmount > 0">
-								{{ __("Write-off applied:") }}
-								<bdi>{{ formatCurrency(writeOffAmount) }}</bdi>
-							</template>
-						</template>
-						<template v-else>{{ __("Amount covered") }}</template>
-					</div>
-					<div
 						class="lg:hidden flex flex-col"
 						:class="isSmallMobile ? 'gap-1' : 'gap-1.5'"
 					>
+						<div
+							data-testid="payment-live-result"
+							aria-live="polite"
+							:class="[
+								'rounded-lg px-3 py-2 text-center text-sm font-semibold',
+								paymentResultKind === 'remaining'
+									? 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300'
+									: paymentResultKind === 'change'
+									? allowsOverpayment
+										? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300'
+										: 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300'
+									: 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300',
+							]"
+						>
+							<template v-if="paymentResultKind === 'change'">
+								{{ allowsOverpayment ? __("Change:") : __("Overpayment:") }}
+								<bdi>{{ formatCurrency(changeAmount) }}</bdi>
+							</template>
+							<template v-else-if="paymentResultKind === 'remaining'">
+								<template v-if="effectiveRemainingAmount > 0">
+									{{ __("Remaining:") }}
+									<bdi>{{ formatCurrency(effectiveRemainingAmount) }}</bdi>
+								</template>
+								<template v-else-if="writeOffAmount > 0">
+									{{ __("Write-off applied:") }}
+									<bdi>{{ formatCurrency(writeOffAmount) }}</bdi>
+								</template>
+							</template>
+							<template v-else>{{ __("Amount covered") }}</template>
+						</div>
 						<!-- Mobile Quick Amounts + Custom Input (consistent layout for all payment methods) -->
 						<div
 							v-if="lastSelectedMethod && remainingAmount > 0"
