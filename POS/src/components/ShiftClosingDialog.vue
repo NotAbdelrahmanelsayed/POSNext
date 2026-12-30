@@ -97,7 +97,7 @@
 								<div
 									class="text-lg md:text-2xl font-bold text-red-700 mb-0.5 md:mb-1 truncate"
 								>
-									-{{ formatCurrency(closingData.returns_total) }}
+									{{ formatCurrency(-Math.abs(closingData.returns_total || 0)) }}
 								</div>
 								<div class="text-red-600 text-xs">
 									{{ __("{0} returns", [closingData.returns_count]) }}
@@ -1705,7 +1705,7 @@ const hasLoans = computed(() => {
 const netCashImpact = computed(() => {
 	if (!closingData.value) return 0
 	const sales = Number.parseFloat(closingData.value.sales_total || closingData.value.grand_total || 0)
-	const returns = Number.parseFloat(closingData.value.returns_total || 0)
+	const returns = Math.abs(Number.parseFloat(closingData.value.returns_total || 0))
 	const expenses = Number.parseFloat(closingData.value.expenses_total || 0)
 	const loans = Number.parseFloat(closingData.value.loans_total || 0)
 	return sales - returns - expenses - loans

@@ -14,7 +14,7 @@
  * 2. Direct Refresh (API):
  *    - Own invoice submission → calls refresh() with sold items
  *    - Manual refresh / warehouse change → calls refresh() with all items
- *    - Clears reservations + fetches fresh stock (50-200ms)
+ *    - Fetches fresh stock while retaining the live cart's reservations (50-200ms)
  *
  * Everything else is just Pinia reactivity doing its job.
  */
@@ -25,6 +25,7 @@ import { call } from "@/utils/apiWrapper";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { logger } from "@/utils/logger";
 import { usePOSEventsStore } from "@/stores/posEvents";
+import { clampSerializedStock } from "@/utils/stockQuantities";
 
 const log = logger.create("Stock");
 
@@ -43,9 +44,11 @@ export const useStockStore = defineStore("stock", () => {
 	// GETTERS - Functions that return reactive computed values
 	// ========================================================================
 	const getDisplayStock = (itemCode) => {
-		// Always return the actual calculated stock (can be negative)
-		// Display is independent of whether negative stock sales are allowed
-		return (server.value.get(itemCode)?.qty || 0) - (reserved.value.get(itemCode) || 0);
+		const stock = server.value.get(itemCode);
+		return clampSerializedStock(
+			(stock?.qty || 0) - (reserved.value.get(itemCode) || 0),
+			stock,
+		);
 	};
 
 	const getStockInfo = (itemCode) => ({
@@ -65,6 +68,7 @@ export const useStockStore = defineStore("stock", () => {
 		items?.forEach((item) =>
 			server.value.set(item.item_code, {
 				qty: item.actual_qty ?? item.stock_qty ?? 0,
+				has_serial_no: item.has_serial_no,
 				warehouse: item.warehouse || warehouse.value,
 				ts: Date.now(),
 			})
@@ -102,6 +106,7 @@ export const useStockStore = defineStore("stock", () => {
 	const update = (stockUpdates) =>
 		stockUpdates?.forEach((stockUpdate) =>
 			server.value.set(stockUpdate.item_code, {
+				...server.value.get(stockUpdate.item_code),
 				qty: stockUpdate.actual_qty ?? stockUpdate.stock_qty,
 				warehouse: stockUpdate.warehouse || warehouse.value,
 				ts: Date.now(),
@@ -110,16 +115,12 @@ export const useStockStore = defineStore("stock", () => {
 
 	// Refresh stock from server (direct API call)
 	// Called after invoice submission, manual refresh, or warehouse change
-	// Snapshots reservations before fetching to prevent UI flicker
+	// Reservations belong to the live cart and can change while the request runs.
 	// This is the fallback when realtime Socket.IO is down
 	const refresh = async (itemCodes, targetWarehouse) => {
 		if (!targetWarehouse && !warehouse.value) return;
 
 		refreshing.value = true;
-
-		// Snapshot current reservations to restore after fetch
-		const reservationSnapshot = new Map(reserved.value);
-
 		try {
 			const codesToRefresh = itemCodes || Array.from(server.value.keys());
 			if (!codesToRefresh.length) return;
@@ -137,15 +138,9 @@ export const useStockStore = defineStore("stock", () => {
 
 			// Update IndexedDB and wait for timestamp update
 			await offlineWorker.updateStockQuantities(stockData).catch(() => {});
-
-			// Restore reservations after fetch completes
-			reserved.value = reservationSnapshot;
-
 			log.success(`Refreshed ${stockData.length} items`);
 		} catch (error) {
 			log.error("Refresh failed", error);
-			// Restore reservations even on error
-			reserved.value = reservationSnapshot;
 		} finally {
 			refreshing.value = false;
 		}

@@ -19,6 +19,7 @@
 
 import { logger } from "../utils/logger";
 import { generateOfflineId } from "../utils/offline/uuid";
+import { clampSerializedStock } from "../utils/stockQuantities";
 
 const log = logger.create("OfflineWorker");
 
@@ -464,8 +465,8 @@ async function updateLocalStock(items) {
 				warehouse: item.warehouse,
 			});
 
-			const qty = item.quantity || item.qty || 0;
-			const newQty = (currentStock?.qty || 0) - qty;
+			const qty = item.stock_qty ?? (item.quantity ?? item.qty ?? 0) * (item.conversion_factor || 1);
+			const newQty = clampSerializedStock((currentStock?.qty || 0) - qty, item);
 
 			await db.table("stock").put({
 				item_code: item.item_code,
@@ -1448,8 +1449,8 @@ async function updateStockQuantities(stockUpdates) {
 			}
 
 			// Update stock quantities for this warehouse
-			item.actual_qty = actual_qty !== undefined ? actual_qty : stock_qty;
-			item.stock_qty = stock_qty !== undefined ? stock_qty : actual_qty;
+			item.actual_qty = clampSerializedStock(actual_qty ?? stock_qty, item);
+			item.stock_qty = clampSerializedStock(stock_qty ?? actual_qty, item);
 			item.warehouse = warehouse || item.warehouse;
 
 			// Save updated item back to cache
@@ -1459,6 +1460,8 @@ async function updateStockQuantities(stockUpdates) {
 
 		// Update the last sync timestamp so cache tooltip shows latest update
 		if (updatedCount > 0) {
+			// Search/group/brand results contain copies of the old stock quantities.
+			invalidateCache();
 			try {
 				await db.table("settings").put({
 					key: "items_last_sync",

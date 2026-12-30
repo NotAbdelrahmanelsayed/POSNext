@@ -5,6 +5,7 @@ import { db } from "./db";
 import { offlineState } from "./offlineState";
 import { removeOfflineReceiptPayload } from "./offlineReceiptCache";
 import { generateOfflineId } from "./uuid";
+import { clampSerializedStock } from "../stockQuantities";
 
 // Re-export for backwards compatibility
 export { generateOfflineId };
@@ -459,8 +460,16 @@ export const updateLocalStock = async (items) => {
 				warehouse: item.warehouse,
 			});
 
-			const qty = item.quantity || item.qty || 0;
-			const newQty = (currentStock?.qty || 0) - qty;
+			const cachedItem = await db.items.get(item.item_code);
+			const metadata = { ...cachedItem, ...item };
+			if (Number(metadata.is_stock_item) === 0) continue;
+			// An uninitialized stock row is not evidence of zero stock. Bootstrap
+			// from the item cache for this warehouse before applying the sale once.
+			const cachedQty = cachedItem?.warehouse === item.warehouse
+				? cachedItem.actual_qty ?? cachedItem.stock_qty ?? 0
+				: 0;
+			const qty = item.stock_qty ?? (item.quantity ?? item.qty ?? 0) * (item.conversion_factor || 1);
+			const newQty = clampSerializedStock((currentStock?.qty ?? cachedQty) - qty, metadata);
 
 			await db.stock.put({
 				item_code: item.item_code,

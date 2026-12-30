@@ -270,7 +270,7 @@ const expenseAccountOptions = computed(() =>
 
 const paymentMethodOptions = computed(() =>
 	(dialogDataResource.data?.payment_methods || []).map((method) => ({
-		label: method.mode_of_payment,
+		label: __(method.mode_of_payment),
 		value: method.mode_of_payment,
 	})),
 )
