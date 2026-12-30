@@ -1,7 +1,7 @@
 <template>
 	<div
 		v-show="!mobileCartOpen"
-		class="flex flex-col bg-gray-50 overflow-x-hidden"
+		class="flex min-h-0 flex-col bg-gray-50 overflow-x-hidden overflow-y-hidden"
 		style="height: 100vh; max-height: 100vh"
 	>
 		<!-- Loading State -->
@@ -276,8 +276,7 @@
 			<!-- Main Content: Responsive Layout -->
 			<div
 				v-if="shiftStore.hasOpenShift"
-				class="flex-1 flex overflow-hidden relative"
-				style="max-height: calc(100vh - 60px - var(--header-height, 60px))"
+				class="flex min-h-0 flex-1 overflow-hidden relative"
 			>
 				<!-- Icon-Only Management Slider - Always Visible -->
 				<ManagementSlider
@@ -288,7 +287,7 @@
 				<!-- Main Content Container -->
 				<div
 					ref="containerRef"
-					class="flex-1 flex flex-col lg:flex-row overflow-hidden relative"
+					class="flex min-h-0 flex-1 flex-col lg:flex-row overflow-hidden relative"
 				>
 					<!-- Mobile Tab Navigation -->
 					<div
@@ -421,7 +420,7 @@
 					>
 						<div
 							:class="[
-								'flex min-w-0 flex-col bg-gray-50 overflow-x-hidden overflow-y-hidden',
+								'flex min-h-0 min-w-0 flex-col bg-gray-50 overflow-x-hidden overflow-y-hidden',
 								uiStore.isDesktop ? 'flex-1' : 'h-full min-h-0',
 							]"
 							:style="uiStore.isDesktop ? 'min-width: 300px; contain: layout style paint' : 'min-width: 0'"

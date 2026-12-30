@@ -62,9 +62,9 @@
   ============================================================================
 -->
 <template>
-	<div class="flex min-w-0 flex-col h-full overflow-x-hidden bg-white">
+	<div class="flex min-h-0 min-w-0 flex-col h-full overflow-x-hidden bg-white">
 		<!-- Header with Customer -->
-		<div class="px-2.5 py-2 border-b border-gray-200 bg-gray-50">
+		<div class="shrink-0 px-2.5 py-2 border-b border-gray-200 bg-gray-50">
 			<!-- Inline Customer Search/Selection -->
 			<div ref="customerSearchContainer" class="relative">
 				<div v-if="customer && !isSearchingCustomer">
@@ -856,7 +856,7 @@
 		</Teleport>
 
 		<!-- Cart Items -->
-		<div class="flex-1 overflow-y-auto px-2 py-1 sm:p-1.5 bg-gray-50">
+		<div class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 py-1 sm:p-1.5 bg-gray-50">
 			<div
 				v-if="items.length === 0"
 				class="flex flex-col items-center justify-center h-full px-3 sm:px-4 py-6"
@@ -1668,7 +1668,7 @@
 		</div>
 
 		<!-- Totals Summary -->
-		<div class="p-1.5 sm:p-2 bg-white border-t border-gray-200">
+		<div class="shrink-0 p-1.5 sm:p-2 bg-white border-t border-gray-200">
 			<!-- Summary Details -->
 			<div v-if="items.length > 0" class="mb-1.5">
 				<div class="flex items-center justify-between text-xs text-gray-600 mb-0.5">
