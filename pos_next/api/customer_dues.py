@@ -60,6 +60,12 @@ def _validated_amount(amount):
 	return value
 
 
+def _set_preserved_remarks(entry, remarks):
+	"""Keep the explicit remarks through ERPNext's Payment Entry validation hooks."""
+	entry.custom_remarks = 1
+	entry.remarks = remarks
+
+
 @frappe.whitelist()
 def get_customer_due_summary(customer, pos_profile, company=None):
 	user = ensure_desk_user()
@@ -194,11 +200,12 @@ def pay_customer_due(customer, pos_profile, pos_opening_shift, mode_of_payment, 
 	entry.target_exchange_rate = 1
 	entry.reference_no = pos_opening_shift
 	entry.reference_date = nowdate()
-	entry.remarks = _("Customer dues collected at POS shift {0}").format(pos_opening_shift)
+	remarks = _("Customer dues collected at POS shift {0}").format(pos_opening_shift)
 	if reference_no:
-		entry.remarks += f"\n{_('Reference')}: {reference_no}"
+		remarks += f"\n{_('Reference')}: {reference_no}"
 	if request_id:
-		entry.remarks += f"\n{marker}"
+		remarks += f"\n{marker}"
+	_set_preserved_remarks(entry, remarks)
 	entry.references = []
 	for invoice, allocated in allocations:
 		from erpnext.accounts.doctype.payment_entry.payment_entry import get_reference_details
