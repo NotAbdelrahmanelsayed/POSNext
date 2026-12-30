@@ -2,6 +2,7 @@ import { call } from "@/utils/apiWrapper";
 import { isOffline } from "@/utils/offline";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { logger } from "@/utils/logger";
+import { normalizePhoneSearch } from "@/utils/phoneSearch";
 import { useRealtimeCustomers } from "@/composables/useRealtimeCustomers";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
@@ -29,13 +30,15 @@ export const useCustomerSearchStore = defineStore("customerSearch", () => {
 	// Ultra-fast search helper - optimized for speed
 	function quickMatch(search, customer) {
 		const term = search.toLowerCase();
+		const phoneTerm = normalizePhoneSearch(search).toLowerCase();
+		const isPhoneSearch = phoneTerm !== search.trim().toLowerCase() || /^\+?[\d\s().-]{3,}$/.test(search.trim());
 
 		// Get or create cached lowercase strings for this customer
 		let cached = searchIndex.value.get(customer.name);
 		if (!cached) {
 			cached = {
 				name: (customer.customer_name || "").toLowerCase(),
-				mobile: (customer.mobile_no || "").toLowerCase(),
+				mobile: normalizePhoneSearch(customer.mobile_no || customer.phone || "").toLowerCase(),
 				email: (customer.email_id || "").toLowerCase(),
 				id: (customer.name || "").toLowerCase(),
 				// Pre-compute word starts for super fast word matching
@@ -57,9 +60,11 @@ export const useCustomerSearchStore = defineStore("customerSearch", () => {
 		if (cached.name.includes(term)) return 180; // Name contains
 
 		// Phone checks (very important for POS)
-		if (cached.mobile === term) return 250;
-		if (cached.mobile.startsWith(term)) return 225;
-		if (cached.mobile.includes(term)) return 150;
+		if (isPhoneSearch) {
+			if (cached.mobile === phoneTerm) return 250;
+			if (cached.mobile.startsWith(phoneTerm)) return 225;
+			if (cached.mobile.includes(phoneTerm)) return 150;
+		}
 
 		// Email checks
 		if (cached.email.startsWith(term)) return 200;

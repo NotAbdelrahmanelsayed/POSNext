@@ -120,6 +120,17 @@
 								{{ __("No payment methods configured for this POS Profile") }}
 							</p>
 						</div>
+
+						<Button
+							v-if="paymentMethods.length > 0"
+							data-testid="open-shift-empty-drawer"
+							variant="subtle"
+							class="min-h-[44px] w-full"
+							:disabled="createShiftResource.loading || joiningExistingShift"
+							@click="startWithEmptyDrawer"
+						>
+							{{ __("Start with empty drawer (0)") }}
+						</Button>
 					</div>
 
 					<div v-if="dialogDataResource.error" class="rounded-md bg-red-50 p-4">
@@ -270,6 +281,7 @@ import { createResource } from "frappe-ui";
 import { computed, ref, watch } from "vue";
 import { useShift } from "../composables/useShift";
 import { useFormatters } from "../composables/useFormatters";
+import { emptyOpeningBalances } from "../utils/shiftAmountHelpers";
 import ShiftClosingDialog from "./ShiftClosingDialog.vue";
 import TranslatedHTML from "./common/TranslatedHTML.vue";
 import { useDialogSubmit } from "../composables/useDialogSubmit";
@@ -300,6 +312,7 @@ const existingShift = ref(null);
 const showClosingDialog = ref(false);
 const closingExistingShift = ref(false);
 const restartProfileName = ref(null);
+const joiningExistingShift = computed(() => !!selectedProfileOpenShift.value);
 
 // Get POS Profiles
 const profilesResource = createResource({
@@ -324,6 +337,18 @@ const paymentMethods = computed(() => {
 		(method) => method.parent === selectedProfile.value.name
 	);
 });
+
+const selectedProfileOpenShift = computed(() =>
+	existingShift.value?.pos_profile?.name === selectedProfile.value?.name
+		? existingShift.value
+		: null
+);
+
+function startWithEmptyDrawer() {
+	if (createShiftResource.loading || joiningExistingShift.value || !paymentMethods.value.length) return;
+	openingBalances.value = emptyOpeningBalances(paymentMethods.value);
+	openShift();
+}
 
 // Watch dialog open state
 // Use { immediate: true } to ensure initDialog runs even when

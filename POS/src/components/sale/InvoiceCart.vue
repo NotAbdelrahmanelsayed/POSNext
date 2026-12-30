@@ -1006,9 +1006,10 @@
 					<!-- POS Expense -->
 					<button
 						v-if="allowPosExpense"
+						data-testid="pos-expense-action"
 						type="button"
 						@click="$emit('show-expense')"
-						class="flex flex-col items-center justify-center p-3 sm:p-4 bg-white border border-gray-200 rounded-lg hover:border-amber-300 hover:bg-amber-50 active:bg-amber-100 transition-colors shadow-sm hover:shadow touch-manipulation group"
+						class="flex flex-col items-center justify-center p-3 sm:p-4 min-h-[52px] bg-amber-50 border border-amber-200 rounded-lg hover:border-amber-400 hover:bg-amber-100 active:bg-amber-200 transition-colors shadow-sm hover:shadow touch-manipulation group"
 						:title="__('Record POS expense')"
 					>
 						<div

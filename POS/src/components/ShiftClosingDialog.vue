@@ -753,6 +753,50 @@
 											/>
 											<span class="text-xs font-medium text-gray-500 shrink-0">{{ __("EGP") }}</span>
 										</div>
+										<details
+											v-if="isCashPayment(payment)"
+											class="mt-2 border-t border-gray-100 pt-1"
+										>
+											<summary
+												class="flex min-h-[44px] cursor-pointer items-center text-xs text-gray-600"
+											>
+												{{ __("Count denominations (optional)") }}
+											</summary>
+											<div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+												<label
+													v-for="denomination in cashDenominations"
+													:key="denomination"
+													class="flex min-w-0 items-center gap-1 text-xs text-gray-700"
+												>
+													<span class="shrink-0">{{ denomination }} ×</span>
+													<Input
+														:modelValue="denominationCounts[denomination]"
+														@update:modelValue="
+															(value) => updateDenominationCount(denomination, value)
+														"
+														type="number"
+														inputmode="numeric"
+														min="0"
+														step="1"
+														:aria-label="__('Count {0} denominations', [denomination])"
+														class="min-w-0 flex-1 [&_input]:min-h-[44px] [&_input]:text-center"
+													/>
+												</label>
+											</div>
+											<div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+												<p class="text-sm font-medium text-gray-800">
+													{{ __("Total") }}: {{ formatCurrency(denominationTotal) }}
+												</p>
+												<Button
+													variant="subtle"
+													class="min-h-[44px]"
+													:disabled="submitResource.loading"
+													@click="applyDenominationTotal(payment)"
+												>
+													{{ __("Use total") }}
+												</Button>
+											</div>
+										</details>
 									</div>
 								</div>
 								<button
@@ -964,7 +1008,50 @@
 										</div>
 									</div>
 
-									<!-- Difference Alert -->
+										<details
+											v-if="isCashPayment(payment)"
+											class="mt-3 border-t border-gray-100 pt-2"
+										>
+											<summary class="flex min-h-[44px] cursor-pointer items-center text-sm text-gray-600">
+												{{ __("Count denominations (optional)") }}
+											</summary>
+											<div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+												<label
+													v-for="denomination in cashDenominations"
+													:key="denomination"
+													class="flex min-w-0 items-center gap-1 text-xs text-gray-700"
+												>
+													<span class="shrink-0">{{ denomination }} ×</span>
+													<Input
+														:modelValue="denominationCounts[denomination]"
+														@update:modelValue="
+															(value) => updateDenominationCount(denomination, value)
+														"
+														type="number"
+														inputmode="numeric"
+														min="0"
+														step="1"
+														:aria-label="__('Count {0} denominations', [denomination])"
+														class="min-w-0 flex-1 [&_input]:min-h-[44px] [&_input]:text-center"
+													/>
+												</label>
+											</div>
+											<div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+												<p class="text-sm font-medium text-gray-800">
+													{{ __("Total") }}: {{ formatCurrency(denominationTotal) }}
+												</p>
+												<Button
+													variant="subtle"
+													class="min-h-[44px]"
+													:disabled="submitResource.loading"
+													@click="applyDenominationTotal(payment)"
+												>
+													{{ __("Use total") }}
+												</Button>
+											</div>
+										</details>
+
+										<!-- Difference Alert -->
 									<div
 										v-if="
 											payment.closing_amount !== null &&
@@ -1309,6 +1396,14 @@ import { useFormatters } from "../composables/useFormatters";
 import { useToast } from "../composables/useToast";
 import { usePOSSettingsStore } from "../stores/posSettings";
 import { usePOSShiftStore } from "../stores/posShift";
+import {
+	calculateDenominationTotal,
+	canSubmitClosingAmounts,
+	DEFAULT_CASH_DENOMINATIONS,
+	denominationClosingAmount,
+	initializeClosingPayments,
+	isCashPayment,
+} from "../utils/shiftAmountHelpers";
 import { printEODReport } from "../utils/printEod";
 import TranslatedHTML from "./common/TranslatedHTML.vue";
 import { splitPaymentRows } from "../utils/closingRows";
@@ -1336,6 +1431,11 @@ const open = computed({
 });
 
 const { getClosingShiftData, submitClosingShift } = useShift();
+const cashDenominations = DEFAULT_CASH_DENOMINATIONS;
+const denominationCounts = ref({});
+const denominationTotal = computed(() =>
+	calculateDenominationTotal(denominationCounts.value, cashDenominations)
+);
 const {
 	formatCurrency: formatAmount,
 	formatQuantity,
@@ -1400,6 +1500,7 @@ onBeforeUnmount(() => {
 
 async function loadClosingData() {
 	try {
+		denominationCounts.value = {};
 		errorMessage.value = ""; // Clear any previous errors
 
 		const data = await closingDataResource.submit({
@@ -1408,14 +1509,9 @@ async function loadClosingData() {
 
 		// Make payment_reconciliation reactive
 		if (data.payment_reconciliation) {
-			data.payment_reconciliation = data.payment_reconciliation.map((payment) =>
-				reactive({
-					...payment,
-					closing_amount: payment.closing_amount ?? 0,
-					difference: 0,
-					_touched: true,
-				})
-			);
+			data.payment_reconciliation = initializeClosingPayments(
+				data.payment_reconciliation,
+			).map((payment) => reactive({ ...payment, difference: 0 }));
 
 			// Calculate initial differences
 			data.payment_reconciliation.forEach((payment) => {
@@ -1455,17 +1551,24 @@ function handleAmountFocus(event) {
 	scrollInputIntoViewOnPhone(event?.target);
 }
 
+function updateDenominationCount(denomination, value) {
+	const count = Number(value);
+	denominationCounts.value[denomination] =
+		Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+}
+
+function applyDenominationTotal(payment) {
+	updateClosingAmount(
+		payment,
+		denominationClosingAmount(denominationCounts.value, cashDenominations)
+	);
+}
+
 const canSubmit = computed(() => {
 	if (!closingData.value || !closingData.value.payment_reconciliation) return false;
 
 	// Check if all closing amounts have been manually entered
-	return closingData.value.payment_reconciliation.every(
-		(payment) =>
-			payment._touched &&
-			payment.closing_amount !== null &&
-			payment.closing_amount !== undefined &&
-			payment.closing_amount !== ""
-	);
+	return canSubmitClosingAmounts(closingData.value.payment_reconciliation);
 });
 
 async function submitClosing() {
