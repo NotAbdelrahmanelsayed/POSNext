@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import MobileCartSheet from '../MobileCartSheet.vue';
+import { acquireBodyScrollLock, releaseBodyScrollLock } from '../bodyScrollLock';
 import { formatCurrency } from '@/utils/currency';
 
 const mounted = [];
@@ -72,6 +73,65 @@ describe('MobileCartSheet', () => {
 		const wrapper = render({ isDesktop: true });
 		expect(wrapper.find('button').exists()).toBe(false);
 		expect(wrapper.get('[data-testid="cart-content"]').exists()).toBe(true);
+	});
+
+	it('keeps one stateful slot mounted through collapse and breakpoint changes', async () => {
+		let mounts = 0;
+		const StatefulSlot = {
+			mounted() { mounts += 1; },
+			template: '<input data-testid="stateful" />',
+		};
+		const wrapper = mount(MobileCartSheet, {
+			props: { isDesktop: false },
+			slots: { default: StatefulSlot },
+			global: { mocks: { __: (value) => value } },
+		});
+		mounted.push(wrapper);
+		await wrapper.get('button[aria-label="View cart"]').trigger('click');
+		const input = document.body.querySelector('[data-testid="stateful"]');
+		input.value = 'retained';
+		document.body.querySelector('section button[aria-label="Close cart"]').click();
+		await nextTick();
+		expect(mounts).toBe(1);
+		await wrapper.get('button[aria-label="View cart"]').trigger('click');
+		expect(document.body.querySelector('[data-testid="stateful"]').value).toBe('retained');
+		await wrapper.setProps({ isDesktop: true });
+		expect(wrapper.get('[data-testid="stateful"]').element.value).toBe('retained');
+		await wrapper.setProps({ isDesktop: false });
+		await wrapper.get('button[aria-label="View cart"]').trigger('click');
+		expect(document.body.querySelector('[data-testid="stateful"]').value).toBe('retained');
+		expect(mounts).toBe(1);
+	});
+
+	it('closes an expanded sheet when switching to desktop', async () => {
+		const wrapper = render();
+		await wrapper.get('button[aria-label="View cart"]').trigger('click');
+		expect(document.body.style.overflow).toBe('hidden');
+		await wrapper.setProps({ isDesktop: true });
+		await nextTick();
+		expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+		expect(document.body.style.overflow).toBe('');
+	});
+
+	it('retires its owned history entry on unmount', async () => {
+		const initialState = window.history.state;
+		const wrapper = render();
+		await wrapper.get('button[aria-label="View cart"]').trigger('click');
+		expect(window.history.state?.mobileCartSheet).toBeTruthy();
+		wrapper.unmount();
+		expect(window.history.state).toEqual(initialState);
+	});
+
+	it('releases coordinated locks without restoring a stale hidden overflow', async () => {
+		const externalOwner = 'test-external-modal';
+		acquireBodyScrollLock(externalOwner);
+		const wrapper = render();
+		await wrapper.get('button[aria-label="View cart"]').trigger('click');
+		releaseBodyScrollLock(externalOwner);
+		expect(document.body.style.overflow).toBe('hidden');
+		document.body.querySelector('section button[aria-label="Close cart"]').click();
+		await nextTick();
+		expect(document.body.style.overflow).toBe('');
 	});
 
 	it('keeps toggle and close controls at least 44 pixels tall', async () => {
