@@ -1,11 +1,12 @@
 // Static caches only: offline sales and API data are never modified here.
 const INTERVAL = 5 * 60 * 1000;
-let reloadDeferred = false;
+let deferredOperations = 0;
 const resumeReloads = new Set();
 
 export function setReloadDeferred(flag) {
-	reloadDeferred = Boolean(flag);
-	if (!reloadDeferred) for (const resume of resumeReloads) resume();
+	// Each caller must release its own operation in finally, including nested checkout.
+	deferredOperations = Math.max(0, deferredOperations + (flag ? 1 : -1));
+	if (deferredOperations === 0) for (const resume of resumeReloads) resume();
 }
 
 function isNewer(target, current) {
@@ -43,6 +44,7 @@ export function startPwaAutoUpdate({
 	let pendingReload = null;
 	let checking = null;
 	let hadController = false;
+	let targetVersion = String(buildVersion || "unknown-build");
 	let serviceWorker;
 	try {
 		serviceWorker = navigator.serviceWorker;
@@ -51,20 +53,18 @@ export function startPwaAutoUpdate({
 
 	const online = () => navigator.onLine !== false;
 	const flushReload = () => {
-		if (stopped || reloading || checking || reloadDeferred || !online() || !pendingReload) return;
-		if (pendingReload.version) {
-			try {
-				const key = `pwa-reloaded-version:${pendingReload.version}`;
-				if (sessionStorage.getItem(key)) {
-					pendingReload = null;
-					return;
-				}
-				sessionStorage.setItem(key, "1");
-			} catch {
-				// Without a persistent guard, a stale proxy could cause a reload loop.
+		if (stopped || reloading || checking || deferredOperations > 0 || !online() || !pendingReload) return;
+		try {
+			const key = `pwa-reloaded-version:${pendingReload.version}`;
+			if (sessionStorage.getItem(key)) {
 				pendingReload = null;
 				return;
 			}
+			sessionStorage.setItem(key, "1");
+		} catch {
+			// Without a persistent guard, a stale proxy could cause a reload loop.
+			pendingReload = null;
+			return;
 		}
 		reloading = true;
 		try { reload(); } catch { /* Never interrupt boot. */ }
@@ -94,6 +94,12 @@ export function startPwaAutoUpdate({
 				if (!response.ok) return;
 				const data = await response.json();
 				const version = String(data.buildVersion || data.version || "");
+				// Remember even an already-reloaded target: a late worker activation
+				// must use the same session guard after the page has booted again.
+				if (version && (version === String(buildVersion) || isNewer(version, String(buildVersion)))) {
+					targetVersion = version;
+					if (pendingReload) pendingReload.version = version;
+				}
 				if (stopped || !online() || !isNewer(version, String(buildVersion))) return;
 				try {
 					if (sessionStorage.getItem(`pwa-reloaded-version:${version}`)) return;
@@ -109,7 +115,7 @@ export function startPwaAutoUpdate({
 	};
 	const onControllerChange = () => {
 		if (hadController) {
-			pendingReload ||= {};
+			pendingReload ||= { version: targetVersion };
 			flushReload();
 		}
 		try { hadController = Boolean(serviceWorker.controller); } catch { /* Optional. */ }

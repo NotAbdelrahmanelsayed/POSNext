@@ -1162,6 +1162,7 @@ import { useLocale } from "@/composables/useLocale";
 import { session } from "@/data/session";
 import { useUserData } from "@/data/user";
 import { parseError } from "@/utils/errorHandler";
+import { setReloadDeferred } from "@/utils/pwaAutoUpdate";
 import { cleanupUserSession } from "@/utils/sessionCleanup";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { cacheOfflineReceiptPayload } from "@/utils/offline/offlineReceiptCache";
@@ -2379,6 +2380,7 @@ async function handleQuickCashSale() {
 	}
 
 	quickSaleBusy.value = true;
+	setReloadDeferred(true);
 	try {
 		let cashMethod = null;
 		try {
@@ -2405,6 +2407,7 @@ async function handleQuickCashSale() {
 		await handlePaymentCompleted(buildQuickCashPayment(cashMethod, cartStore.grandTotal));
 	} finally {
 		quickSaleBusy.value = false;
+		setReloadDeferred(false);
 	}
 }
 
@@ -2436,6 +2439,7 @@ async function handleErrorRetry() {
 }
 
 async function handlePaymentCompleted(paymentData) {
+	setReloadDeferred(true);
 	try {
 		const customerValue = cartStore.customer?.name || cartStore.customer;
 		if (!customerValue && !shiftStore.profileCustomer) {
@@ -2739,6 +2743,8 @@ async function handlePaymentCompleted(paymentData) {
 		} else {
 			showWarning(errorContext.message);
 		}
+	} finally {
+		setReloadDeferred(false);
 	}
 }
 
@@ -3248,6 +3254,7 @@ async function handleSyncAll() {
 		return;
 	}
 
+	setReloadDeferred(true);
 	try {
 		const result = await offlineStore.syncAllPending();
 
@@ -3282,6 +3289,8 @@ async function handleSyncAll() {
 			errorContext.technicalDetails,
 			"sync"
 		);
+	} finally {
+		setReloadDeferred(false);
 	}
 }
 
