@@ -192,6 +192,8 @@
 							>F4</kbd
 						>
 						<button
+							v-if="uiStore.isDesktop"
+							data-testid="desktop-barcode-scan-btn"
 							@click="toggleBarcodeScanner"
 							:class="[
 								'flex items-center justify-center min-h-target min-w-target rounded-md transition-[background-color] duration-75 touch-manipulation pos-focus',
@@ -1016,6 +1018,28 @@
 		</div>
 	</div>
 
+	<!-- Mobile camera scan action -->
+	<button
+		v-if="showScanFab"
+		type="button"
+		data-testid="phone-camera-scan-fab"
+		:aria-label="__('Scan with camera')"
+		:aria-pressed="cameraScannerOpen ? 'true' : 'false'"
+		@click="toggleCameraScanner"
+		:class="['fixed z-40 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg touch-manipulation active:scale-95', cameraScannerOpen ? 'bg-green-600' : 'bg-blue-600']"
+		:style="scanFabStyle"
+	>
+		<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+			<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+			<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+		</svg>
+	</button>
+	<div v-if="cameraScannerOpen" class="fixed inset-0 z-[70] bg-black/90 flex flex-col items-center justify-center p-4" data-testid="camera-scanner">
+		<video ref="cameraVideo" class="max-h-[70vh] w-full rounded-lg object-contain" autoplay playsinline muted data-testid="camera-video"></video>
+		<p class="mt-4 text-white" role="status">{{ cameraScannerError || __('Point the camera at a barcode') }}</p>
+		<button type="button" class="mt-4 min-h-[44px] rounded bg-white px-5 text-gray-900" data-testid="camera-close" @click="closeCameraScanner">{{ __('Close camera') }}</button>
+	</div>
+
 	<!-- Warehouse Availability Dialog -->
 	<WarehouseAvailabilityDialog
 		v-if="warehouseDialogItem"
@@ -1051,6 +1075,9 @@ import {
 import { performanceConfig } from "@/utils/performanceConfig";
 import { checkItemPrice, isItemMissingPrice } from "@/utils/priceValidator";
 import { shouldValidateItemStock } from "@/utils/stockValidator";
+import { shouldShowScanFab, useScanFabPosition } from "@/utils/phoneLayout";
+import { usePOSUIStore } from "@/stores/posUI";
+import { useBackToClose } from "@/composables/useBackToClose";
 
 const props = defineProps({
 	posProfile: String,
@@ -1062,6 +1089,8 @@ const props = defineProps({
 		type: String,
 		default: DEFAULT_CURRENCY,
 	},
+	hasLocalDialogOpen: { type: Boolean, default: false },
+	isCameraOpen: { type: Boolean, default: false },
 	// Item code of the keyboard-highlighted result (ring on that card/row)
 	highlightedCode: {
 		type: String,
@@ -1076,6 +1105,22 @@ const { getItemStockStatus } = useStock();
 const settingsStore = usePOSSettingsStore();
 const { showError, showWarning } = useToast();
 const { isAnyDialogOpen } = useDialogState();
+const uiStore = usePOSUIStore();
+const { scanFabLeft } = useScanFabPosition();
+const showScanFab = computed(() => shouldShowScanFab({
+	isDesktop: uiStore.isDesktop,
+	mobileActiveTab: uiStore.mobileActiveTab,
+	isAnyDialogOpen: isAnyDialogOpen.value,
+	showPaymentDialog: uiStore.showPaymentDialog,
+	showShortcutsDialog: uiStore.showShortcutsDialog,
+	isCameraOpen: props.isCameraOpen,
+	hasLocalDialogOpen: props.hasLocalDialogOpen || showWarehouseDialog.value,
+}));
+const scanFabStyle = computed(() => ({
+	bottom: "calc(1rem + env(safe-area-inset-bottom, 0px))",
+	left: scanFabLeft.value ? "16px" : "auto",
+	right: scanFabLeft.value ? "auto" : "16px",
+}));
 
 // Use Pinia store
 const itemStore = useItemSearchStore();
@@ -1117,6 +1162,59 @@ const {
 	isAnyDialogOpen,
 });
 
+async function toggleCameraScanner() {
+	if (cameraScannerOpen.value) return closeCameraScanner();
+	const sessionId = ++cameraSessionId;
+	cameraScannerError.value = "";
+	cameraScannerOpen.value = true;
+	try {
+		if (!navigator.mediaDevices?.getUserMedia || !("BarcodeDetector" in window)) throw new Error("Camera barcode scanning is unavailable in this browser.");
+		cameraDetector = new window.BarcodeDetector();
+		const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+		if (sessionId !== cameraSessionId || !cameraScannerOpen.value) {
+			for (const track of stream.getTracks?.() || []) track.stop();
+			return;
+		}
+		cameraStream = stream;
+		await nextTick();
+		if (sessionId !== cameraSessionId || !cameraScannerOpen.value) return;
+		cameraVideo.value.srcObject = cameraStream;
+		await cameraVideo.value.play();
+		const detect = async () => {
+			if (sessionId !== cameraSessionId || !cameraScannerOpen.value || !cameraVideo.value) return;
+			try {
+				const codes = await cameraDetector.detect(cameraVideo.value);
+				if (sessionId !== cameraSessionId || !cameraScannerOpen.value) return;
+				if (codes[0]?.rawValue) {
+					const barcode = codes[0].rawValue;
+					closeCameraScanner();
+					try {
+						const item = await itemStore.searchByBarcode(barcode);
+						if (item) selectItem(item);
+						else showWarning(__("No item matches «{0}». Search by name or scan the barcode again.", [barcode]));
+					} catch (error) { showWarning(error?.message || __("Barcode lookup failed")); }
+					return;
+				}
+			} catch { /* Continue scanning after a transient decode failure. */ }
+			cameraFrame = requestAnimationFrame(detect);
+		};
+		cameraFrame = requestAnimationFrame(detect);
+	} catch (error) {
+		if (sessionId !== cameraSessionId || !cameraScannerOpen.value) return;
+		cameraScannerError.value = error?.message || __("Could not open the camera");
+	}
+}
+
+function closeCameraScanner() {
+	cameraSessionId++;
+	cameraScannerOpen.value = false;
+	if (cameraFrame) cancelAnimationFrame(cameraFrame);
+	cameraFrame = 0;
+	for (const track of cameraStream?.getTracks?.() || []) track.stop();
+	cameraStream = null;
+	if (cameraVideo.value) cameraVideo.value.srcObject = null;
+}
+
 // Keyboard-highlighted result: the parent's prop wins, else the search composable's
 const activeHighlightCode = computed(
 	() => props.highlightedCode ?? searchHighlightedCode.value ?? null
@@ -1132,6 +1230,15 @@ const skipPageReset = ref(false); // Skip page reset when navigating via paginat
 
 // Warehouse availability dialog state
 const showWarehouseDialog = ref(false);
+const cameraScannerOpen = ref(false);
+const cameraScannerError = ref("");
+const cameraVideo = ref(null);
+let cameraStream = null;
+let cameraFrame = 0;
+let cameraDetector = null;
+let cameraSessionId = 0;
+useBackToClose(cameraScannerOpen, closeCameraScanner);
+useBackToClose(showWarehouseDialog, () => { showWarehouseDialog.value = false; });
 const warehouseDialogItem = ref(null);
 
 // Infinite scroll refs
@@ -1369,6 +1476,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	closeCameraScanner();
 	// Cleanup background sync when component unmounts
 	itemStore.cleanup();
 
