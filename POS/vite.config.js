@@ -9,6 +9,7 @@ import { viteStaticCopy } from "vite-plugin-static-copy";
 // Get build version from environment or use timestamp
 const buildVersion = process.env.POS_NEXT_BUILD_VERSION || Date.now().toString();
 const enableSourceMap = process.env.POS_NEXT_ENABLE_SOURCEMAP === "true";
+const mutablePwaFile = /(?:^|\/)(?:sw\.js|pos-sw\.js|version\.json|manifest\.webmanifest|index\.html|offline\.html|workbox-[^/]+\.js)(?:\?.*)?$/i;
 
 /**
  * Vite plugin to inject pos_guard.js into the generated pos.html after each build.
@@ -98,6 +99,15 @@ export default defineConfig({
 		}),
 		VitePWA({
 			registerType: "autoUpdate",
+			injectRegister: false, // pwaAutoUpdate owns registration and reloads.
+			integration: {
+				beforeBuildServiceWorker(options) {
+					// The plugin adds the web manifest after glob filtering; Workbox
+					// appends these entries after manifestTransforms as well.
+					options.workbox.additionalManifestEntries = (options.workbox.additionalManifestEntries || [])
+						.filter((entry) => !mutablePwaFile.test(typeof entry === "string" ? entry : entry.url));
+				},
+			},
 			includeAssets: ["favicon.png", "icon.svg", "icon-maskable.svg"],
 			manifest: {
 				name: "POSNext",
@@ -138,10 +148,17 @@ export default defineConfig({
 			},
 			workbox: {
 				globPatterns: ["**/*.{js,css,html,ico,png,svg,woff,woff2}"],
+				// Precache routes take priority over runtime routes. Keep mutable files out.
+				globIgnores: ["**/{sw.js,pos-sw.js,version.json,manifest.webmanifest,index.html,offline.html,workbox-*.js}"],
 				maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, // 3 MB
 				navigateFallback: null,
 				navigateFallbackDenylist: [/^\/api/, /^\/app/],
 				runtimeCaching: [
+					{
+						urlPattern: mutablePwaFile,
+						handler: "NetworkOnly",
+						options: { fetchOptions: { cache: "no-store" } },
+					},
 					{
 						urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
 						handler: "CacheFirst",
@@ -171,7 +188,7 @@ export default defineConfig({
 						},
 					},
 					{
-						urlPattern: /\/assets\/pos_next\/pos\/.*/i,
+						urlPattern: /\/assets\/pos_next\/pos\/assets\/.*/i,
 						handler: "CacheFirst",
 						options: {
 							cacheName: "pos-assets-cache",
