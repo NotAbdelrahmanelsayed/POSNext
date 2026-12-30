@@ -14,7 +14,15 @@ export function releaseBodyScrollLock(owner) {
 	if (!owners.delete(owner) || owners.size > 0) return;
 	const externalDialogIsOpen = [...document.querySelectorAll(
 		'dialog[open], [role="dialog"][aria-modal="true"], [data-scroll-locked], [data-reka-dialog-content], [data-vaul-drawer], .modal.show, .frappe-modal',
-	)].some((element) => !element.closest('[data-mobile-cart-sheet]'));
+	)].some((element) => {
+		if (element.closest('[data-mobile-cart-sheet]') || element.hidden) return false;
+		const style = window.getComputedStyle(element);
+		if (style.display === 'none' || style.visibility === 'hidden') return false;
+		if (element.hasAttribute('data-scroll-locked') && element !== document.body && element !== document.documentElement) {
+			if (!element.getAttribute('data-scroll-locked')) return false;
+		}
+		return true;
+	});
 	if (!externalDialogIsOpen) document.body.style.overflow = overflowBeforeLocks;
 	overflowBeforeLocks = '';
 }

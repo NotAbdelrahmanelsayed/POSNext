@@ -7,7 +7,7 @@ import { acquireBodyScrollLock, releaseBodyScrollLock } from '../bodyScrollLock'
 import { formatCurrency } from '@/utils/currency';
 
 const mounted = [];
-function simulateBrowserHistory() {
+function simulateBrowserHistory({ deferBack = false } = {}) {
 	const history = window.history;
 	const nativePushState = history.pushState.bind(history);
 	const nativeReplaceState = history.replaceState.bind(history);
@@ -17,6 +17,13 @@ function simulateBrowserHistory() {
 	let entries = [history.state];
 	let index = 0;
 	let backCalls = 0;
+	const pendingBacks = [];
+	const completeBack = () => {
+		if (index === 0) return;
+		index -= 1;
+		nativeReplaceState(entries[index], '');
+		window.dispatchEvent(new PopStateEvent('popstate', { state: entries[index] }));
+	};
 
 	history.replaceState(null, '');
 	entries = [null];
@@ -29,14 +36,14 @@ function simulateBrowserHistory() {
 	};
 	history.back = () => {
 		backCalls += 1;
-		if (index === 0) return;
-		index -= 1;
-		nativeReplaceState(entries[index], '');
-		window.dispatchEvent(new PopStateEvent('popstate', { state: entries[index] }));
+		if (deferBack) pendingBacks.push(completeBack);
+		else completeBack();
 	};
 
 	return {
 		get backCalls() { return backCalls; },
+		completeNextBack() { pendingBacks.shift()?.(); },
+		goBack: completeBack,
 		restore() {
 			history.pushState = nativePush;
 			history.back = nativeBack;
@@ -173,6 +180,43 @@ describe('MobileCartSheet', () => {
 		document.body.querySelector('section button[aria-label="Close cart"]').click();
 		await nextTick();
 		expect(document.body.style.overflow).not.toBe('hidden');
+	});
+
+	it('ignores a retired history popstate after the sheet has reopened', async () => {
+		const simulatedHistory = simulateBrowserHistory({ deferBack: true });
+		const wrapper = render();
+		await wrapper.get('button[aria-label="View cart"]').trigger('click');
+		document.body.querySelector('section button[aria-label="Close cart"]').click();
+		await wrapper.get('button[aria-label="View cart"]').trigger('click');
+		const reopenedToken = window.history.state?.mobileCartSheet;
+
+		simulatedHistory.completeNextBack();
+		await nextTick();
+		expect(window.history.state?.mobileCartSheet).not.toBe(reopenedToken);
+		expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+		expect(wrapper.get('button[aria-label="View cart"]').attributes('aria-expanded')).toBe('true');
+		simulatedHistory.goBack();
+		await nextTick();
+		expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+		simulatedHistory.restore();
+	});
+
+	it('ignores hidden dialogs and empty scroll lock markers when restoring body scrolling', () => {
+		document.body.style.overflow = 'clip';
+		const owner = 'test-hidden-external-modal';
+		acquireBodyScrollLock(owner);
+		const hiddenDialog = document.createElement('div');
+		hiddenDialog.setAttribute('role', 'dialog');
+		hiddenDialog.setAttribute('aria-modal', 'true');
+		hiddenDialog.hidden = true;
+		const emptyLockMarker = document.createElement('div');
+		emptyLockMarker.setAttribute('data-scroll-locked', '');
+		document.body.append(hiddenDialog, emptyLockMarker);
+
+		releaseBodyScrollLock(owner);
+		expect(document.body.style.overflow).toBe('clip');
+		hiddenDialog.remove();
+		emptyLockMarker.remove();
 	});
 
 	it('does not leave redundant Back stops after repeated close and resize cycles', async () => {

@@ -51,7 +51,7 @@ const ownerToken = `mobileCartSheet:${Math.random().toString(36).slice(2)}`;
 let activeToken = null;
 let ownsHistoryEntry = false;
 let ownsScrollLock = false;
-let ignoringRetirementPopstate = false;
+const retiringTokens = new Set();
 function acquireScrollLock() {
 	if (ownsScrollLock) return;
 	acquireBodyScrollLock(ownerToken);
@@ -69,7 +69,7 @@ function retireHistoryEntry() {
 	const token = activeToken;
 	activeToken = null;
 	if (window.history.state?.mobileCartSheet === token) {
-		ignoringRetirementPopstate = true;
+		retiringTokens.add(token);
 		window.history.back();
 	} else {
 		window.removeEventListener('popstate', onPopstate);
@@ -89,11 +89,20 @@ function onKeydown(event) {
 	if (event.key === 'Escape') close();
 }
 
-function onPopstate() {
-	if (ignoringRetirementPopstate) {
-		ignoringRetirementPopstate = false;
-		window.removeEventListener('popstate', onPopstate);
+function onPopstate(event) {
+	const currentToken = window.history.state?.mobileCartSheet;
+	const retiredToken = event.state?.mobileCartSheet;
+	if (retiredToken && retiringTokens.has(retiredToken)) {
+		retiringTokens.delete(retiredToken);
+		if (activeToken) return;
+	}
+	if (retiringTokens.size && activeToken && currentToken === activeToken) {
+		retiringTokens.delete(retiringTokens.values().next().value);
 		return;
+	}
+	if (retiringTokens.size && !event.state?.mobileCartSheet) {
+		retiringTokens.delete(retiringTokens.values().next().value);
+		if (activeToken) return;
 	}
 	// The browser already retired our entry by navigating back.
 	ownsHistoryEntry = false;
