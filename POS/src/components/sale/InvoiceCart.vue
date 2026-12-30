@@ -950,9 +950,10 @@
 					<!-- POS Expense -->
 					<button
 						v-if="allowPosExpense"
+						data-testid="pos-expense-action"
 						type="button"
 						@click="$emit('show-expense')"
-						class="flex items-center justify-start gap-2.5 p-2.5 min-h-[48px] bg-white border border-gray-200 rounded-lg hover:border-amber-300 hover:bg-amber-50 active:bg-amber-100 transition-colors shadow-sm hover:shadow touch-manipulation group text-start"
+						class="flex items-center justify-start gap-2.5 p-2.5 min-h-[52px] bg-amber-50 border border-amber-200 rounded-lg hover:border-amber-400 hover:bg-amber-100 active:bg-amber-200 transition-colors shadow-sm hover:shadow touch-manipulation group text-start"
 						:title="__('Record POS expense')"
 					>
 						<div
@@ -972,7 +973,7 @@
 								/>
 							</svg>
 						</div>
-						<span class="text-[11px] sm:text-xs font-semibold text-gray-700 leading-tight">{{
+						<span class="text-xs font-semibold text-gray-800 leading-tight">{{
 							__("POS Expense")
 						}}</span>
 					</button>

@@ -750,6 +750,14 @@ def make_closing_shift_from_opening(opening_shift):
 	closing_shift.total_pos_expenses = expenses_total
 
 	# Set child tables (without return info - that's for display only)
+	mode_types = {
+		row.name: row.type
+		for row in frappe.get_all(
+			"Mode of Payment",
+			filters={"name": ["in", list({pay.mode_of_payment for pay in payments if pay.mode_of_payment})]},
+			fields=["name", "type"],
+		)
+	}
 	closing_shift.set(
 		"pos_transactions",
 		[
@@ -768,6 +776,8 @@ def make_closing_shift_from_opening(opening_shift):
 
 	# Build response with display-only fields
 	result = closing_shift.as_dict()
+	for payment in result.get("payment_reconciliation", []):
+		payment["payment_type"] = mode_types.get(payment.get("mode_of_payment"))
 	result.update(
 		{
 			"returns_total": summary["returns_total"],
