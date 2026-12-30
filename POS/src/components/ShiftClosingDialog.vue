@@ -1704,7 +1704,7 @@ const hasLoans = computed(() => {
 
 const netCashImpact = computed(() => {
 	if (!closingData.value) return 0
-	const sales = Number.parseFloat(closingData.value.sales_total || closingData.value.grand_total || 0)
+	const sales = Number.parseFloat(closingData.value.sales_total ?? closingData.value.grand_total ?? 0)
 	const returns = Math.abs(Number.parseFloat(closingData.value.returns_total || 0))
 	const expenses = Number.parseFloat(closingData.value.expenses_total || 0)
 	const loans = Number.parseFloat(closingData.value.loans_total || 0)

@@ -18,11 +18,11 @@ vi.mock("@/utils/printEod", () => ({ printEODReport: vi.fn() }));
 
 let wrapper;
 const translate = (text, args) => text.replace(/\{(\d+)\}/g, (_, i) => args?.[i] ?? "");
-async function open(returnsTotal) {
+async function open(returnsTotal, salesTotal = 200) {
 	vi.stubGlobal("__", translate);
 	setActivePinia(createPinia());
 	mocks.load.mockResolvedValue({
-		returns_total: returnsTotal, returns_count: 1, sales_total: 200, grand_total: 100,
+		returns_total: returnsTotal, returns_count: 1, sales_total: salesTotal, grand_total: 100,
 		pos_transactions: [{ pos_invoice: "RETURN-1", is_return: 1, grand_total: -100, customer: "Customer" }],
 		pos_payments: [{ payment_entry: "COLLECTION-1", paid_amount: 20, mode_of_payment: "Cash" }],
 		collections_count: 1, collections_total: 20, payment_reconciliation: [],
@@ -43,6 +43,10 @@ describe("closing shift returns", () => {
 		expect(card.text()).toContain("-100.00 EGP");
 		expect(card.text()).not.toContain("--");
 		expect(wrapper.vm.$.setupState.netCashImpact).toBe(100);
+	});
+	it("keeps zero sales when calculating the net impact of returns", async () => {
+		await open(100, 0);
+		expect(wrapper.vm.$.setupState.netCashImpact).toBe(-100);
 	});
 	it("keeps invoice and payment mobile/desktop views exclusive, with one return row per view", async () => {
 		await open(-100);
