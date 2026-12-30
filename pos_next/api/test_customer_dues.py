@@ -1,0 +1,22 @@
+"""Focused unit checks for customer dues input validation."""
+
+import unittest
+from unittest.mock import patch
+
+from pos_next.api import customer_dues
+
+
+class TestCustomerDuesValidation(unittest.TestCase):
+	def test_rejects_non_positive_and_non_finite_amounts(self):
+		for amount in (0, -1, "NaN", "Infinity", "-Infinity"):
+			with self.subTest(amount=amount):
+				with self.assertRaises(Exception):
+					customer_dues._validated_amount(amount)
+
+	def test_accepts_positive_full_or_partial_amount(self):
+		self.assertEqual(customer_dues._validated_amount("100"), 100)
+		self.assertEqual(customer_dues._validated_amount("12.34"), 12.34)
+
+
+if __name__ == "__main__":
+	unittest.main()

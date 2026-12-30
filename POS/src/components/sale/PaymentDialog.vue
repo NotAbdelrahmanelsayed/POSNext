@@ -458,6 +458,10 @@
 						</template>
 					</div>
 
+					<div v-if="customer && customerBalance.total_outstanding > 0" class="flex min-h-11 items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 text-sm text-amber-900">
+						<span>{{ __('Existing customer balance') }}</span><bdi class="font-semibold">{{ formatCurrency(customerBalance.total_outstanding) }}</bdi>
+					</div>
+
 					<!-- Outstanding Balance Row (full width, two columns) -->
 					<div
 						v-if="customerCreditEnabled && totalAvailableCredit !== 0"

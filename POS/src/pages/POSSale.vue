@@ -434,6 +434,7 @@
 								@select-customer="handleCustomerSelected"
 								@create-customer="handleCreateCustomer"
 								@edit-customer="handleEditCustomer"
+								@show-customer-dues="showCustomerDues = true"
 								@proceed-to-payment="handleProceedToPayment"
 								@clear-cart="handleClearCart"
 								@save-draft="handleSaveDraft"
@@ -564,6 +565,9 @@
 				@show-offers="uiStore.showOffersDialog = true"
 				@show-coupon="uiStore.showCouponDialog = true"
 			/>
+
+			<!-- Customer Selection Dialog -->
+			<CustomerDuesDialog v-model="showCustomerDues" :customer="cartStore.customer" :pos-profile="shiftStore.profileName" :company="shiftStore.profileCompany" :shift="shiftStore.currentShift?.name" :currency="shiftStore.profileCurrency" />
 
 			<!-- Customer Selection Dialog -->
 			<CustomerDialog
@@ -1196,6 +1200,7 @@ import OfflineInvoicesDialog from "@/components/sale/OfflineInvoicesDialog.vue";
 import UnsettledCheckoutBanner from "@/components/sale/UnsettledCheckoutBanner.vue";
 import { checkoutGuardName, checkoutTabGuard, currentUserId } from "@/utils/checkoutTabGuard";
 import PaymentDialog from "@/components/sale/PaymentDialog.vue";
+import CustomerDuesDialog from "@/components/customers/CustomerDuesDialog.vue";
 import ProductManagement from "@/components/sale/ProductManagement.vue";
 import PromotionManagement from "@/components/sale/PromotionManagement.vue";
 import ReturnInvoiceDialog from "@/components/sale/ReturnInvoiceDialog.vue";
@@ -1264,6 +1269,7 @@ const posSettingsStore = usePOSSettingsStore();
 const itemStore = useItemSearchStore();
 const stockStore = useStockStore();
 const customerSearchStore = useCustomerSearchStore();
+const showCustomerDues = ref(false);
 const bootstrapStore = useBootstrapStore();
 
 // Back online after an offline start: reload tax rules, offers and items (D-R4-02)
