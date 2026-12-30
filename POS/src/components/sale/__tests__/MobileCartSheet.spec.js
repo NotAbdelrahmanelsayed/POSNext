@@ -269,7 +269,7 @@ describe('MobileCartSheet', () => {
 	});
 
 	it.each(['remove', 'hide', 'style'])(
-		'restores scrolling when an external lock predates the sheet and dialogs close via %s',
+		'preserves pre-existing hidden overflow when external dialogs close via %s',
 		async (closeMethod) => {
 			const paymentDialog = document.createElement('div');
 			paymentDialog.setAttribute('role', 'dialog');
@@ -286,7 +286,7 @@ describe('MobileCartSheet', () => {
 				else if (closeMethod === 'hide') paymentDialog.hidden = true;
 				else paymentDialog.style.display = 'none';
 				await nextTick();
-				expect(document.body.style.overflow).toBe('');
+				expect(document.body.style.overflow).toBe('hidden');
 			} finally {
 				paymentDialog.remove();
 			}

@@ -11,16 +11,18 @@ export function acquireBodyScrollLock(owner) {
 	if (owners.has(owner)) return;
 	if (owners.size === 0 && !pendingRestoreObserver) {
 		const overflow = document.body.style.overflow;
-		overflowBeforeLocks = overflow === 'hidden' ? '' : overflow;
+		overflowBeforeLocks = overflow;
 	}
 	disconnectPendingRestore();
 	owners.add(owner);
 	document.body.style.overflow = 'hidden';
 }
 
+// Reka content has data-state but no aria-modal. Frappe UI keeps its
+// scroll-owning overlay mounted through the exit animation.
 function externalDialogIsOpen() {
 	return [...document.querySelectorAll(
-		'dialog[open], [role="dialog"][aria-modal="true"], [data-scroll-locked], [data-reka-dialog-content], [data-vaul-drawer], .modal.show, .frappe-modal',
+		'dialog[open], [role="dialog"][aria-modal="true"], [role="dialog"][data-state], .dialog-overlay, [data-scroll-locked], [data-reka-dialog-content], [data-vaul-drawer], .modal.show, .frappe-modal',
 	)].some((element) => {
 		if (element.closest('[data-mobile-cart-sheet]') || element.hidden) return false;
 		const style = window.getComputedStyle(element);
@@ -34,7 +36,7 @@ function externalDialogIsOpen() {
 
 function restoreBodyScroll() {
 	disconnectPendingRestore();
-	document.body.style.overflow = overflowBeforeLocks === 'hidden' ? '' : overflowBeforeLocks;
+	document.body.style.overflow = overflowBeforeLocks;
 	overflowBeforeLocks = '';
 }
 
