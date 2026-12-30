@@ -1197,6 +1197,7 @@ import { isSerialInCart, resolveExactSerialMatch } from "@/utils/imei";
 import { shouldValidateItemStock } from "@/utils/stockValidator";
 import {
 	buildQuickCashPayment,
+	canStartQuickCash,
 	isPhoneWidth,
 	pickCashMethod,
 	quickSaleBlocker,
@@ -2370,7 +2371,17 @@ async function loadQuickSaleMethods() {
 }
 
 async function handleQuickCashSale() {
-	if (quickSaleBusy.value || cartStore.isSubmitting) return;
+	if (!canStartQuickCash({
+		busy: quickSaleBusy.value,
+		isSubmitting: cartStore.isSubmitting,
+		pendingPayment: window.__RAFF_PENDING_PAYMENT__,
+		isOffline: offlineStore.isOffline,
+	})) {
+		if (offlineStore.isOffline && !quickSaleBusy.value && !cartStore.isSubmitting) {
+			showWarning(__("Quick cash payment requires an online connection"));
+		}
+		return;
+	}
 
 	const customerValue = cartStore.customer?.name || cartStore.customer;
 	if (!customerValue && !shiftStore.profileCustomer) {
@@ -2380,6 +2391,7 @@ async function handleQuickCashSale() {
 	}
 
 	quickSaleBusy.value = true;
+	window.__RAFF_PENDING_PAYMENT__ = true;
 	setReloadDeferred(true);
 	try {
 		let cashMethod = null;
@@ -2404,8 +2416,9 @@ async function handleQuickCashSale() {
 			return;
 		}
 
-		await handlePaymentCompleted(buildQuickCashPayment(cashMethod, cartStore.grandTotal));
+		await handlePaymentCompleted(buildQuickCashPayment(cashMethod, cartStore.grandTotal), true);
 	} finally {
+		window.__RAFF_PENDING_PAYMENT__ = false;
 		quickSaleBusy.value = false;
 		setReloadDeferred(false);
 	}
@@ -2438,7 +2451,10 @@ async function handleErrorRetry() {
 	}
 }
 
-async function handlePaymentCompleted(paymentData) {
+async function handlePaymentCompleted(paymentData, fromQuickCash = false) {
+	if (window.__RAFF_PENDING_PAYMENT__ && !fromQuickCash) return;
+	const ownsPendingPayment = !fromQuickCash;
+	if (ownsPendingPayment) window.__RAFF_PENDING_PAYMENT__ = true;
 	setReloadDeferred(true);
 	try {
 		const customerValue = cartStore.customer?.name || cartStore.customer;
@@ -2744,6 +2760,7 @@ async function handlePaymentCompleted(paymentData) {
 			showWarning(errorContext.message);
 		}
 	} finally {
+		if (ownsPendingPayment) window.__RAFF_PENDING_PAYMENT__ = false;
 		setReloadDeferred(false);
 	}
 }

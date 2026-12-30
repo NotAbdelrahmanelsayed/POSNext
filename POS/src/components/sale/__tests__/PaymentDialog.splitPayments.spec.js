@@ -186,6 +186,25 @@ describe("PaymentDialog split payments", () => {
 		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("5.00");
 	});
 
+	it("keeps partial completion visible and blocks non-cash overpayment for dues", async () => {
+		await openDialog({ grandTotal: 350, allowPartialPayment: true, preventNonCashOverpayment: true });
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [method("Cash"), method("Card", "Bank")];
+		state.lastSelectedMethod = state.paymentMethods[1];
+		await state.addCustomPayment(state.paymentMethods[1], 500);
+		await nextTick();
+		expect(state.canComplete).toBe(false);
+		expect(submitButton().element.disabled).toBe(true);
+
+		state.clearAll();
+		state.lastSelectedMethod = state.paymentMethods[0];
+		await state.addCustomPayment(state.paymentMethods[0], 300);
+		await nextTick();
+		expect(state.canComplete).toBe(true);
+		expect(submitButton().exists()).toBe(true);
+		expect(submitButton().element.disabled).toBe(false);
+	});
+
 	it("keeps non-cash exact amount validation and disables submit until covered", async () => {
 		settingsMock.useExactAmount = true;
 		await openDialog();

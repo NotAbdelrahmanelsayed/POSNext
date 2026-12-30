@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
 	buildQuickCashPayment,
+	canStartQuickCash,
 	isPhoneWidth,
 	pickCashMethod,
 	quickSaleBlocker,
@@ -97,6 +98,19 @@ describe("quickSaleBlocker", () => {
 				isOffline: true,
 			}),
 		).toBeNull()
+	})
+})
+
+describe("quick cash submission guard", () => {
+	it("rejects a second tap while the first payment is pending", () => {
+		const firstTap = { busy: true, isSubmitting: false, pendingPayment: true, isOffline: false }
+		expect(canStartQuickCash(firstTap)).toBe(false)
+		expect(canStartQuickCash({ ...firstTap, busy: false, pendingPayment: false })).toBe(true)
+	})
+
+	it("rejects offline quick payments and an existing checkout submit", () => {
+		expect(canStartQuickCash({ busy: false, isSubmitting: false, pendingPayment: false, isOffline: true })).toBe(false)
+		expect(canStartQuickCash({ busy: false, isSubmitting: true, pendingPayment: false, isOffline: false })).toBe(false)
 	})
 })
 

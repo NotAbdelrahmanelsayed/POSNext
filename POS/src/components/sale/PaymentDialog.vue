@@ -1762,7 +1762,7 @@
 							<!-- Complete Payment Button -->
 							<button
 								v-if="
-									(remainingAmount === 0 || (applyWriteOff && canWriteOff)) &&
+						(remainingAmount === 0 || allowPartialPayment || (applyWriteOff && canWriteOff)) &&
 									totalPaid > 0
 								"
 								@click="completePayment"
@@ -2189,6 +2189,10 @@ const props = defineProps({
 		default: false,
 	},
 	allowPartialPayment: {
+		type: Boolean,
+		default: false,
+	},
+	preventNonCashOverpayment: {
 		type: Boolean,
 		default: false,
 	},
@@ -3141,6 +3145,9 @@ const allowsOverpayment = computed(() => {
 
 // Check if current payment is valid according to exact amount rules
 const isExactAmountValid = computed(() => {
+	if (props.preventNonCashOverpayment && totalPaid.value > roundCurrency(props.grandTotal)) {
+		return hasCashPayment.value && !hasNonCashPayment.value;
+	}
 	if (!isExactAmountModeActive.value) return true;
 
 	// If no payments, it's valid (nothing to validate yet)

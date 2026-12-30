@@ -16,6 +16,11 @@ export function isPhoneWidth(width) {
 	return Number(width) > 0 && Number(width) < QUICK_SALE_MAX_WIDTH
 }
 
+/** Synchronous gate shared by quick-cash taps and the checkout submit guard. */
+export function canStartQuickCash({ busy, isSubmitting, pendingPayment, isOffline }) {
+	return !busy && !isSubmitting && !pendingPayment && !isOffline
+}
+
 function lower(value) {
 	return String(value || "").toLowerCase()
 }

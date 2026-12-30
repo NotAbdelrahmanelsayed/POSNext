@@ -599,9 +599,11 @@
 		:subtotal="statement?.summary.total_due || 0"
 		:customer="customerName || customer"
 		:pos-profile="posProfile"
+		:company="company"
 		:currency="currency"
 		:is-offline="false"
 		:allow-partial-payment="true"
+		:prevent-non-cash-overpayment="true"
 		:title-suffix="lumpSumTitleSuffix"
 		@payment-completed="handleLumpSumCompleted"
 	/>
@@ -614,9 +616,11 @@
 		:items="selectedSingleInvoice?.items || []"
 		:customer="customerName || customer"
 		:pos-profile="posProfile"
+		:company="company"
 		:currency="currency"
 		:is-offline="false"
 		:allow-partial-payment="true"
+		:prevent-non-cash-overpayment="true"
 		:title-suffix="selectedSingleInvoice?.name || ''"
 		@payment-completed="handleSinglePaymentCompleted"
 	/>
@@ -647,6 +651,7 @@ import { canCreateReturn } from "@/utils/invoice"
 import { copyInvoiceImage } from "@/utils/invoiceImage"
 import { printCustomerStatement } from "@/utils/printCustomerStatement"
 import { useWhatsAppStatement } from "@/composables/useWhatsAppStatement"
+import { prepareDuePayment } from "@/utils/customerDuePayment"
 import { call, LoadingIndicator } from "frappe-ui"
 import { computed, ref, watch } from "vue"
 import { __ } from "@/utils/translation"
@@ -1033,11 +1038,19 @@ async function handleReturnCreated() {
 }
 
 async function handleLumpSumCompleted(paymentData) {
+	const preparedPayment = prepareDuePayment(
+		paymentData,
+		statement.value?.summary.total_due || 0,
+	)
+	if (!preparedPayment) {
+		showError(__("Non-cash payment cannot exceed the outstanding balance"))
+		return
+	}
 	payingLump.value = true
 	try {
 		const result = await call("pos_next.api.customer_dues.pay_customer_due", {
 			customer: customerId.value,
-			payments: paymentData.payments,
+			payments: preparedPayment.payments,
 			pos_profile: props.posProfile || undefined,
 			pos_opening_shift: currentShift.value?.name || undefined,
 			company: props.company || undefined,
@@ -1060,10 +1073,18 @@ async function handleLumpSumCompleted(paymentData) {
 
 async function handleSinglePaymentCompleted(paymentData) {
 	if (!selectedSingleInvoice.value) return
+	const preparedPayment = prepareDuePayment(
+		paymentData,
+		selectedSingleInvoice.value.outstanding_amount || 0,
+	)
+	if (!preparedPayment) {
+		showError(__("Non-cash payment cannot exceed the outstanding balance"))
+		return
+	}
 	try {
 		await call("pos_next.api.partial_payments.add_payment_to_partial_invoice", {
 			invoice_name: selectedSingleInvoice.value.name,
-			payments: paymentData.payments,
+			payments: preparedPayment.payments,
 			pos_opening_shift: currentShift.value?.name || undefined,
 		})
 		showSuccess(__("Payment added to {0}", [selectedSingleInvoice.value.name]))
