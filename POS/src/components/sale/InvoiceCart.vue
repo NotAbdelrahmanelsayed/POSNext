@@ -149,6 +149,7 @@
 
 							<!-- Action Buttons -->
 							<div class="flex items-center gap-0.5 flex-shrink-0" @click.stop>
+								<button type="button" :disabled="!posProfile" @click.stop="$emit('show-customer-dues')" class="min-h-11 rounded-lg px-2 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-40" :title="__('Collect customer dues')">{{ __('Dues') }}</button>
 								<button
 									type="button"
 									@click.stop="$emit('edit-customer', customer)"
@@ -1924,6 +1925,7 @@ const emit = defineEmits([
 	"remove-item", // (itemCode, uom?) - Remove item from cart
 	"select-customer", // (customer) - Select/change customer
 	"edit-customer", // (customer) - Open edit customer dialog
+	"show-customer-dues",
 	"create-customer", // (searchText) - Open create customer dialog
 	"proceed-to-payment", // () - Navigate to payment screen
 	"clear-cart", // () - Clear all items from cart

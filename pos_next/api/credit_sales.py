@@ -60,6 +60,22 @@ def get_customer_balance(customer, company=None):
 
 	try:
 		filters = {"customer": customer, "docstatus": 1, **({"company": company} if company else {})}
+		currency = frappe.db.get_value("Company", company, "default_currency") if company else None
+		if not currency:
+			frappe.throw(_("Company is required to determine the customer balance currency"), frappe.ValidationError)
+		accounts = frappe.get_all(
+			"Sales Invoice", filters=filters, fields=["debit_to"], distinct=True
+		)
+		account_names = list({row.debit_to for row in accounts if row.debit_to})
+		if account_names:
+			receivable_accounts = frappe.get_all(
+				"Account", filters={"name": ["in", account_names]}, fields=["account_currency"]
+			)
+			if any(row.account_currency and row.account_currency != currency for row in receivable_accounts):
+				frappe.throw(
+					_("Customer balances use incompatible receivable account currencies"),
+					frappe.ValidationError,
+				)
 		total = ["sum(outstanding_amount) as total"]
 
 		# Positive outstanding (what customer owes)
@@ -87,14 +103,17 @@ def get_customer_balance(customer, company=None):
 			"total_outstanding": total_outstanding,
 			"total_credit": total_credit,
 			"net_balance": net_balance,
+			"currency": currency,
 		}
 
 	except Exception as e:
+		if isinstance(e, frappe.ValidationError):
+			raise
 		frappe.log_error(
 			title="Customer Balance Error",
 			message=f"Customer: {customer}, Company: {company}, Error: {e!s}\n{frappe.get_traceback()}",
 		)
-		return {"total_outstanding": 0.0, "total_credit": 0.0, "net_balance": 0.0}
+		return {"total_outstanding": 0.0, "total_credit": 0.0, "net_balance": 0.0, "currency": currency}
 
 
 def check_credit_sale_enabled(pos_profile):
