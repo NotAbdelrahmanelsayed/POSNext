@@ -23,6 +23,7 @@ import {
 	onCSRFTokenRefresh,
 } from "./utils/csrf";
 import { logger } from "./utils/logger";
+import { startPwaAutoUpdate } from "./utils/pwaAutoUpdate";
 import { offlineWorker } from "./utils/offline/workerClient";
 import translationPlugin from "./utils/translation";
 import { initSocket } from "./socket";
@@ -50,23 +51,7 @@ const log = logger.create("Main");
 // PWA Service Worker Registration
 // =============================================================================
 
-if ("serviceWorker" in navigator) {
-	window.addEventListener(
-		"load",
-		() => {
-			import("virtual:pwa-register").then(({ registerSW }) => {
-				registerSW({
-					immediate: true,
-					onNeedRefresh: () => log.info("New content available, reloading..."),
-					onOfflineReady: () => log.info("App ready to work offline"),
-					onRegistered: (reg) => log.info("Service Worker registered", reg),
-					onRegisterError: (err) => log.error("Service Worker registration error", err),
-				});
-			});
-		},
-		{ passive: true }
-	);
-}
+startPwaAutoUpdate();
 
 // =============================================================================
 // Global Components (available in all templates without import)
