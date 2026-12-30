@@ -537,7 +537,7 @@
 				<div class="flex items-center gap-1">
 					<!-- Clear Cart Button -->
 					<button
-						@click="$emit('clear-cart')"
+						@click="clearUndo(); $emit('clear-cart')"
 						class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors touch-manipulation"
 						type="button"
 						:title="__('Clear all items')"
@@ -1172,8 +1172,7 @@
 										v-if="
 											!isGwpItem(item) &&
 											!hasBundledSameItemFree(item) &&
-											item.discount_amount &&
-											item.discount_amount > 0
+											item.discount_amount > 0 && !item.discount_percentage
 										"
 										:class="[
 											'inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold border flex-shrink-0',
@@ -1249,6 +1248,7 @@
 
 								<!-- Controls: quantity, unit, remove -->
 								<div class="flex items-center gap-2 mt-1.5" @click.stop>
+					<button v-if="settingsStore.allowItemDiscount && !isLockedFreeRow(item) && !item.pricing_rules?.length && !['friends_and_family', 'item_level_promotion', 'coupon', 'free_item', 'gwp'].includes(item.discount_source)" type="button" @click="toggleQuickDiscount(item)" class="min-h-11 min-w-11 px-2 rounded-md border border-gray-200 text-sm text-blue-700 hover:bg-blue-50 touch-manipulation" :aria-label="__('Edit discount')">{{ __('Discount') }}</button>
 									<!-- Serial items: count + edit serials -->
 									<div
 										v-if="item.has_serial_no && item.serial_no"
@@ -1389,13 +1389,21 @@
 
 									<button
 										type="button"
-										@click="$emit('remove-item', item.item_code, item.uom)"
+										@click="removeWithUndo(item)"
 										class="ms-auto w-10 h-10 max-[1100px]:w-11 max-[1100px]:h-11 flex items-center justify-center rounded-md text-gray-500 hover:text-red-700 hover:bg-red-50 touch-manipulation"
 										:aria-label="__('Remove {0}', [item.item_name])"
 										:title="__('Remove item')"
 									>
 										<FeatherIcon name="trash-2" class="w-4 h-4" />
 									</button>
+								</div>
+								<div v-if="quickDiscountKey === `${item.item_code}-${item.uom}`" class="mt-2 flex flex-col gap-1" @click.stop>
+									<div class="flex items-center gap-2">
+									<select v-model="quickDiscountType" class="h-11 min-w-20 rounded-md border border-gray-300 bg-white px-2 text-sm" :aria-label="__('Discount Type')"><option value="percentage">%</option><option value="amount">{{ __('Amount') }}</option></select>
+									<input v-model.number="quickDiscountValue" type="number" min="0" :max="quickDiscountType === 'percentage' ? 100 : undefined" step="0.01" inputmode="decimal" class="h-11 min-w-0 flex-1 rounded-md border border-gray-300 px-3 text-sm" :aria-label="__('Discount value')" @keydown.enter="applyQuickDiscount(item)" />
+									<button type="button" class="h-11 px-3 rounded-md bg-blue-600 text-white text-sm font-semibold" @click="applyQuickDiscount(item)">{{ __('Apply') }}</button>
+									</div>
+									<p v-if="quickDiscountError" class="text-xs text-red-700" role="alert">{{ quickDiscountError }}</p>
 								</div>
 
 								<!-- Saving: its own full-size line with the offer name -->
@@ -1474,6 +1482,7 @@
 				</template>
 			</div>
 		</div>
+		<div v-if="undoItem" class="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:end-6 sm:w-80 z-[200] flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl" role="status" aria-live="polite"><span class="text-sm">{{ __('Item removed') }}</span><button type="button" class="min-h-11 px-3 font-semibold text-blue-200 hover:text-white" @click="undoRemoval">{{ __('Undo') }}</button></div>
 
 		<!-- Totals Summary -->
 		<div class="p-1.5 sm:p-2 bg-white border-t border-gray-200">
@@ -1663,7 +1672,7 @@
 				<button
 					type="button"
 					v-if="items.length > 0"
-					@click="$emit('save-draft')"
+					@click="clearUndo(); $emit('save-draft')"
 					class="flex-1 py-2.5 px-2 rounded-lg font-semibold text-xs text-orange-700 bg-orange-50 hover:bg-orange-100 active:bg-orange-200 transition-all touch-manipulation active:scale-[0.98] flex items-center justify-center"
 					:aria-label="__('Hold')"
 				>
@@ -1736,6 +1745,7 @@ import {
 	pickLocalizedMessage,
 } from "@/utils/friendsAndFamily";
 import { isZeroTotal } from "@/utils/paymentCompletion";
+import { manualDiscountError } from "@/utils/manualDiscount";
 import { cartDisplayTotals, isFullyDiscountedLine, lineDiscountPercent, lineSavingTitle } from "@/utils/cartLineLabels";
 import {
 	getDisplayQuantity as getDisplayQuantityForLine,
@@ -1754,7 +1764,87 @@ const customerSearchStore = useCustomerSearchStore(); // Pinia store for custome
 const { formatQuantity, formatDate } = useFormatters(); // Quantity and date formatting utilities
 
 function handleProceedToPayment() {
+	clearUndo();
 	emit("proceed-to-payment");
+}
+
+function clearUndo() {
+	if (undoTimer) clearTimeout(undoTimer);
+	undoTimer = null;
+	undoItem.value = null;
+	undoIdentitySnapshot.value = null;
+}
+
+function removeWithUndo(item) {
+	clearUndo();
+	if (!item.is_free_item && !item.is_resolved_barcode && !item.has_serial_no && !item.serial_no) {
+		undoItem.value = { ...item };
+		undoIdentitySnapshot.value = undoIdentity();
+		undoTimer = setTimeout(clearUndo, 4000);
+	}
+	emit("remove-item", item.item_code, item.uom);
+}
+
+function undoRemoval() {
+	if (!undoItem.value) return;
+	if (props.checkoutOpen || undoIdentitySnapshot.value !== undoIdentity()) {
+		clearUndo();
+		return;
+	}
+	const item = { ...undoItem.value };
+	clearUndo();
+	cartStore.addItem(item, Number(item.quantity) || 1, false, cartStore.posProfile);
+	const restore = {};
+	if (item.is_rate_manually_edited) {
+		restore.rate = item.rate;
+		restore.price_list_rate = item.price_list_rate;
+		restore.is_rate_manually_edited = item.is_rate_manually_edited;
+		restore.original_rate = item.original_rate;
+	}
+	// Let the promotion engine own and recompute promotion/coupon discounts.
+	if (!item.discount_source || item.discount_source === "manual_discount") {
+		restore.discount_percentage = item.discount_percentage || 0;
+		restore.discount_amount = item.discount_amount || 0;
+		if (item.discount_mode === "amount") restore.discount_percentage = 0;
+	}
+	if (Object.keys(restore).length) {
+		cartStore.updateItemDetails(item.item_code, restore, item.uom);
+	}
+}
+
+function toggleQuickDiscount(item) {
+	const key = `${item.item_code}-${item.uom}`;
+	quickDiscountKey.value = quickDiscountKey.value === key ? null : key;
+	quickDiscountType.value =
+		item.discount_mode === "amount" ||
+		(Number(item.discount_amount) > 0 && !Number(item.discount_percentage))
+		? "amount"
+		: "percentage";
+	quickDiscountValue.value = Number(quickDiscountType.value === "percentage" ? item.discount_percentage : item.discount_amount || 0);
+	quickDiscountError.value = "";
+}
+
+async function applyQuickDiscount(item) {
+	if (!settingsStore.allowItemDiscount || isLockedFreeRow(item) || item.pricing_rules?.length || ["friends_and_family", "item_level_promotion", "coupon", "free_item", "gwp"].includes(item.discount_source)) return;
+	const value = Math.max(0, Number(quickDiscountValue.value) || 0);
+	const updated = quickDiscountType.value === "percentage"
+		? { discount_percentage: Math.min(100, value), discount_amount: 0 }
+		: { discount_percentage: 0, discount_amount: value };
+	const discountError = manualDiscountError({
+		listPrice: Number(item.price_list_rate) || Number(item.rate) || 0,
+		rate: Number(item.rate) || 0,
+		qty: Number(item.quantity) || 0,
+		discountPercentage: updated.discount_percentage,
+		discountAmount: updated.discount_amount,
+		maxDiscount: settingsStore.maxDiscountAllowed,
+	});
+	if (discountError) {
+		quickDiscountError.value = discountError;
+		return;
+	}
+	quickDiscountError.value = "";
+	await cartStore.updateItemDetails(item.item_code, updated, item.uom);
+	quickDiscountKey.value = null;
 }
 
 /**
@@ -1814,6 +1904,10 @@ const props = defineProps({
 		default: () => [],
 	},
 	allowPosExpense: {
+		type: Boolean,
+		default: false,
+	},
+	checkoutOpen: {
 		type: Boolean,
 		default: false,
 	},
@@ -1939,6 +2033,24 @@ const changingCustomer = ref(false); // Search shown over the selected customer
 // Edit item dialog state
 const showEditDialog = ref(false); // Controls edit dialog visibility
 const selectedItem = ref(null); // Item being edited
+const quickDiscountKey = ref(null);
+const quickDiscountType = ref("percentage");
+const quickDiscountValue = ref(0);
+const undoItem = ref(null);
+const quickDiscountError = ref("");
+let undoTimer = null;
+function undoIdentity() {
+	return JSON.stringify([
+		cartStore.currentDraftId || null,
+		cartStore.paymentDraftName || null,
+		cartStore.posOpeningShift || null,
+		cartStore.customer?.name || props.customer?.name || null,
+	]);
+}
+const undoIdentitySnapshot = ref(null);
+watch(undoIdentity, clearUndo);
+watch(() => cartStore.isSubmitting, (submitting) => { if (submitting) clearUndo(); });
+watch(() => props.customer?.name, clearUndo);
 
 // UOM dropdown state - tracks which item's UOM dropdown is open (by item_code)
 const openUomDropdown = ref(null);
@@ -2320,6 +2432,7 @@ function selectCustomer(cust) {
  * Clears the customer and focuses the search input.
  */
 async function removeCustomer() {
+	clearUndo();
 	previousCustomer.value = null;
 	await clearCustomer();
 }
@@ -2910,11 +3023,13 @@ onMounted(() => {
  * Prevents memory leaks by removing event listener.
  */
 onBeforeUnmount(() => {
+	clearUndo();
 	if (typeof document === "undefined") return;
 	document.removeEventListener("mousedown", handleOutsideClick);
 });
 
 defineExpose({
+	invalidateUndoForCheckout: clearUndo,
 	focusCustomerSearch() {
 		if (props.customer) {
 			// Show the search over the assigned customer; it stays until another is picked
