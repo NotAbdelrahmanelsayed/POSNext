@@ -843,7 +843,7 @@
 						</div>
 
 						<!-- Payment Status - Two Equal Halves -->
-						<div class="border-t border-gray-200">
+						<div class="hidden lg:block border-t border-gray-200">
 							<div class="grid grid-cols-2 divide-x divide-gray-200">
 								<!-- Paid (Left Half) -->
 								<div
@@ -1088,7 +1088,7 @@
 								@click="clearAll"
 								:class="[
 									'inline-flex items-center gap-1 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors font-medium',
-									isSmallMobile ? 'px-1.5 py-1 text-[11px]' : 'px-2 py-1 text-xs',
+									isMobileView ? 'min-h-11 min-w-11 px-2 text-xs' : 'p-1.5 text-xs',
 								]"
 								:title="__('Clear all payments')"
 							>
@@ -1142,8 +1142,8 @@
 								:class="[
 									'inline-flex items-center rounded-lg border-2 transition-all font-medium select-none touch-none',
 									isSmallMobile
-										? 'gap-0.5 px-1.5 h-7 text-[10px]'
-										: 'gap-1 lg:gap-2 px-2.5 lg:px-4 h-8 text-xs lg:h-11 lg:text-sm',
+									? 'gap-1 px-2 min-h-11 text-xs'
+									: 'gap-1 lg:gap-2 px-2.5 lg:px-4 min-h-11 text-xs lg:text-sm',
 									lastSelectedMethod?.mode_of_payment === method.mode_of_payment
 										? isWalletPaymentMethod(method.mode_of_payment)
 											? 'border-amber-500 bg-amber-50 text-amber-700'
@@ -1252,8 +1252,8 @@
 								:class="[
 									'inline-flex items-center rounded-lg border-2 transition-all font-medium',
 									isSmallMobile
-										? 'gap-0.5 px-1.5 h-7 text-[10px]'
-										: 'gap-1 lg:gap-2 px-2.5 lg:px-4 h-8 text-xs lg:h-11 lg:text-sm',
+									? 'gap-1 px-2 min-h-11 text-xs'
+									: 'gap-1 lg:gap-2 px-2.5 lg:px-4 min-h-11 text-xs lg:text-sm',
 									remainingAmount === 0 || remainingAvailableCredit === 0
 										? 'opacity-50 cursor-not-allowed'
 										: 'cursor-pointer',
@@ -1307,8 +1307,8 @@
 									:class="[
 										'inline-flex items-center rounded-lg border-2 transition-all font-medium select-none',
 										isSmallMobile
-											? 'gap-0.5 px-1.5 h-7 text-[10px]'
-											: 'gap-1 lg:gap-2 px-2.5 lg:px-4 h-8 text-xs lg:h-11 lg:text-sm',
+										? 'gap-1 px-2 min-h-11 text-xs'
+										: 'gap-1 lg:gap-2 px-2.5 lg:px-4 min-h-11 text-xs lg:text-sm',
 										selectedReceivableAccount === acc.name
 											? 'border-blue-500 bg-blue-50 text-blue-700'
 											: 'border-gray-200 bg-white hover:border-blue-400 hover:bg-blue-50 text-gray-700',
@@ -1480,6 +1480,36 @@
 
 					<!-- Mobile Payment Section - Dynamic & Responsive -->
 					<div
+						data-testid="payment-live-result"
+						aria-live="polite"
+						:class="[
+							'lg:hidden rounded-lg px-3 py-2 text-center text-sm font-semibold',
+							paymentResultKind === 'remaining'
+								? 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300'
+								: paymentResultKind === 'change'
+								? allowsOverpayment
+									? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300'
+									: 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300'
+								: 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300',
+						]"
+					>
+						<template v-if="paymentResultKind === 'change'">
+							{{ allowsOverpayment ? __("Change:") : __("Overpayment:") }}
+							<bdi>{{ formatCurrency(changeAmount) }}</bdi>
+						</template>
+						<template v-else-if="paymentResultKind === 'remaining'">
+							<template v-if="effectiveRemainingAmount > 0">
+								{{ __("Remaining:") }}
+								<bdi>{{ formatCurrency(effectiveRemainingAmount) }}</bdi>
+							</template>
+							<template v-else-if="writeOffAmount > 0">
+								{{ __("Write-off applied:") }}
+								<bdi>{{ formatCurrency(writeOffAmount) }}</bdi>
+							</template>
+						</template>
+						<template v-else>{{ __("Amount covered") }}</template>
+					</div>
+					<div
 						class="lg:hidden flex flex-col"
 						:class="isSmallMobile ? 'gap-1' : 'gap-1.5'"
 					>
@@ -1500,7 +1530,7 @@
 									:disabled="isQuickAmountDisabled(amount)"
 									:class="[
 										'font-semibold rounded border transition-colors',
-										isSmallMobile ? 'py-1 text-[10px]' : 'py-1.5 text-xs',
+										isSmallMobile ? 'min-h-11 py-1 text-[10px]' : 'min-h-11 py-1.5 text-xs',
 										isQuickAmountDisabled(amount)
 											? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
 											: 'bg-white border-gray-200 text-gray-700 active:bg-blue-50 active:border-blue-400',
@@ -1544,8 +1574,8 @@
 										:class="[
 											'w-full border rounded focus:outline-none font-semibold',
 											isSmallMobile
-												? 'h-11 sm:h-7 ps-9 pe-1.5 text-xs'
-												: 'h-11 sm:h-8 ps-10 pe-2 text-sm',
+												? 'h-11 ps-9 pe-1.5 text-xs'
+												: 'h-11 ps-10 pe-2 text-sm',
 											isExactAmountModeActive &&
 											!isCashPaymentMethod(lastSelectedMethod)
 												? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
@@ -1565,8 +1595,8 @@
 									:class="[
 										'font-semibold rounded transition-all flex-shrink-0',
 										isSmallMobile
-											? 'h-11 sm:h-7 px-2 text-[10px]'
-											: 'h-11 sm:h-8 px-3 text-xs',
+											? 'h-11 min-w-11 px-2 text-[10px]'
+											: 'h-11 min-w-11 px-3 text-xs',
 										(isExactAmountModeActive &&
 											!isCashPaymentMethod(lastSelectedMethod)) ||
 										!mobileCustomAmount ||
@@ -2270,6 +2300,30 @@ const customerBalance = ref({
 	net_balance: 0,
 });
 const loadingCredit = ref(false);
+let customerBalanceGeneration = 0;
+
+function clearCustomerBalance() {
+	customerBalance.value = { total_outstanding: 0, total_credit: 0, net_balance: 0 };
+	loadingCredit.value = false;
+}
+
+function fetchCustomerBalance() {
+	const generation = ++customerBalanceGeneration;
+	loadingCredit.value = true;
+	// Per-request callbacks capture the generation, including overlapping requests.
+	return customerBalanceResource.fetch(undefined, {
+		onSuccess(data) {
+			if (generation !== customerBalanceGeneration) return;
+			customerBalance.value = data || { total_outstanding: 0, total_credit: 0, net_balance: 0 };
+			loadingCredit.value = false;
+		},
+		onError(error) {
+			if (generation !== customerBalanceGeneration) return;
+			log.error("[PaymentDialog] Error loading customer balance:", error);
+			clearCustomerBalance();
+		},
+	}).catch(() => {});
+}
 
 // Wallet state
 const walletInfo = ref({
@@ -2562,25 +2616,6 @@ const customerBalanceResource = createResource({
 		};
 	},
 	auto: false,
-	onSuccess(data) {
-		log.debug("[PaymentDialog] Customer balance loaded:", data);
-		customerBalance.value = data || {
-			total_outstanding: 0,
-			total_credit: 0,
-			net_balance: 0,
-		};
-		log.debug("[PaymentDialog] Net balance:", customerBalance.value.net_balance);
-		loadingCredit.value = false;
-	},
-	onError(error) {
-		log.error("[PaymentDialog] Error loading customer balance:", error);
-		customerBalance.value = {
-			total_outstanding: 0,
-			total_credit: 0,
-			net_balance: 0,
-		};
-		loadingCredit.value = false;
-	},
 });
 
 // Wallet resource
@@ -2936,6 +2971,12 @@ const changeAmount = computed(() => {
 	return change > 0 ? roundCurrency(change) : 0;
 });
 
+const paymentResultKind = computed(() => {
+	if (changeAmount.value > 0) return "change";
+	if (remainingAmount.value > 0) return "remaining";
+	return "covered";
+});
+
 // ===========================================
 // Write-Off Logic
 // When enabled, allows small remaining amounts to be written off
@@ -3198,13 +3239,15 @@ watch(
 // Fetch only while visible. Cart reset changes the customer after every sale;
 // fetching while hidden creates redundant background requests.
 watch(
-	() => [props.customer, props.company, props.allowCreditSale, props.allowCustomerCreditPayment],
+	() => [props.customer?.name || props.customer, props.company, props.allowCreditSale, props.allowCustomerCreditPayment],
 	([customer, company, allowCreditSale, allowCustomerCreditPayment]) => {
+		++customerBalanceGeneration;
+		clearCustomerBalance();
 		if (!show.value) return;
 		const creditEnabled = allowCreditSale || allowCustomerCreditPayment;
 		if (creditEnabled && customer && company) {
 			log.debug("[PaymentDialog] Pre-fetching customer balance for:", customer);
-			customerBalanceResource.fetch();
+			fetchCustomerBalance();
 			customerCreditResource.fetch();
 		}
 	},
@@ -3229,7 +3272,7 @@ watch(show, (newVal) => {
 		// any redemptions made by other cashiers since the last open.
 		const creditEnabled = props.allowCreditSale || props.allowCustomerCreditPayment;
 		if (creditEnabled && props.customer && props.company) {
-			customerBalanceResource.fetch();
+			fetchCustomerBalance();
 			customerCreditResource.fetch();
 		}
 		selectedSalesPersons.value = [];
