@@ -705,15 +705,27 @@ export function useInvoice() {
 
 		// Calculate discount from either percentage or fixed amount
 		let discountAmount = 0
-		if (item.discount_percentage > 0) {
+		// Amount discounts have a derived percentage for display/submission.
+		// Preserve the fixed input when quantity changes, unless an offer
+		// replaces the derived percentage with a new percentage discount.
+		const amountMode = item.discount_mode === "amount" &&
+			item.discount_amount > 0 &&
+			(!(item.discount_percentage > 0) ||
+				item.discount_percentage === item._derived_discount_percentage)
+		if (!amountMode && item.discount_percentage > 0) {
 			discountAmount = roundCurrency(
 				(baseAmount * item.discount_percentage) / 100,
 			)
+			item.discount_mode = "percentage"
 		} else if (item.discount_amount > 0) {
 			discountAmount = roundCurrency(item.discount_amount)
 			// Sync percentage when amount is provided directly
 			item.discount_percentage =
 				baseAmount > 0 ? (discountAmount / baseAmount) * 100 : 0
+			item.discount_mode = "amount"
+			item._derived_discount_percentage = item.discount_percentage
+		} else {
+			item.discount_mode = null
 		}
 		item.discount_amount = discountAmount
 

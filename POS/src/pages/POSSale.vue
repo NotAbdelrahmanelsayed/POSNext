@@ -436,6 +436,7 @@
 								:pos-profile="shiftStore.profileName"
 								:company="shiftStore.profileCompany"
 								:currency="shiftStore.profileCurrency"
+								:checkout-open="uiStore.showPaymentDialog"
 								:applied-offers="cartStore.appliedOffers"
 								:warehouses="profileWarehouses"
 								@update-quantity="cartStore.updateItemQuantity"
@@ -2310,6 +2311,8 @@ watch(
 );
 
 function openPaymentDialog(fromPayOther = false) {
+	// Shared by the payment buttons and F9.
+	invoiceCartRef.value?.invalidateUndoForCheckout();
 	if (cartStore.isEmpty) {
 		showWarning(__("Please add items to cart before proceeding to payment"));
 		return;

@@ -626,7 +626,7 @@
 					</button>
 					<!-- Clear Cart Button -->
 					<button
-						@click="$emit('clear-cart')"
+						@click="clearUndo(); $emit('clear-cart')"
 						class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 min-h-[44px] sm:min-h-0 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors touch-manipulation"
 						type="button"
 						:title="__('Clear all items')"
@@ -1276,7 +1276,7 @@
 								<button
 									v-if="!item.is_free_item"
 									type="button"
-									@click.stop="$emit('remove-item', item.item_code, item.uom)"
+									@click.stop="removeWithUndo(item)"
 									class="hidden sm:inline-flex text-gray-400 hover:text-red-600 active:text-red-700 transition-colors flex-shrink-0 p-0.5 -m-0.5 touch-manipulation active:scale-90"
 									:aria-label="__('Remove {0}', [item.item_name])"
 									:title="__('Remove item')"
@@ -1580,7 +1580,7 @@
 									</button>
 									<button
 										type="button"
-										@click.stop="$emit('remove-item', item.item_code, item.uom)"
+										@click.stop="removeWithUndo(item)"
 										class="cart-line-remove inline-flex items-center justify-center w-11 h-11 rounded-md text-gray-400 hover:text-red-600 active:text-red-700 transition-colors flex-shrink-0 touch-manipulation active:scale-90"
 										:aria-label="__('Remove {0}', [item.item_name])"
 										:title="__('Remove item')"
@@ -1612,6 +1612,18 @@
 											)
 										}}
 									</div>
+								</div>
+							</div>
+
+							<div v-if="canQuickDiscount(item)" class="mt-1 flex flex-wrap items-center gap-2" @click.stop>
+								<button type="button" @click="toggleQuickDiscount(item)" class="min-h-11 min-w-11 rounded-md border border-gray-200 px-2 text-sm text-blue-700 hover:bg-blue-50 touch-manipulation" :aria-label="__('تعديل الخصم')" :aria-expanded="quickDiscountKey === `${item.item_code}-${item.uom}`">{{ __('خصم') }}</button>
+								<div v-if="quickDiscountKey === `${item.item_code}-${item.uom}`" class="flex w-full min-w-0 flex-col gap-1">
+									<div class="flex min-w-0 items-center gap-2">
+										<select v-model="quickDiscountType" class="min-h-11 w-20 shrink-0 rounded-md border border-gray-300 bg-white px-2 text-sm" :aria-label="__('نوع الخصم')"><option value="percentage">%</option><option value="amount">{{ __('مبلغ') }}</option></select>
+										<input v-model.number="quickDiscountValue" type="number" min="0" :max="quickDiscountType === 'percentage' ? 100 : undefined" step="0.01" inputmode="decimal" class="min-h-11 min-w-0 flex-1 rounded-md border border-gray-300 px-3 text-sm" :aria-label="__('قيمة الخصم')" @keydown.enter="applyQuickDiscount(item)" />
+										<button type="button" class="min-h-11 shrink-0 rounded-md bg-blue-600 px-3 text-sm font-semibold text-white" @click="applyQuickDiscount(item)">{{ __('تطبيق') }}</button>
+									</div>
+									<p v-if="quickDiscountError" class="text-xs text-red-700" role="alert">{{ quickDiscountError }}</p>
 								</div>
 							</div>
 
@@ -1648,6 +1660,11 @@
 					</div>
 				</div>
 			</div>
+		</div>
+
+		<div v-if="undoItem" class="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:end-6 sm:w-80 z-[200] flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl" role="status" aria-live="polite">
+			<span class="text-sm">{{ __('تم حذف الصنف') }}</span>
+			<button type="button" class="min-h-11 px-3 font-semibold text-blue-200 hover:text-white" @click="undoRemoval">{{ __('تراجع') }}</button>
 		</div>
 
 		<!-- Totals Summary -->
@@ -1736,7 +1753,7 @@
 				<!-- Phone Primary: One-tap cash sale -->
 				<button
 					type="button"
-					@click="$emit('pay-cash')"
+					@click="clearUndo(); $emit('pay-cash')"
 					:disabled="items.length === 0 || quickSaleBusy"
 					:aria-busy="quickSaleBusy ? 'true' : 'false'"
 					:class="[
@@ -1753,7 +1770,7 @@
 				<button
 					v-if="items.length > 0"
 					type="button"
-					@click="$emit('pay-other')"
+					@click="clearUndo(); $emit('pay-other')"
 					:disabled="quickSaleBusy"
 					class="flex-shrink-0 min-h-[48px] px-3 rounded-xl border border-blue-600 bg-white text-blue-700 text-sm font-semibold active:bg-blue-50 disabled:opacity-60 whitespace-nowrap touch-manipulation flex items-center justify-center"
 				>
@@ -1764,7 +1781,7 @@
 				<button
 					v-if="items.length > 0"
 					type="button"
-					@click="$emit('save-draft')"
+					@click="clearUndo(); $emit('save-draft')"
 					:disabled="quickSaleBusy"
 					class="flex-shrink-0 min-h-[48px] px-2.5 rounded-xl font-semibold text-xs text-orange-700 bg-orange-50 border border-orange-200 active:bg-orange-100 disabled:opacity-60 whitespace-nowrap transition-all touch-manipulation flex items-center justify-center"
 					:aria-label="__('Hold order as draft')"
@@ -1808,7 +1825,7 @@
 				<button
 					type="button"
 					v-if="items.length > 0"
-					@click="$emit('save-draft')"
+					@click="clearUndo(); $emit('save-draft')"
 					class="flex-1 py-2.5 px-2 rounded-lg font-semibold text-xs text-orange-700 bg-orange-50 hover:bg-orange-100 active:bg-orange-200 transition-all touch-manipulation active:scale-[0.98] flex items-center justify-center"
 					:aria-label="__('Hold order as draft')"
 				>
@@ -1873,6 +1890,7 @@ import { createResource } from "frappe-ui"
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue"
 import { isDefaultCustomer } from "@/utils/defaultCustomer"
 import { formatSerialNumbers } from "@/utils/imei"
+import { manualDiscountError } from "@/utils/manualDiscount"
 import EditItemDialog from "./EditItemDialog.vue"
 
 /**
@@ -1891,7 +1909,97 @@ const { formatQuantity } = useFormatters() // Quantity formatting utilities
 const canSeeBuyingPrice = computed(() => settingsStore.canSeeBuyingPrice)
 
 function handleProceedToPayment() {
+	clearUndo()
 	emit("proceed-to-payment")
+}
+
+function isLockedFreeRow(item) {
+	return Boolean(item.is_free_item || ["free_item", "gwp"].includes(item.discount_source));
+}
+
+function clearUndo() {
+	if (undoTimer) clearTimeout(undoTimer);
+	undoTimer = null;
+	undoItem.value = null;
+	undoIdentitySnapshot.value = null;
+}
+
+function removeWithUndo(item) {
+	clearUndo();
+	if (!props.checkoutOpen && !isLockedFreeRow(item) && !item.is_resolved_barcode && !item.has_serial_no && !item.serial_no) {
+		undoItem.value = { ...item };
+		undoIdentitySnapshot.value = undoIdentity();
+		undoTimer = setTimeout(clearUndo, 4000);
+	}
+	emit("remove-item", item.item_code, item.uom);
+}
+
+function undoRemoval() {
+	if (!undoItem.value) return;
+	if (props.checkoutOpen || undoIdentitySnapshot.value !== undoIdentity()) {
+		clearUndo();
+		return;
+	}
+	const item = { ...undoItem.value };
+	clearUndo();
+	cartStore.addItem(item, Number(item.quantity) || 1, false, cartStore.posProfile);
+	const restore = {};
+	if (item.is_rate_manually_edited) {
+		restore.rate = item.rate;
+		restore.price_list_rate = item.price_list_rate;
+		restore.is_rate_manually_edited = item.is_rate_manually_edited;
+		restore.original_rate = item.original_rate;
+	}
+	// Let the promotion engine own and recompute promotion/coupon discounts.
+	if (!item.discount_source || item.discount_source === "manual_discount") {
+		restore.discount_percentage = item.discount_percentage || 0;
+		restore.discount_amount = item.discount_amount || 0;
+		if (item.discount_mode === "amount") restore.discount_percentage = 0;
+	}
+	if (Object.keys(restore).length) {
+		cartStore.updateItemDetails(item.item_code, restore, item.uom);
+	}
+}
+
+function toggleQuickDiscount(item) {
+	const key = `${item.item_code}-${item.uom}`;
+	quickDiscountKey.value = quickDiscountKey.value === key ? null : key;
+	quickDiscountType.value =
+		item.discount_mode === "amount" ||
+		(!item.discount_mode && Number(item.discount_amount) > 0 && !Number(item.discount_percentage))
+		? "amount"
+		: "percentage";
+	quickDiscountValue.value = Number(quickDiscountType.value === "percentage" ? item.discount_percentage : item.discount_amount || 0);
+	quickDiscountError.value = "";
+}
+
+function canQuickDiscount(item) {
+	return settingsStore.allowItemDiscount && !isLockedFreeRow(item) &&
+		!item.pricing_rules?.length &&
+		!["friends_and_family", "item_level_promotion", "coupon", "free_item", "gwp"].includes(item.discount_source);
+}
+
+async function applyQuickDiscount(item) {
+	if (!canQuickDiscount(item)) return;
+	const value = Math.max(0, Number(quickDiscountValue.value) || 0);
+	const updated = quickDiscountType.value === "percentage"
+		? { discount_percentage: Math.min(100, value), discount_amount: 0 }
+		: { discount_percentage: 0, discount_amount: value };
+	const discountError = manualDiscountError({
+		listPrice: Number(item.price_list_rate) || Number(item.rate) || 0,
+		rate: Number(item.rate) || 0,
+		qty: Number(item.quantity) || 0,
+		discountPercentage: updated.discount_percentage,
+		discountAmount: updated.discount_amount,
+		maxDiscount: settingsStore.maxDiscountAllowed,
+	});
+	if (discountError) {
+		quickDiscountError.value = discountError;
+		return;
+	}
+	quickDiscountError.value = "";
+	const saved = await cartStore.updateItemDetails(item.item_code, updated, item.uom);
+	if (saved) quickDiscountKey.value = null;
 }
 
 /**
@@ -1968,6 +2076,7 @@ const props = defineProps({
 		type: Boolean,
 		default: false,
 	},
+	checkoutOpen: { type: Boolean, default: false },
 	quickSaleBusy: {
 		type: Boolean,
 		default: false,
@@ -2087,6 +2196,26 @@ const previousCustomer = ref(null) // Store previous customer for restore on blu
 // Edit item dialog state
 const showEditDialog = ref(false) // Controls edit dialog visibility
 const selectedItem = ref(null) // Item being edited
+
+const quickDiscountKey = ref(null);
+const quickDiscountType = ref("percentage");
+const quickDiscountValue = ref(0);
+const undoItem = ref(null);
+const quickDiscountError = ref("");
+let undoTimer = null;
+function undoIdentity() {
+	return JSON.stringify([
+		cartStore.currentDraftId || null,
+		cartStore.paymentDraftName || null,
+		cartStore.posOpeningShift || null,
+		cartStore.customer?.name || cartStore.customer || props.customer?.name || null,
+	]);
+}
+const undoIdentitySnapshot = ref(null);
+watch(undoIdentity, clearUndo);
+watch(() => cartStore.isSubmitting, (submitting) => { if (submitting) clearUndo(); });
+watch(() => props.customer?.name, clearUndo);
+watch(() => props.checkoutOpen, (open) => { if (open) clearUndo(); });
 
 // UOM dropdown state - tracks which item's UOM dropdown is open (by item_code)
 const openUomDropdown = ref(null)
@@ -2508,6 +2637,7 @@ function selectCustomer(cust) {
  * Remove the chosen customer and return to the default walk-in customer.
  */
 async function removeCustomer() {
+	clearUndo()
 	previousCustomer.value = null
 	isSearchingCustomer.value = false
 	customerSearch.value = ""
@@ -2633,7 +2763,7 @@ function decrementQuantity(item) {
 
 	if (newQty <= 0) {
 		// If quantity would be 0 or negative, remove the item
-		emit("remove-item", item.item_code, item.uom)
+		removeWithUndo(item)
 	} else {
 		emit("update-quantity", item.item_code, newQty, item.uom)
 	}
@@ -2657,7 +2787,7 @@ function updateQuantity(item, value) {
 	if (isNaN(qty)) return
 
 	// If quantity is zero or negative, remove the item from the cart
-	if (qty <= 0) return emit("remove-item", item.item_code, item.uom)
+	if (qty <= 0) return removeWithUndo(item)
 
 	// For positive numbers, update quantity immediately (no rounding here while typing)
 	emit("update-quantity", item.item_code, qty, item.uom)
@@ -2675,7 +2805,7 @@ function handleQuantityBlur(item) {
 	// When user leaves the input field, round and validate
 	if (!item.quantity || item.quantity <= 0) {
 		// If quantity is 0 or invalid, remove the item
-		emit("remove-item", item.item_code, item.uom)
+		removeWithUndo(item)
 	} else {
 		// Round to 4 decimal places for consistency
 		const roundedQty = Math.round(item.quantity * 10000) / 10000
@@ -2831,11 +2961,13 @@ onMounted(() => {
  * Prevents memory leaks by removing event listener.
  */
 onBeforeUnmount(() => {
+	clearUndo()
 	if (typeof document === "undefined") return
 	document.removeEventListener("mousedown", handleOutsideClick)
 })
 
 defineExpose({
+	invalidateUndoForCheckout: clearUndo,
 	focusCustomerSearch() {
 		openCustomerSearch()
 	},

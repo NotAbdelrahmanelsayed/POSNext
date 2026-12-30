@@ -1397,6 +1397,10 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			// Apply other updates
 			if (updates.quantity !== undefined) cartItem.quantity = updates.quantity;
 			if (updates.warehouse !== undefined) cartItem.warehouse = updates.warehouse;
+			// Explicit edits choose the input mode; derived percentages do not.
+			if (updates.discount_percentage !== undefined || updates.discount_amount !== undefined) {
+				cartItem.discount_mode = Number(updates.discount_percentage) > 0 ? "percentage" : "amount";
+			}
 			if (updates.discount_percentage !== undefined)
 				cartItem.discount_percentage = updates.discount_percentage;
 			if (updates.discount_amount !== undefined)
