@@ -28,10 +28,11 @@ describe("Toast placement", () => {
 			await nextTick();
 			const toast = document.body.querySelector(".fixed");
 			expect(toast.textContent).toContain("تم تحديث السلة");
-			expect(toast.classList).toContain("top-[calc(env(safe-area-inset-top)+56px)]");
+			expect(toast.classList).toContain("top-[calc(env(safe-area-inset-top)+76px)]");
+			expect(toast.classList).toContain("pointer-events-none");
 			expect(toast.classList).toContain("inset-x-4");
 			expect(toast.classList).toContain("sm:inset-x-auto");
-			expect(toast.classList).toContain("sm:top-4");
+			expect(toast.classList).toContain("sm:top-[76px]");
 			expect(toast.classList).toContain("sm:end-4");
 			expect([...toast.classList].some((value) => value.includes("bottom-"))).toBe(false);
 		},
@@ -48,6 +49,7 @@ describe("Toast placement", () => {
 		const action = [...document.body.querySelectorAll("button")]
 			.find((button) => button.textContent.includes("تراجع"));
 		expect(action.classList).toContain("min-h-[44px]");
+		expect(action.closest("div.pointer-events-auto")).not.toBeNull();
 		action.click();
 		await nextTick();
 		expect(onClick).toHaveBeenCalledOnce();

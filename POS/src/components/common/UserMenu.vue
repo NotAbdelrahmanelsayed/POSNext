@@ -3,7 +3,7 @@
 		<button
 			ref="triggerRef"
 			@click="isOpen = !isOpen"
-			class="flex items-center gap-3 px-3 py-2 hover:bg-gray-50 rounded-lg transition-colors"
+			class="flex items-center gap-1 min-[360px]:gap-3 px-1.5 min-[360px]:px-3 py-2 hover:bg-gray-50 rounded-lg transition-colors"
 		>
 			<div class="text-end mx-1 hidden sm:block">
 				<p class="text-sm font-semibold text-gray-900">{{ userName }}</p>

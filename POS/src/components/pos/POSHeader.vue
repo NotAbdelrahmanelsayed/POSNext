@@ -76,7 +76,7 @@
 				</div>
 
 				<!-- Right Side: Controls -->
-				<div class="flex items-center gap-0.5 sm:gap-1 md:gap-2 flex-shrink-0">
+				<div class="flex items-center gap-0 min-[360px]:gap-0.5 sm:gap-1 md:gap-2 flex-shrink-0">
 					<!-- WiFi/Offline Status -->
 					<button
 						@click="$emit('sync-click')"

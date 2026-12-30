@@ -51,6 +51,7 @@
 						min="0"
 						step="0.01"
 						:placeholder="__('Enter amount')"
+						class="[&_input]:min-h-[44px]"
 					/>
 					<p
 						v-if="maximumExpenseAmount > 0"

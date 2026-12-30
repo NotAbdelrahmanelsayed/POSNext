@@ -249,9 +249,12 @@
 					>
 						<button
 							@click="showInvoiceDetails = !showInvoiceDetails"
-							:aria-label="`${
-								showInvoiceDetails ? 'Hide' : 'Show'
-							} invoice details for ${invoiceCount} transactions`"
+							:aria-label="__(
+								showInvoiceDetails
+									? 'Hide invoice details for {0} transactions'
+									: 'Show invoice details for {0} transactions',
+								[invoiceCount]
+							)"
 							:aria-expanded="showInvoiceDetails"
 							class="w-full px-3 py-3 md:px-6 md:py-4 flex items-center justify-between hover:bg-gray-50 transition-colors"
 						>
@@ -746,7 +749,7 @@
 												:disabled="submitResource.loading"
 												:aria-label="
 													__('Enter actual amount for {0}', [
-														payment.mode_of_payment,
+														__(payment.mode_of_payment),
 													])
 												"
 												class="flex-1 text-base md:text-lg font-semibold [&_input]:min-h-[44px] [&_input]:text-end [&_input]:[direction:ltr]"
@@ -762,7 +765,7 @@
 											>
 												{{ __("Count denominations (optional)") }}
 											</summary>
-											<div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+											<div class="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2 sm:grid-cols-5">
 												<label
 													v-for="denomination in cashDenominations"
 													:key="denomination"
@@ -778,8 +781,9 @@
 														inputmode="numeric"
 														min="0"
 														step="1"
+														dir="ltr"
 														:aria-label="__('Count {0} denominations', [denomination])"
-														class="min-w-0 flex-1 [&_input]:min-h-[44px] [&_input]:text-center"
+														class="min-w-[44px] flex-1 [&_input]:min-h-[44px] [&_input]:min-w-[44px] [&_input]:text-center"
 													/>
 												</label>
 											</div>
@@ -993,7 +997,7 @@
 												:disabled="
 													showSuccessReport || submitResource.loading
 												"
-												:aria-label="`Enter actual amount for ${payment.mode_of_payment}`"
+												:aria-label="__('Enter actual amount for {0}', [__(payment.mode_of_payment)])"
 												class="text-base md:text-lg [&_input]:min-h-[44px] [&_input]:text-end [&_input]:[direction:ltr]"
 											/>
 											<div
@@ -1015,7 +1019,7 @@
 											<summary class="flex min-h-[44px] cursor-pointer items-center text-sm text-gray-600">
 												{{ __("Count denominations (optional)") }}
 											</summary>
-											<div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+											<div class="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2 sm:grid-cols-5">
 												<label
 													v-for="denomination in cashDenominations"
 													:key="denomination"
@@ -1031,8 +1035,9 @@
 														inputmode="numeric"
 														min="0"
 														step="1"
+														dir="ltr"
 														:aria-label="__('Count {0} denominations', [denomination])"
-														class="min-w-0 flex-1 [&_input]:min-h-[44px] [&_input]:text-center"
+														class="min-w-[44px] flex-1 [&_input]:min-h-[44px] [&_input]:min-w-[44px] [&_input]:text-center"
 													/>
 												</label>
 											</div>

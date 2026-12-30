@@ -62,7 +62,7 @@
   ============================================================================
 -->
 <template>
-	<div class="flex flex-col h-full bg-white">
+	<div class="flex min-w-0 flex-col h-full overflow-x-hidden bg-white">
 		<!-- Header with Customer -->
 		<div class="px-2.5 py-2 border-b border-gray-200 bg-gray-50">
 			<!-- Inline Customer Search/Selection -->
@@ -1164,13 +1164,13 @@
 					"
 					@click="item.is_free_item ? null : openEditDialog(item)"
 					:class="[
-						'border rounded-md p-1.5 sm:p-2 transition-all duration-200',
+						'border min-w-0 p-1 sm:p-2 transition-all duration-200',
 						item.is_free_item
 							? 'bg-green-50 border-green-300 cursor-default'
 							: 'bg-white border-gray-200 hover:border-blue-300 hover:shadow-md active:scale-[0.99] cursor-pointer group',
 					]"
 				>
-					<div class="flex gap-1.5 sm:gap-2">
+					<div class="flex min-w-0 gap-1.5 sm:gap-2">
 						<!-- Item Image Thumbnail (hidden on phones to keep cart lines compact) -->
 						<div
 							class="hidden sm:flex w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-br from-gray-50 to-gray-100 rounded-lg flex-shrink-0 items-center justify-center overflow-hidden border border-gray-200"
@@ -1207,7 +1207,7 @@
 							<div class="cart-line-header flex items-start justify-between gap-1.5 sm:gap-0.5 mb-1 sm:mb-0.5">
 								<div class="flex items-start sm:items-center gap-1.5 flex-1 min-w-0 flex-wrap sm:flex-nowrap">
 									<h4
-										class="text-[13px] sm:text-sm font-extrabold text-gray-900 line-clamp-2 sm:line-clamp-none sm:truncate leading-tight"
+										class="min-w-0 break-words text-[13px] sm:text-sm font-extrabold text-gray-900 line-clamp-2 leading-tight"
 									>
 										{{ item.item_name }}
 									</h4>
@@ -1548,7 +1548,7 @@
 
 									<!-- Price -->
 									<span class="text-xs font-bold text-gray-700 whitespace-nowrap">
-										{{ formatCurrency(item.rate) }}
+										<bdi dir="ltr">{{ formatCurrency(item.rate) }}</bdi>
 									</span>
 								</div>
 
@@ -1662,9 +1662,9 @@
 			</div>
 		</div>
 
-		<div v-if="undoItem" class="fixed top-[calc(env(safe-area-inset-top)+56px)] md:top-auto md:bottom-4 inset-x-4 sm:inset-x-auto sm:end-6 sm:w-80 z-[200] flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl" role="status" aria-live="polite">
+		<div v-if="undoItem" class="pointer-events-none fixed top-[calc(env(safe-area-inset-top)+136px)] md:top-1/2 md:-translate-y-1/2 inset-x-4 sm:inset-x-auto sm:end-6 sm:w-80 z-[200] flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl" role="status" aria-live="polite">
 			<span class="text-sm">{{ __('تم حذف الصنف') }}</span>
-			<button type="button" class="min-h-11 px-3 font-semibold text-blue-200 hover:text-white" @click="undoRemoval">{{ __('تراجع') }}</button>
+			<button type="button" class="pointer-events-auto min-h-11 px-3 font-semibold text-blue-200 hover:text-white" @click="undoRemoval">{{ __('تراجع') }}</button>
 		</div>
 
 		<!-- Totals Summary -->
@@ -1679,9 +1679,9 @@
 				</div>
 				<div class="flex items-center justify-between text-xs text-gray-600">
 					<span class="font-medium">{{ __("Subtotal") }}</span>
-					<span class="font-bold text-gray-900 text-center min-w-[60px]">{{
+					<span class="font-bold text-gray-900 text-center min-w-[60px]"><bdi dir="ltr">{{
 						formatCurrency(displaySubtotal)
-					}}</span>
+					}}</bdi></span>
 				</div>
 			</div>
 
@@ -1711,7 +1711,7 @@
 					}}</span>
 				</div>
 
-				<div class="flex items-center justify-between text-xs text-gray-600">
+				<div v-if="Number(taxAmount) !== 0" class="flex items-center justify-between text-xs text-gray-600">
 					<div class="flex items-center gap-1">
 						<svg
 							class="w-3.5 h-3.5 text-gray-500"
@@ -1728,9 +1728,9 @@
 						</svg>
 						<span class="font-medium">{{ __("Tax") }}</span>
 					</div>
-					<span class="font-bold text-gray-900 text-center min-w-[60px]">{{
+					<span class="font-bold text-gray-900 text-center min-w-[60px]"><bdi dir="ltr">{{
 						formatCurrency(taxAmount)
-					}}</span>
+					}}</bdi></span>
 				</div>
 			</div>
 
@@ -1743,7 +1743,7 @@
 					<span
 						class="text-lg sm:text-xl font-extrabold text-blue-600 text-center min-w-[60px]"
 					>
-						{{ formatCurrency(displayGrandTotal) }}
+						<bdi dir="ltr">{{ formatCurrency(displayGrandTotal) }}</bdi>
 					</span>
 				</div>
 			</div>

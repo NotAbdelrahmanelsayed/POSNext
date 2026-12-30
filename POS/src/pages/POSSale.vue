@@ -418,7 +418,7 @@
 					>
 						<div
 							:class="[
-								'flex flex-col bg-gray-50 overflow-hidden',
+								'flex min-w-0 flex-col bg-gray-50 overflow-x-hidden overflow-y-hidden',
 								uiStore.isDesktop ? 'flex-1' : 'h-full min-h-0',
 							]"
 							:style="uiStore.isDesktop ? 'min-width: 300px; contain: layout style paint' : 'min-width: 0'"

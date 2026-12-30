@@ -1556,6 +1556,7 @@
 									>
 									<input
 										ref="mobileAmountInputRef"
+										dir="ltr"
 										v-model="mobileCustomAmount"
 										type="number"
 										inputmode="decimal"
