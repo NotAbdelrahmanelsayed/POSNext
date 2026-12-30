@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from "@vue/test-utils"
-import { watch } from "vue"
+import { h, ref, watch } from "vue"
 import { createPinia, setActivePinia } from "pinia"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -21,6 +21,9 @@ vi.mock("@/utils/offline/workerClient", () => ({
 	offlineWorker: new Proxy({}, { get: () => vi.fn(async () => []) }),
 }))
 
+import MobileCartSheet from "../MobileCartSheet.vue"
+import ToastSlot from "@/components/common/ToastSlot.vue"
+
 const { default: InvoiceCart } = await import("../InvoiceCart.vue")
 const { usePOSCartStore } = await import("@/stores/posCart")
 const { usePOSSettingsStore } = await import("@/stores/posSettings")
@@ -37,7 +40,7 @@ const line = (overrides = {}) => ({
 	...overrides,
 })
 
-async function mountCart(items = [line()], props = {}) {
+async function mountCart(items = [line()], props = {}, inSheet = false) {
 	setActivePinia(createPinia())
 	const cart = usePOSCartStore()
 	const settings = usePOSSettingsStore()
@@ -54,6 +57,13 @@ async function mountCart(items = [line()], props = {}) {
 		}
 		if (Object.keys(updates).length) await cart.updateItemDetails(item.item_code, updates, item.uom)
 	}
+	if (inSheet) {
+		const open = ref(false)
+		const root = mount({
+			render: () => h("main", [h(ToastSlot), h(MobileCartSheet, { onOpenChange: (value) => { open.value = value } }, { default: () => h(InvoiceCart, { cartVisible: open.value, items: cart.invoiceItems, currency: "USD", isPhoneLayout: true, onRemoveItem: (code, uom) => cart.removeItem(code, uom) }) })]),
+		}, { attachTo: document.body, global: { mocks: { __: globalThis.__ }, stubs: { EditItemDialog: true } } })
+		return { root, wrapper: root.findComponent(InvoiceCart), sheet: root.findComponent(MobileCartSheet), cart }
+	}
 	const wrapper = mount(InvoiceCart, {
 		props: { items: cart.invoiceItems, subtotal: 200, grandTotal: 200, posProfile: "Test POS", currency: "USD", ...props },
 		attrs: { onRemoveItem: (code, uom) => cart.removeItem(code, uom), onUpdateQuantity: (code, qty, uom) => cart.updateItemQuantity(code, qty, uom) },
@@ -69,6 +79,35 @@ async function mountCart(items = [line()], props = {}) {
 describe("InvoiceCart inline discounts and Undo", () => {
 	beforeEach(() => vi.useFakeTimers())
 	afterEach(() => vi.useRealTimers())
+
+	it.each(["undo", "expire"])("keeps Undo visible in the page notification slot after closing the real sheet: %s", async (action) => {
+		const { root, wrapper, sheet, cart } = await mountCart([line()], {}, true)
+		sheet.vm.open()
+		await flushPromises()
+		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")
+		expect(document.querySelector('[role="dialog"] [role="status"]')).not.toBeNull()
+		await vi.advanceTimersByTimeAsync(1000)
+		sheet.vm.close()
+		await flushPromises()
+		const pageSlot = root.element.querySelector('[data-pos-toast-slot]')
+		const undo = pageSlot.querySelector('[role="status"]')
+		expect(undo).not.toBeNull()
+		expect(undo.closest('[data-mobile-cart-sheet]')).toBeNull()
+		expect(undo.classList.contains('fixed')).toBe(false)
+		expect(document.querySelectorAll('[role="status"]')).toHaveLength(1)
+		if (action === "undo") {
+			undo.querySelector('button').click()
+			await flushPromises()
+			expect(cart.invoiceItems).toHaveLength(1)
+		} else {
+			await vi.advanceTimersByTimeAsync(2999)
+			expect(pageSlot.querySelector('[role="status"]')).not.toBeNull()
+			await vi.advanceTimersByTimeAsync(1)
+			expect(cart.invoiceItems).toHaveLength(0)
+		}
+		expect(pageSlot.querySelector('[role="status"]')).toBeNull()
+		root.unmount()
+	})
 
 	it("applies quantity and percentage/amount discounts through the cart store, with permission and free-row guards", async () => {
 		const { wrapper, cart, settings } = await mountCart([line()])
@@ -99,9 +138,11 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		locked.wrapper.unmount()
 	})
 
-	it("renders exactly one remove control per phone row", async () => {
+	it("marks the phone cash button as bridge-managed and renders exactly one remove control per row", async () => {
 		const { wrapper } = await mountCart([line()], { isPhoneLayout: true })
 		expect(wrapper.findAll('[aria-label="Remove Item One"]')).toHaveLength(1)
+		expect(wrapper.get('[data-raff-quickcash-managed="1"]').text()).toContain("Pay cash")
+		wrapper.unmount()
 	})
 
 	it("restores a removed normal line through the cart store and recomputes from the restored line", async () => {

@@ -848,10 +848,12 @@
 			</div>
 		</div>
 
-		<div v-if="undoItem" class="pointer-events-none relative shrink-0 min-w-0 flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl" role="status" aria-live="polite">
-			<span class="text-sm">{{ __('تم حذف الصنف') }}</span>
-			<button type="button" class="pointer-events-auto min-h-11 px-3 font-semibold text-blue-200 hover:text-white" @click="undoRemoval">{{ __('تراجع') }}</button>
-		</div>
+		<Teleport :to="toastSlot || 'body'" :disabled="cartVisible || !toastSlot">
+			<div v-if="undoItem" class="pointer-events-none relative shrink-0 min-w-0 flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl" role="status" aria-live="polite">
+				<span class="text-sm">{{ __('تم حذف الصنف') }}</span>
+				<button type="button" class="pointer-events-auto min-h-11 px-3 font-semibold text-blue-200 hover:text-white" @click="undoRemoval">{{ __('تراجع') }}</button>
+			</div>
+		</Teleport>
 
 		<!-- Cart Items -->
 		<div class="flex-1 overflow-y-auto px-2 py-1 sm:p-1.5 bg-gray-50">
@@ -1751,6 +1753,7 @@
 				<!-- Phone Primary: One-tap cash sale -->
 				<button
 					type="button"
+					data-raff-quickcash-managed="1"
 					@click="clearUndo(); $emit('pay-cash')"
 					:disabled="items.length === 0 || quickSaleBusy"
 					:aria-busy="quickSaleBusy ? 'true' : 'false'"
@@ -1871,6 +1874,7 @@ import {
 	DEFAULT_CURRENCY,
 	formatCurrency as formatCurrencyUtil,
 } from "@/utils/currency"
+import { toastSlot } from "@/composables/useToastSlot"
 import { useFormatters } from "@/composables/useFormatters"
 import { useCartSort } from "@/composables/useCartSort"
 import {
@@ -2074,6 +2078,8 @@ const props = defineProps({
 		type: Boolean,
 		default: false,
 	},
+	// Keep Undo in the cart while visible; use the page slot when its sheet closes.
+	cartVisible: { type: Boolean, default: true },
 	checkoutOpen: { type: Boolean, default: false },
 	quickSaleBusy: {
 		type: Boolean,

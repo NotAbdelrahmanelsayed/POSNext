@@ -124,11 +124,14 @@ export function canSubmitQuickCash(isOffline, host = window) {
 	}
 }
 
-/** Raff may install its sole-writer protection around the submit callback. */
-export async function protectQuickCashSubmit(submit, isOffline, host = window) {
+/** Only Raff owns the quick-cash submit lock; a missing bridge must fail closed. */
+export async function protectQuickCashSubmit(submit, isOffline, host = window, onUnavailable = () => {}) {
+	const guard = host.raffPosOffline;
+	if (typeof guard?.protectQuickSale !== "function") {
+		onUnavailable();
+		return false;
+	}
 	const guardedSubmit = () => canSubmitQuickCash(isOffline(), host) ? submit() : false;
 	if (!canSubmitQuickCash(isOffline(), host)) return false;
-	const guard = host.raffPosOffline || host.__RAFF_POS_OFFLINE__;
-	return typeof guard?.protectQuickSale === "function"
-		? guard.protectQuickSale(guardedSubmit) : guardedSubmit();
+	return await guard.protectQuickSale(guardedSubmit);
 }

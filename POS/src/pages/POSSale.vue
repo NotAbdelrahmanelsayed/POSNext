@@ -440,6 +440,7 @@
 								:company="shiftStore.profileCompany"
 								:currency="shiftStore.profileCurrency"
 								:checkout-open="uiStore.showPaymentDialog"
+								:cart-visible="uiStore.isDesktop || mobileCartOpen"
 								:applied-offers="cartStore.appliedOffers"
 								:warehouses="profileWarehouses"
 								@update-quantity="cartStore.updateItemQuantity"
@@ -2430,6 +2431,8 @@ async function handleQuickCashSale() {
 		await protectQuickCashSubmit(
 			() => handlePaymentCompleted(buildQuickCashPayment(cashMethod, cartStore.grandTotal), true),
 			() => offlineStore.isOffline,
+			window,
+			() => showWarning(__("تعذّر إتمام الدفع السريع، استخدم دفع آخر")),
 		);
 	} finally {
 		window.__RAFF_PENDING_PAYMENT__ = false;

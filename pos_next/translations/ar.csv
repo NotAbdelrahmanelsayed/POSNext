@@ -1813,3 +1813,4 @@ Points applied: {0}. Please pay remaining {1} with {2},تم خصم النقاط:
 "Show invoice details for {0} transactions","إظهار تفاصيل الفواتير لعدد {0} من المعاملات",""
 "Search by item code, name, item group or scan barcode","البحث برمز الصنف أو اسمه أو مجموعته أو مسح الباركود",""
 "Non-cash payment cannot exceed the outstanding balance","لا يمكن أن يتجاوز الدفع غير النقدي الرصيد المستحق",""
+"تعذّر إتمام الدفع السريع، استخدم دفع آخر","تعذّر إتمام الدفع السريع، استخدم دفع آخر",""

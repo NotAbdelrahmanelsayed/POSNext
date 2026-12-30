@@ -40,6 +40,7 @@
 				class="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl bg-blue-600 text-white text-sm sm:text-base font-bold shadow-sm active:bg-blue-700 disabled:opacity-60 whitespace-normal min-[400px]:whitespace-nowrap touch-manipulation"
 				:disabled="busy"
 				:aria-busy="busy ? 'true' : 'false'"
+				data-raff-quickcash-managed="1"
 				@click="emit('pay-cash')"
 			>
 				{{ busy ? __("Processing...") : __("Pay cash") }}
