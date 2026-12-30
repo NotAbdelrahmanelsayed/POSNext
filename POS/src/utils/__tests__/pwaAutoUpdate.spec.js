@@ -153,6 +153,22 @@ describe("PWA automatic updates", () => {
 		expect(sessionStorage.getItem("pwa-reloaded-version:200")).toBe("1");
 		expect(sessionStorage.getItem("pwa-reloaded-version:100")).toBeNull();
 	});
+	it("does not fall back to the cached build key when controllerchange races a reloaded target", async () => {
+		sessionStorage.setItem("pwa-reloaded-version:200", "1");
+		let finishVersion;
+		fetchMock.mockReturnValue(new Promise((resolve) => {
+			finishVersion = () => resolve({ ok: true, json: async () => ({ version: "200" }) });
+		}));
+		updater = startPwaAutoUpdate({ buildVersion: "100", reload });
+		await Promise.resolve();
+		await Promise.resolve();
+		sw.dispatchEvent(new Event("controllerchange"));
+		finishVersion();
+		await updater.ready;
+		await Promise.resolve();
+		expect(reload).not.toHaveBeenCalled();
+		expect(sessionStorage.getItem("pwa-reloaded-version:100")).toBeNull();
+	});
 	it("does not reload on first install but reloads on a subsequent replacement", async () => {
 		sw.controller = null;
 		await start();

@@ -115,8 +115,19 @@ export function startPwaAutoUpdate({
 	};
 	const onControllerChange = () => {
 		if (hadController) {
-			pendingReload ||= { version: targetVersion };
-			flushReload();
+			// Wait for the first check to resolve the actual target before choosing
+			// a guard key. A cached old build key must never mask a newer marker.
+			if (checking) {
+				void checking.then(() => {
+					if (!stopped) {
+						pendingReload ||= { version: targetVersion };
+						flushReload();
+					}
+				});
+			} else {
+				pendingReload ||= { version: targetVersion };
+				flushReload();
+			}
 		}
 		try { hadController = Boolean(serviceWorker.controller); } catch { /* Optional. */ }
 	};

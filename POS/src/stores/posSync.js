@@ -29,6 +29,7 @@ import { logger } from "@/utils/logger";
 import { offlineState } from "@/utils/offline/offlineState";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { getSyncedToastCount } from "@/utils/offlineLabel";
+import { setReloadDeferred } from "@/utils/pwaAutoUpdate";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 
@@ -122,6 +123,7 @@ export const usePOSSyncStore = defineStore("posSync", () => {
 			throw new Error("Cannot sync while offline");
 		}
 
+		setReloadDeferred(true);
 		isSyncing.value = true;
 		try {
 			const result = await syncOfflineInvoices();
@@ -136,6 +138,7 @@ export const usePOSSyncStore = defineStore("posSync", () => {
 			throw error;
 		} finally {
 			isSyncing.value = false;
+			setReloadDeferred(false);
 		}
 	}
 
