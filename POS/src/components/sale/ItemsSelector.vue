@@ -562,7 +562,7 @@
 									<span class="text-gray-400"
 										>/
 										{{
-											item.sales_uom || item.uom || item.stock_uom || __("Nos", null, "UOM")
+											__(item.sales_uom || item.uom || item.stock_uom || "Nos")
 										}}</span
 									>
 								</p>
@@ -898,7 +898,7 @@
 								class="hidden md:table-cell px-2 sm:px-3 py-2 whitespace-nowrap md:w-[80px]"
 							>
 								<div class="text-xs sm:text-sm text-gray-500">
-									{{ item.sales_uom || item.uom || item.stock_uom || __("Nos", null, "UOM") }}
+									{{ __(item.sales_uom || item.uom || item.stock_uom || "Nos") }}
 								</div>
 							</td>
 						</tr>

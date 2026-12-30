@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { nextTick, ref } from "vue";
+import { nextTick, ref, h } from "vue";
+import ToastSlot from "../ToastSlot.vue";
 import Toast from "../Toast.vue";
 import { useToast } from "@/composables/useToast";
 
@@ -19,6 +20,22 @@ afterEach(() => {
 });
 
 describe("Toast placement", () => {
+	it("moves the single toast between in-flow page and sheet slots, then restores it", async () => {
+		vi.useFakeTimers();
+		const open = ref(false);
+		wrapper = mount({ render: () => h('main', [h(ToastSlot), open.value ? h(ToastSlot, { priority: 1 }) : null, h(Toast)]) }, { attachTo: document.body, global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تم التحديث");
+		await nextTick(); await nextTick();
+		const slots = () => wrapper.findAll('[data-pos-toast-slot]');
+		expect(slots()[0].text()).toContain("تم التحديث");
+		expect(slots()[0].find('.fixed').exists()).toBe(false);
+		expect(slots()[0].get('.relative.w-full').classes()).toContain('pointer-events-none');
+		open.value = true; await nextTick(); await nextTick();
+		expect(slots()[0].text()).toBe('');
+		expect(slots()[1].text()).toContain("تم التحديث");
+		open.value = false; await nextTick(); await nextTick();
+		expect(slots()[0].text()).toContain("تم التحديث");
+	});
 	it.each(["success", "error", "warning", "info"])(
 		"places a %s notification below the phone header and preserves desktop placement",
 		async (type) => {
@@ -28,13 +45,8 @@ describe("Toast placement", () => {
 			await nextTick();
 			const toast = document.body.querySelector(".fixed");
 			expect(toast.textContent).toContain("تم تحديث السلة");
-			expect(toast.classList).toContain("top-[calc(env(safe-area-inset-top)+76px)]");
 			expect(toast.classList).toContain("pointer-events-none");
-			expect(toast.classList).toContain("inset-x-4");
-			expect(toast.classList).toContain("sm:inset-x-auto");
-			expect(toast.classList).toContain("sm:top-[76px]");
-			expect(toast.classList).toContain("sm:end-4");
-			expect([...toast.classList].some((value) => value.includes("bottom-"))).toBe(false);
+			expect(toast.classList).toContain("bottom-4");
 		},
 	);
 

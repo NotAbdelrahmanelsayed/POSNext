@@ -936,7 +936,7 @@
 								</div>
 								<!-- Exact Amount Warning (when overpayment not allowed) -->
 								<div
-									v-else-if="changeAmount > 0 && !allowsOverpayment"
+									v-else-if="nonCashOverpayment || (changeAmount > 0 && !allowsOverpayment)"
 									:class="[
 										'bg-red-50 text-center',
 										isCompactMode ? 'p-2' : 'p-3',
@@ -945,7 +945,7 @@
 									<div
 										class="text-xs font-medium text-red-600 uppercase tracking-wide mb-1"
 									>
-										{{ __("Overpayment") }}
+										{{ nonCashOverpayment ? __("Non-cash payment cannot exceed the outstanding balance") : __("Overpayment") }}
 									</div>
 									<div
 										:class="['font-bold text-red-600 whitespace-nowrap', dynamicTextSize.amount]"
@@ -1488,7 +1488,9 @@
 							aria-live="polite"
 							:class="[
 								'rounded-lg px-3 py-2 text-center text-sm font-semibold',
-								paymentResultKind === 'remaining'
+								nonCashOverpayment
+									? 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300'
+									: paymentResultKind === 'remaining'
 									? 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300'
 									: paymentResultKind === 'change'
 									? allowsOverpayment
@@ -1497,7 +1499,8 @@
 									: 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300',
 							]"
 						>
-							<template v-if="paymentResultKind === 'change'">
+							<template v-if="nonCashOverpayment">{{ __("Non-cash payment cannot exceed the outstanding balance") }}</template>
+						<template v-else-if="paymentResultKind === 'change'">
 								{{ allowsOverpayment ? __("Change:") : __("Overpayment:") }}
 								<bdi>{{ formatCurrency(changeAmount) }}</bdi>
 							</template>
@@ -2144,6 +2147,7 @@
 </template>
 
 <script setup>
+import { isCashPaymentMode } from "@/utils/paymentMode";
 import { usePOSSettingsStore } from "@/stores/posSettings";
 import {
 	DEFAULT_CURRENCY,
@@ -2691,16 +2695,7 @@ function isWalletPaymentMethod(methodName) {
 
 // Check if a payment method is a cash payment (allows overpayment/change)
 function isCashPaymentMethod(method) {
-	if (!method) return false;
-	// Check by account_type first (most reliable - from linked Account)
-	const accountType = (method.account_type || "").toLowerCase();
-	if (accountType === "cash") return true;
-	// Fallback to Mode of Payment type
-	const type = (method.type || "").toLowerCase();
-	if (type === "cash") return true;
-	// Check by mode_of_payment name as fallback
-	const name = (method.mode_of_payment || "").toLowerCase();
-	return name.includes("cash") || name.includes("نقد") || name.includes("نقدي");
+	return isCashPaymentMode(method) && !isWalletPaymentMethod(method?.mode_of_payment);
 }
 
 // Get available wallet balance for payment (considering already added wallet payments)
@@ -2973,7 +2968,7 @@ const remainingAmount = computed(() => {
 
 const changeAmount = computed(() => {
 	const change = totalPaid.value - roundCurrency(props.grandTotal);
-	return change > 0 ? roundCurrency(change) : 0;
+	return change > 0 && !nonCashOverpayment.value ? roundCurrency(change) : 0;
 });
 
 const paymentResultKind = computed(() => {
@@ -3129,9 +3124,17 @@ const hasNonCashPayment = computed(() => {
 	});
 });
 
+const cashTender = computed(() => roundCurrency(paymentEntries.value.reduce((sum, entry) => {
+	const method = paymentMethods.value.find((mode) => mode.mode_of_payment === entry.mode_of_payment);
+	return sum + (isCashPaymentMethod({ ...method, ...entry }) ? Number(entry.amount || 0) : 0);
+}, 0)));
+const nonCashOverpayment = computed(() => props.preventNonCashOverpayment &&
+	roundCurrency(totalPaid.value - roundCurrency(props.grandTotal)) > cashTender.value);
+
 // Check if current payment scenario allows overpayment (change)
 const allowsOverpayment = computed(() => {
 	// If exact amount mode is not active, allow overpayment
+	if (props.preventNonCashOverpayment) return !nonCashOverpayment.value;
 	if (!isExactAmountModeActive.value) return true;
 
 	// If no payments yet, default to allowing overpayment
@@ -3147,7 +3150,7 @@ const allowsOverpayment = computed(() => {
 // Check if current payment is valid according to exact amount rules
 const isExactAmountValid = computed(() => {
 	if (props.preventNonCashOverpayment && totalPaid.value > roundCurrency(props.grandTotal)) {
-		return hasCashPayment.value && !hasNonCashPayment.value;
+		return !nonCashOverpayment.value;
 	}
 	if (!isExactAmountModeActive.value) return true;
 
@@ -3433,8 +3436,9 @@ function _upsertPaymentEntry(method, amt) {
 		paymentEntries.value.push({
 			mode_of_payment: method.mode_of_payment,
 			amount: roundCurrency(amt),
-			type: method.type || __("Cash"),
-			is_wallet_payment: isWalletPaymentMethod(method.mode_of_payment),
+			type: method.type || "",
+			account_type: method.account_type,
+			is_wallet_payment: !!method.is_wallet_payment || isWalletPaymentMethod(method.mode_of_payment),
 		});
 	}
 }
@@ -3762,7 +3766,7 @@ function completePayment() {
 
 	emit("payment-completed", paymentData);
 
-	show.value = false;
+	if (!props.preventNonCashOverpayment) show.value = false;
 }
 
 function formatCurrency(amount) {

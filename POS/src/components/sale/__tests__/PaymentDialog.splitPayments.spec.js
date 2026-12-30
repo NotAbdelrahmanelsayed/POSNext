@@ -255,3 +255,36 @@ describe("PaymentDialog split payments", () => {
 		expect(submitButton().element.disabled).toBe(true);
 	});
 });
+
+
+describe("due wallet and split change", () => {
+	it.each([
+		['Vodafone Cash', 'Bank', true], ['Vodafone Cash', 'Bank', false],
+		['Vodafone Cash', 'Cash', false], ['InstaPay', 'Bank', true], ['Card', 'Bank', false],
+	])("blocks 500 %s on 350 debt and displays no change", async (name, type, wallet) => {
+		await openDialog({ grandTotal: 350, allowPartialPayment: true, preventNonCashOverpayment: true });
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [{ ...method(name, type), is_wallet_payment: wallet }];
+		state.paymentEntries = [{ ...state.paymentMethods[0], amount: 500 }];
+		await nextTick();
+		expect(state.changeAmount).toBe(0);
+		expect(state.canComplete).toBe(false);
+		expect(submitButton().element.disabled).toBe(true);
+		expect(wrapper.text()).toContain('Non-cash payment cannot exceed the outstanding balance');
+		state.completePayment();
+		expect(wrapper.emitted('payment-completed')).toBeUndefined();
+	});
+	it.each([[200, 200, true, 50], [400, 0, false, 0]])("validates Card %i plus Cash %i", async (card, cash, valid, change) => {
+		await openDialog({ grandTotal: 350, allowPartialPayment: true, preventNonCashOverpayment: true });
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [method('Card', 'Bank'), method('Cash')];
+		state.paymentEntries = [{ ...state.paymentMethods[0], amount: card }, { ...state.paymentMethods[1], amount: cash }];
+		await nextTick();
+		expect(state.canComplete).toBe(valid);
+		expect(state.changeAmount).toBe(change);
+		state.completePayment();
+		// The dues owner closes only after accepting the server response.
+		expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).not.toBe(false);
+		expect(!!wrapper.emitted('payment-completed')).toBe(valid);
+	});
+});

@@ -848,6 +848,11 @@
 			</div>
 		</div>
 
+		<div v-if="undoItem" class="pointer-events-none relative shrink-0 min-w-0 flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl" role="status" aria-live="polite">
+			<span class="text-sm">{{ __('تم حذف الصنف') }}</span>
+			<button type="button" class="pointer-events-auto min-h-11 px-3 font-semibold text-blue-200 hover:text-white" @click="undoRemoval">{{ __('تراجع') }}</button>
+		</div>
+
 		<!-- Cart Items -->
 		<div class="flex-1 overflow-y-auto px-2 py-1 sm:p-1.5 bg-gray-50">
 			<div
@@ -1274,10 +1279,10 @@
 									</div>
 								</div>
 								<button
-									v-if="!item.is_free_item"
+									v-if="!item.is_free_item && !isPhoneLayout"
 									type="button"
 									@click.stop="removeWithUndo(item)"
-									class="hidden sm:inline-flex text-gray-400 hover:text-red-600 active:text-red-700 transition-colors flex-shrink-0 p-0.5 -m-0.5 touch-manipulation active:scale-90"
+									class="cart-line-desktop-remove hidden sm:inline-flex text-gray-400 hover:text-red-600 active:text-red-700 transition-colors flex-shrink-0 p-0.5 -m-0.5 touch-manipulation active:scale-90"
 									:aria-label="__('Remove {0}', [item.item_name])"
 									:title="__('Remove item')"
 								>
@@ -1480,9 +1485,7 @@
 											"
 										>
 											{{
-												item.uom ||
-												item.stock_uom ||
-												__("Nos", null, "UOM")
+												__(item.uom || item.stock_uom || "Nos")
 											}}
 										</button>
 										<svg
@@ -1527,7 +1530,7 @@
 														: 'text-gray-700 hover:bg-blue-50',
 												]"
 											>
-												{{ item.stock_uom || __("Nos", null, "UOM") }}
+												{{ __(item.stock_uom || "Nos") }}
 											</button>
 											<button
 												v-for="uomData in item.item_uoms"
@@ -1541,7 +1544,7 @@
 														: 'text-gray-700 hover:bg-blue-50',
 												]"
 											>
-												{{ uomData.uom }}
+												{{ __(uomData.uom) }}
 											</button>
 										</div>
 									</div>
@@ -1660,11 +1663,6 @@
 					</div>
 				</div>
 			</div>
-		</div>
-
-		<div v-if="undoItem" class="pointer-events-none fixed top-[calc(env(safe-area-inset-top)+136px)] md:top-1/2 md:-translate-y-1/2 inset-x-4 sm:inset-x-auto sm:end-6 sm:w-80 z-[200] flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl" role="status" aria-live="polite">
-			<span class="text-sm">{{ __('تم حذف الصنف') }}</span>
-			<button type="button" class="pointer-events-auto min-h-11 px-3 font-semibold text-blue-200 hover:text-white" @click="undoRemoval">{{ __('تراجع') }}</button>
 		</div>
 
 		<!-- Totals Summary -->
@@ -2976,6 +2974,7 @@ defineExpose({
 
 <style>
 @media (max-width: 639px) {
+	.cart-line-desktop-remove { display: none !important; }
 	/* Hide any externally injected desktop edit/discount pill on Row 1; phones use the compact Row 2 icon button. */
 	.cart-line-header .raff-pos-edit-line {
 		display: none !important;

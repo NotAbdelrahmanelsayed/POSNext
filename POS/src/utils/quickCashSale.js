@@ -8,6 +8,7 @@
  */
 
 import { roundCurrency } from "@/utils/currency"
+import { isCashPaymentMode } from "@/utils/paymentMode"
 
 /** Phone layout only; tablets and desktop keep the existing flow. */
 export const QUICK_SALE_MAX_WIDTH = 640
@@ -21,26 +22,10 @@ export function canStartQuickCash({ busy, isSubmitting, pendingPayment, isOfflin
 	return !busy && !isSubmitting && !pendingPayment && !isOffline
 }
 
-function lower(value) {
-	return String(value || "").toLowerCase()
-}
-
-/**
- * The drawer cash method of the profile, or null.
- *
- * The linked account type decides first: a wallet such as Vodafone Cash may
- * have Mode of Payment type "Cash" but a Bank account, and it is not drawer cash.
- * Only when the account type is unknown does the Mode of Payment type decide.
- * Among cash methods, the profile default wins.
- */
+/** Pick the default drawer cash method using the shared wallet-safe classifier. */
 export function pickCashMethod(methods) {
 	if (!Array.isArray(methods)) return null
-	const cash = methods.filter((method) => {
-		if (!method?.mode_of_payment) return false
-		const accountType = lower(method.account_type)
-		if (accountType) return accountType === "cash"
-		return lower(method.type) === "cash"
-	})
+	const cash = methods.filter((method) => method?.mode_of_payment && isCashPaymentMode(method))
 	return cash.find((method) => Number(method.default) === 1) || cash[0] || null
 }
 
@@ -123,4 +108,27 @@ export function profileDefaultCustomer(cartCustomer, profileCustomer) {
 	if (cartCustomer?.name || (typeof cartCustomer === "string" && cartCustomer)) return null
 	if (!profileCustomer) return null
 	return { name: profileCustomer, customer_name: profileCustomer }
+}
+
+/** Re-read live state after asynchronous preflight and at the actual submit. */
+export function canSubmitQuickCash(isOffline, host = window) {
+	try {
+		const guard = host.raffPosOffline || host.__RAFF_POS_OFFLINE__;
+		const pending = typeof guard?.isPendingLocalSave === "function"
+			? guard.isPendingLocalSave() : guard?.isPendingLocalSave;
+		return !isOffline && host.navigator.onLine !== false &&
+			!host.posNextManualOffline && host.posNextServerOnline !== false &&
+			!pending && !host.sessionStorage.getItem("raff:pending-local-checkout");
+	} catch {
+		return false;
+	}
+}
+
+/** Raff may install its sole-writer protection around the submit callback. */
+export async function protectQuickCashSubmit(submit, isOffline, host = window) {
+	const guardedSubmit = () => canSubmitQuickCash(isOffline(), host) ? submit() : false;
+	if (!canSubmitQuickCash(isOffline(), host)) return false;
+	const guard = host.raffPosOffline || host.__RAFF_POS_OFFLINE__;
+	return typeof guard?.protectQuickSale === "function"
+		? guard.protectQuickSale(guardedSubmit) : guardedSubmit();
 }

@@ -1,5 +1,6 @@
 <template>
 	<div
+		v-show="!mobileCartOpen"
 		class="flex flex-col bg-gray-50 overflow-x-hidden"
 		style="height: 100vh; max-height: 100vh"
 	>
@@ -270,6 +271,7 @@
 					</button>
 				</template>
 			</POSHeader>
+			<ToastSlot />
 
 			<!-- Main Content: Responsive Layout -->
 			<div
@@ -410,6 +412,7 @@
 					<!-- Right: Invoice Cart (Desktop) / Tab Content (Mobile) -->
 					<MobileCartSheet
 						ref="mobileCartSheetRef"
+						@open-change="mobileCartOpen = $event"
 						:is-desktop="uiStore.isDesktop"
 						:show-sticky-bar="!isPhoneLayout || !cartStore.itemCount || uiStore.mobileActiveTab !== 'items'"
 						:item-count="cartStore.itemCount"
@@ -1118,6 +1121,8 @@ let _posInitPromise = null;
 </script>
 
 <script setup>
+import { canSubmitQuickCash, protectQuickCashSubmit } from "@/utils/quickCashSale";
+import ToastSlot from "@/components/common/ToastSlot.vue";
 import ShiftClosingDialog from "@/components/ShiftClosingDialog.vue";
 import ShiftOpeningDialog from "@/components/ShiftOpeningDialog.vue";
 import ClearCacheOverlay from "@/components/common/ClearCacheOverlay.vue";
@@ -1261,6 +1266,7 @@ const { isRTL } = useLocale();
 const itemsSelectorRef = ref(null);
 const invoiceCartRef = ref(null);
 const mobileCartSheetRef = ref(null);
+const mobileCartOpen = ref(false);
 const offersDialogRef = ref(null);
 const containerRef = ref(null);
 const dividerRef = ref(null);
@@ -2375,9 +2381,9 @@ async function handleQuickCashSale() {
 		busy: quickSaleBusy.value,
 		isSubmitting: cartStore.isSubmitting,
 		pendingPayment: window.__RAFF_PENDING_PAYMENT__,
-		isOffline: offlineStore.isOffline,
+		isOffline: !canSubmitQuickCash(offlineStore.isOffline),
 	})) {
-		if (offlineStore.isOffline && !quickSaleBusy.value && !cartStore.isSubmitting) {
+		if (!canSubmitQuickCash(offlineStore.isOffline) && !quickSaleBusy.value && !cartStore.isSubmitting) {
 			showWarning(__("Quick cash payment requires an online connection"));
 		}
 		return;
@@ -2401,6 +2407,11 @@ async function handleQuickCashSale() {
 			log.warn("Quick cash sale: could not load payment methods", error);
 		}
 
+		if (!canSubmitQuickCash(offlineStore.isOffline)) {
+			showWarning(__("Quick cash payment requires an online connection"));
+			return;
+		}
+
 		const blocker = quickSaleBlocker({
 			itemCount: cartStore.itemCount,
 			grandTotal: cartStore.grandTotal,
@@ -2416,7 +2427,10 @@ async function handleQuickCashSale() {
 			return;
 		}
 
-		await handlePaymentCompleted(buildQuickCashPayment(cashMethod, cartStore.grandTotal), true);
+		await protectQuickCashSubmit(
+			() => handlePaymentCompleted(buildQuickCashPayment(cashMethod, cartStore.grandTotal), true),
+			() => offlineStore.isOffline,
+		);
 	} finally {
 		window.__RAFF_PENDING_PAYMENT__ = false;
 		quickSaleBusy.value = false;
@@ -2452,6 +2466,7 @@ async function handleErrorRetry() {
 }
 
 async function handlePaymentCompleted(paymentData, fromQuickCash = false) {
+	if (fromQuickCash && !canSubmitQuickCash(offlineStore.isOffline)) return;
 	if (window.__RAFF_PENDING_PAYMENT__ && !fromQuickCash) return;
 	const ownsPendingPayment = !fromQuickCash;
 	if (ownsPendingPayment) window.__RAFF_PENDING_PAYMENT__ = true;
@@ -2649,6 +2664,7 @@ async function handlePaymentCompleted(paymentData, fromQuickCash = false) {
 			// Get item codes from cart before clearing
 			const soldItemCodes = cartStore.invoiceItems.map((item) => item.item_code);
 
+			if (fromQuickCash && !canSubmitQuickCash(offlineStore.isOffline)) return;
 			const result = await cartStore.submitInvoice({
 				isCreditSale: Boolean(paymentData.is_credit_sale),
 				receivableAccount: paymentData.receivable_account || null,

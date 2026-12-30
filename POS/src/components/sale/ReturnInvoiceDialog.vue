@@ -501,7 +501,7 @@
 										<span
 											>{{
 												formatCurrency(item.price_list_rate || item.rate)
-											}} / {{ item.uom }}</span
+											}} / {{ __(item.uom) }}</span
 										>
 										<span
 											v-if="item.discount_per_unit > 0"
@@ -629,7 +629,7 @@
 													formatCurrency(
 														item.price_list_rate || item.rate
 													)
-												}} / {{ item.uom }}</span
+												}} / {{ __(item.uom) }}</span
 											>
 											<span
 												v-if="item.discount_per_unit > 0"

@@ -99,12 +99,18 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		locked.wrapper.unmount()
 	})
 
+	it("renders exactly one remove control per phone row", async () => {
+		const { wrapper } = await mountCart([line()], { isPhoneLayout: true })
+		expect(wrapper.findAll('[aria-label="Remove Item One"]')).toHaveLength(1)
+	})
+
 	it("restores a removed normal line through the cart store and recomputes from the restored line", async () => {
 		const { wrapper, cart } = await mountCart([line({ discount_percentage: 10 })], { subtotal: 180, grandTotal: 180 })
 		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")
 		expect(wrapper.get('[role="status"]').text()).toContain("تم حذف الصنف")
-		expect(wrapper.get('[role="status"]').classes()).toContain("top-[calc(env(safe-area-inset-top)+136px)]")
-		expect(wrapper.get('[role="status"]').classes()).toContain("md:top-1/2")
+		expect(wrapper.get('[role="status"]').classes()).toContain("relative")
+		expect(wrapper.get('[role="status"]').classes()).toContain("shrink-0")
+		expect(wrapper.get('[role="status"]').classes()).not.toContain("fixed")
 		expect(wrapper.get('[role="status"]').classes()).toContain("pointer-events-none")
 		expect(cart.invoiceItems).toHaveLength(0)
 		await wrapper.get('[role="status"] button').trigger("click")

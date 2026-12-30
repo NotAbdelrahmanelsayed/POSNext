@@ -516,7 +516,7 @@
 											{{ formatCurrency(loan.amount) }}
 										</td>
 										<td class="px-4 py-3 text-sm text-gray-600 text-start">
-											{{ loan.mode_of_payment }}
+											{{ __(loan.mode_of_payment) }}
 										</td>
 										<td class="px-4 py-3 text-sm text-gray-600 text-start">
 											{{ loan.remarks || __("N/A") }}
@@ -586,7 +586,7 @@
 									</div>
 									<div class="flex justify-between text-xs text-gray-500">
 										<span>{{ pe.customer }}</span>
-										<span>{{ pe.mode_of_payment }}</span>
+										<span>{{ __(pe.mode_of_payment) }}</span>
 									</div>
 								</div>
 								<div class="bg-gray-50 p-3 flex justify-between items-center">
@@ -622,7 +622,7 @@
 												{{ pe.customer }}
 											</td>
 											<td class="text-start px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-												{{ pe.mode_of_payment }}
+												{{ __(pe.mode_of_payment) }}
 											</td>
 											<td class="text-start px-6 py-4 whitespace-nowrap text-sm text-gray-500">
 												{{ formatTime(pe.posting_date) }}
@@ -727,7 +727,7 @@
 												:for="`payment-${idx}`"
 												class="text-start text-sm md:text-base font-semibold text-gray-900 cursor-pointer"
 											>
-												{{ payment.mode_of_payment }}
+												{{ __(payment.mode_of_payment) }}
 											</label>
 										</div>
 
@@ -848,7 +848,7 @@
 												<h4
 													class="text-start text-sm md:text-base font-semibold text-gray-900"
 												>
-													{{ payment.mode_of_payment }}
+													{{ __(payment.mode_of_payment) }}
 												</h4>
 												<TranslatedHTML
 													:tag="'p'"

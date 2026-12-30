@@ -1,9 +1,9 @@
 <template>
-	<Teleport to="body">
+	<Teleport :to="toastSlot || 'body'">
 		<Transition :name="isRTL ? 'toast-slide-rtl' : 'toast-slide-ltr'">
 			<div
 				v-if="showToast && toastNotification"
-				class="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+76px)] sm:inset-x-auto sm:top-[76px] sm:end-4 z-[9999] sm:max-w-md"
+				:class="['pointer-events-none', toastSlot ? 'relative w-full' : 'fixed inset-x-4 bottom-4 z-[9999] sm:max-w-md']"
 			>
 				<div
 					:class="[
@@ -75,6 +75,7 @@
 </template>
 
 <script setup>
+import { toastSlot } from "@/composables/useToastSlot";
 import { computed } from "vue";
 import { useToast } from "@/composables/useToast";
 import { useLocale } from "@/composables/useLocale";

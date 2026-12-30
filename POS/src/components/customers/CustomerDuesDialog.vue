@@ -372,7 +372,7 @@
 													<svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 														<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
 													</svg>
-													<span class="tabular-nums">{{ formatCurrency(payment.amount) }}</span> · {{ payment.mode_of_payment || payment.payment_type }}
+													<span class="tabular-nums">{{ formatCurrency(payment.amount) }}</span> · {{ __(payment.mode_of_payment || payment.payment_type) }}
 												</div>
 											</div>
 										</div>
@@ -604,6 +604,7 @@
 		:is-offline="false"
 		:allow-partial-payment="true"
 		:prevent-non-cash-overpayment="true"
+		:is-submitting="payingLump"
 		:title-suffix="lumpSumTitleSuffix"
 		@payment-completed="handleLumpSumCompleted"
 	/>
@@ -621,6 +622,7 @@
 		:is-offline="false"
 		:allow-partial-payment="true"
 		:prevent-non-cash-overpayment="true"
+		:is-submitting="payingSingle"
 		:title-suffix="selectedSingleInvoice?.name || ''"
 		@payment-completed="handleSinglePaymentCompleted"
 	/>
@@ -697,6 +699,7 @@ const show = computed({
 
 const loading = ref(false)
 const payingLump = ref(false)
+const payingSingle = ref(false)
 
 const statement = ref(null)
 const expandedInvoices = ref(new Set())
@@ -1038,6 +1041,7 @@ async function handleReturnCreated() {
 }
 
 async function handleLumpSumCompleted(paymentData) {
+	if (payingLump.value) return
 	const preparedPayment = prepareDuePayment(
 		paymentData,
 		statement.value?.summary.total_due || 0,
@@ -1055,6 +1059,7 @@ async function handleLumpSumCompleted(paymentData) {
 			pos_opening_shift: currentShift.value?.name || undefined,
 			company: props.company || undefined,
 		})
+		showLumpSumPayment.value = false
 		const count = result.allocations?.length || 0
 		const invCount = new Set(result.allocations?.map((a) => a.invoice)).size
 		showSuccess(
@@ -1065,14 +1070,14 @@ async function handleLumpSumCompleted(paymentData) {
 		await loadStatement()
 		emit("payment-completed")
 	} catch (error) {
-		showError(error.message || __("Payment failed"))
+		showError(__(error.message || "Payment failed"))
 	} finally {
 		payingLump.value = false
 	}
 }
 
 async function handleSinglePaymentCompleted(paymentData) {
-	if (!selectedSingleInvoice.value) return
+	if (payingSingle.value || !selectedSingleInvoice.value) return
 	const preparedPayment = prepareDuePayment(
 		paymentData,
 		selectedSingleInvoice.value.outstanding_amount || 0,
@@ -1081,6 +1086,7 @@ async function handleSinglePaymentCompleted(paymentData) {
 		showError(__("Non-cash payment cannot exceed the outstanding balance"))
 		return
 	}
+	payingSingle.value = true
 	try {
 		await call("pos_next.api.partial_payments.add_payment_to_partial_invoice", {
 			invoice_name: selectedSingleInvoice.value.name,
@@ -1093,7 +1099,9 @@ async function handleSinglePaymentCompleted(paymentData) {
 		await loadStatement()
 		emit("payment-completed")
 	} catch (error) {
-		showError(error.message || __("Payment failed"))
+		showError(__(error.message || "Payment failed"))
+	} finally {
+		payingSingle.value = false
 	}
 }
 

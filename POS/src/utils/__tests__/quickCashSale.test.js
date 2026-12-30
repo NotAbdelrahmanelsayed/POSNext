@@ -42,6 +42,10 @@ describe("isPhoneWidth", () => {
 })
 
 describe("pickCashMethod", () => {
+	it("rejects flagged wallets and bank types even with cash account metadata", () => {
+		expect(pickCashMethod([{ ...CASH, is_wallet_payment: true }])).toBeNull()
+		expect(pickCashMethod([{ ...CASH, type: "Bank" }])).toBeNull()
+	})
 	it("skips a default wallet whose account is a bank account", () => {
 		expect(pickCashMethod([VODAFONE, CASH, INSTAPAY])).toBe(CASH)
 	})

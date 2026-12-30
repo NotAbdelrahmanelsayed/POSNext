@@ -26,6 +26,7 @@
 						<h2 class="font-semibold">{{ __('Cart') }}</h2>
 						<button type="button" class="min-h-11 min-w-11 rounded-lg text-gray-700 hover:bg-gray-100" :aria-label="__('Close cart')" @click="close">×</button>
 					</header>
+					<ToastSlot v-if="!isDesktop && isOpen" :priority="1" />
 					<div :class="isDesktop ? 'h-full min-h-0 min-w-0 overflow-x-hidden' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain'"><slot /></div>
 				</section>
 			</div>
@@ -34,6 +35,7 @@
 </template>
 
 <script setup>
+import ToastSlot from "@/components/common/ToastSlot.vue";
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { formatCurrency } from '@/utils/currency';
 import { acquireBodyScrollLock, releaseBodyScrollLock } from './bodyScrollLock';
@@ -46,7 +48,9 @@ const props = defineProps({
 	showStickyBar: { type: Boolean, default: true },
 });
 
+const emit = defineEmits(["open-change"]);
 const isOpen = ref(false);
+watch(isOpen, (open) => emit("open-change", open), { flush: "sync" });
 const formattedTotal = computed(() => formatCurrency(props.total, props.currency));
 const ownerToken = `mobileCartSheet:${Math.random().toString(36).slice(2)}`;
 let activeToken = null;
