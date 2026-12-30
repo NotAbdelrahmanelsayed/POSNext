@@ -122,6 +122,12 @@ describe('MobileCartSheet', () => {
 		const wrapper = render({ itemCount: 1, total: 10 });
 		await wrapper.get('button[aria-label="View cart"]').trigger('click');
 		expect(document.body.style.overflow).toBe('hidden');
+		const paymentDialog = document.createElement('div');
+		paymentDialog.setAttribute('role', 'dialog');
+		paymentDialog.setAttribute('aria-modal', 'true');
+		paymentDialog.setAttribute('data-reka-dialog-content', '');
+		document.body.append(paymentDialog);
+		document.body.style.overflow = 'hidden';
 		const clearCart = vi.fn();
 		const showError = vi.fn();
 		const showSuccess = vi.fn();
@@ -153,10 +159,16 @@ describe('MobileCartSheet', () => {
 			expect(clearCart).toHaveBeenCalledOnce();
 			expect(dependencies.uiStore.showPaymentDialog).toBe(false);
 			expect(wrapper.get('button[aria-label="View cart"]').attributes('aria-expanded')).toBe('false');
+			expect(document.body.contains(paymentDialog)).toBe(true);
+			expect(document.body.style.overflow).toBe('hidden');
+			// Reka finishes unmounting after the sale handler has closed the sheet.
+			paymentDialog.remove();
+			await nextTick();
 			expect(document.body.querySelector('[role="dialog"]')).toBeNull();
 			expect(document.body.style.overflow).toBe('clip');
 			expect(simulatedHistory.backCalls).toBe(1);
 		} finally {
+			paymentDialog.remove();
 			simulatedHistory.restore();
 		}
 	});
@@ -228,6 +240,58 @@ describe('MobileCartSheet', () => {
 		await nextTick();
 		expect(document.body.style.overflow).not.toBe('hidden');
 	});
+
+	it('cancels a pending restore when a new owner acquires the lock', async () => {
+		document.body.style.overflow = 'clip';
+		const wrapper = render();
+		await wrapper.get('button[aria-label="View cart"]').trigger('click');
+		const paymentDialog = document.createElement('div');
+		paymentDialog.setAttribute('data-reka-dialog-content', '');
+		document.body.append(paymentDialog);
+		wrapper.vm.close();
+		await nextTick();
+		expect(document.body.style.overflow).toBe('hidden');
+
+		const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+		const owner = Symbol('new-lock');
+		try {
+			acquireBodyScrollLock(owner);
+			expect(disconnect).toHaveBeenCalledOnce();
+			paymentDialog.remove();
+			await nextTick();
+			expect(document.body.style.overflow).toBe('hidden');
+		} finally {
+			paymentDialog.remove();
+			releaseBodyScrollLock(owner);
+			disconnect.mockRestore();
+		}
+		expect(document.body.style.overflow).toBe('clip');
+	});
+
+	it.each(['remove', 'hide', 'style'])(
+		'restores scrolling when an external lock predates the sheet and dialogs close via %s',
+		async (closeMethod) => {
+			const paymentDialog = document.createElement('div');
+			paymentDialog.setAttribute('role', 'dialog');
+			paymentDialog.setAttribute('aria-modal', 'true');
+			document.body.append(paymentDialog);
+			document.body.style.overflow = 'hidden';
+			const wrapper = render();
+			try {
+				await wrapper.get('button[aria-label="View cart"]').trigger('click');
+				wrapper.vm.close();
+				await nextTick();
+				expect(document.body.style.overflow).toBe('hidden');
+				if (closeMethod === 'remove') paymentDialog.remove();
+				else if (closeMethod === 'hide') paymentDialog.hidden = true;
+				else paymentDialog.style.display = 'none';
+				await nextTick();
+				expect(document.body.style.overflow).toBe('');
+			} finally {
+				paymentDialog.remove();
+			}
+		},
+	);
 
 	it('ignores a retired history popstate after the sheet has reopened', async () => {
 		const simulatedHistory = simulateBrowserHistory({ deferBack: true });

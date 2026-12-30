@@ -1,18 +1,25 @@
 const owners = new Set();
 let overflowBeforeLocks = '';
+let pendingRestoreObserver = null;
+
+function disconnectPendingRestore() {
+	pendingRestoreObserver?.disconnect();
+	pendingRestoreObserver = null;
+}
 
 export function acquireBodyScrollLock(owner) {
 	if (owners.has(owner)) return;
-	if (owners.size === 0 && document.body.style.overflow !== 'hidden') {
-		overflowBeforeLocks = document.body.style.overflow;
+	if (owners.size === 0 && !pendingRestoreObserver) {
+		const overflow = document.body.style.overflow;
+		overflowBeforeLocks = overflow === 'hidden' ? '' : overflow;
 	}
+	disconnectPendingRestore();
 	owners.add(owner);
 	document.body.style.overflow = 'hidden';
 }
 
-export function releaseBodyScrollLock(owner) {
-	if (!owners.delete(owner) || owners.size > 0) return;
-	const externalDialogIsOpen = [...document.querySelectorAll(
+function externalDialogIsOpen() {
+	return [...document.querySelectorAll(
 		'dialog[open], [role="dialog"][aria-modal="true"], [data-scroll-locked], [data-reka-dialog-content], [data-vaul-drawer], .modal.show, .frappe-modal',
 	)].some((element) => {
 		if (element.closest('[data-mobile-cart-sheet]') || element.hidden) return false;
@@ -23,6 +30,29 @@ export function releaseBodyScrollLock(owner) {
 		}
 		return true;
 	});
-	if (!externalDialogIsOpen) document.body.style.overflow = overflowBeforeLocks;
+}
+
+function restoreBodyScroll() {
+	disconnectPendingRestore();
+	document.body.style.overflow = overflowBeforeLocks === 'hidden' ? '' : overflowBeforeLocks;
 	overflowBeforeLocks = '';
+}
+
+export function releaseBodyScrollLock(owner) {
+	if (!owners.delete(owner) || owners.size > 0) return;
+	if (!externalDialogIsOpen()) {
+		restoreBodyScroll();
+		return;
+	}
+	// Payment dialogs can finish unmounting after the cart sheet releases its lock.
+	// Keep the original overflow until that last external lock disappears.
+	pendingRestoreObserver = new MutationObserver(() => {
+		if (owners.size === 0 && !externalDialogIsOpen()) restoreBodyScroll();
+	});
+	pendingRestoreObserver.observe(document.documentElement, {
+		childList: true,
+		subtree: true,
+		attributes: true,
+		attributeFilter: ['open', 'hidden', 'style', 'class', 'data-scroll-locked', 'data-state', 'role', 'aria-modal'],
+	});
 }
