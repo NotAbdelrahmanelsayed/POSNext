@@ -10,10 +10,10 @@
 			</span>
 		</div>
 
-		<div class="flex items-center gap-2">
+		<div class="grid grid-cols-2 min-[400px]:flex items-center gap-2">
 			<button
 				type="button"
-				class="flex-shrink-0 flex items-center gap-1.5 min-h-[48px] px-3 rounded-xl border border-gray-300 bg-white text-gray-800 text-sm font-semibold active:bg-gray-100 whitespace-nowrap touch-manipulation"
+				class="col-span-2 flex-shrink-0 flex items-center justify-center gap-1.5 min-h-[48px] px-3 rounded-xl border border-gray-300 bg-white text-gray-800 text-sm font-semibold active:bg-gray-100 whitespace-nowrap touch-manipulation"
 				:aria-label="__('View cart with {0} items', [totalQty])"
 				@click="emit('open-cart')"
 			>
@@ -28,7 +28,7 @@
 
 			<button
 				type="button"
-				class="flex-shrink-0 min-h-[48px] px-3 rounded-xl border border-blue-600 bg-white text-blue-700 text-sm font-semibold active:bg-blue-50 disabled:opacity-60 whitespace-nowrap touch-manipulation"
+				class="min-w-0 flex-shrink-0 min-h-[48px] px-3 rounded-xl border border-blue-600 bg-white text-blue-700 text-sm font-semibold active:bg-blue-50 disabled:opacity-60 whitespace-normal min-[400px]:whitespace-nowrap touch-manipulation"
 				:disabled="busy"
 				@click="emit('pay-other')"
 			>
@@ -37,7 +37,7 @@
 
 			<button
 				type="button"
-				class="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl bg-blue-600 text-white text-sm sm:text-base font-bold shadow-sm active:bg-blue-700 disabled:opacity-60 whitespace-nowrap touch-manipulation"
+				class="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl bg-blue-600 text-white text-sm sm:text-base font-bold shadow-sm active:bg-blue-700 disabled:opacity-60 whitespace-normal min-[400px]:whitespace-nowrap touch-manipulation"
 				:disabled="busy"
 				:aria-busy="busy ? 'true' : 'false'"
 				@click="emit('pay-cash')"

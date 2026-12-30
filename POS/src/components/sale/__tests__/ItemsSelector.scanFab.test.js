@@ -151,6 +151,8 @@ describe("ItemsSelector phone camera/scan FAB", () => {
 		expect(fab.classes()).toContain("h-14");
 		expect(fab.classes()).toContain("rounded-full");
 		expect(fab.classes()).toContain("fixed");
+		expect(fab.classes()).toContain("bottom-[calc(var(--pos-footer-h,24px)+env(safe-area-inset-bottom)+76px)]");
+		expect(fab.classes()).toContain("md:bottom-[calc(1rem+env(safe-area-inset-bottom,0px))]");
 		expect(fab.element.style.right).toBe("16px");
 		expect(fab.element.style.left).toBe("auto");
 

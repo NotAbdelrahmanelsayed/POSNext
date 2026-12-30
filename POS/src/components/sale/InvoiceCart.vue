@@ -1662,7 +1662,7 @@
 			</div>
 		</div>
 
-		<div v-if="undoItem" class="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:end-6 sm:w-80 z-[200] flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl" role="status" aria-live="polite">
+		<div v-if="undoItem" class="fixed top-[calc(env(safe-area-inset-top)+56px)] md:top-auto md:bottom-4 inset-x-4 sm:inset-x-auto sm:end-6 sm:w-80 z-[200] flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl" role="status" aria-live="polite">
 			<span class="text-sm">{{ __('تم حذف الصنف') }}</span>
 			<button type="button" class="min-h-11 px-3 font-semibold text-blue-200 hover:text-white" @click="undoRemoval">{{ __('تراجع') }}</button>
 		</div>

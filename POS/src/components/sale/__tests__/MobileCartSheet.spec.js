@@ -145,6 +145,7 @@ describe('MobileCartSheet', () => {
 			cacheOfflineReceiptPayload: vi.fn(), tabAfterSale, shouldShowSuccessDialog,
 			stockStore: { refresh: async () => {} }, loadInvoiceHistoryData: async () => {},
 			showSuccess, showWarning: vi.fn(), shortInvoiceNo: (name) => name,
+			setReloadDeferred: vi.fn(),
 			__: (text) => text, log: { error: vi.fn() }, parseError: () => ({}),
 		};
 		const handler = saleSource.slice(saleSource.indexOf('async function handlePaymentCompleted('),

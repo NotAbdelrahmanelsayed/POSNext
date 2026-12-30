@@ -438,7 +438,7 @@
 		>
 			<div
 				ref="gridScrollContainer"
-				class="flex-1 overflow-y-auto p-1.5 sm:p-3"
+				class="catalog-scroll flex-1 overflow-y-auto p-1.5 sm:p-3"
 				style="min-height: 0"
 			>
 				<div
@@ -728,7 +728,7 @@
 		>
 			<div
 				ref="listScrollContainer"
-				class="flex-1 overflow-x-auto overflow-y-auto"
+				class="catalog-scroll flex-1 overflow-x-auto overflow-y-auto"
 				style="min-height: 0"
 			>
 				<table
@@ -1040,7 +1040,7 @@
 		:aria-label="__('Scan with camera')"
 		:aria-pressed="cameraScannerOpen ? 'true' : 'false'"
 		@click="toggleCameraScanner"
-		:class="['fixed z-40 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg touch-manipulation active:scale-95', cameraScannerOpen ? 'bg-green-600' : 'bg-blue-600']"
+		:class="['fixed bottom-[calc(var(--pos-footer-h,24px)+env(safe-area-inset-bottom)+76px)] md:bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-40 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg touch-manipulation active:scale-95', cameraScannerOpen ? 'bg-green-600' : 'bg-blue-600']"
 		:style="scanFabStyle"
 	>
 		<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -1130,7 +1130,6 @@ const showScanFab = computed(() => shouldShowScanFab({
 	hasLocalDialogOpen: props.hasLocalDialogOpen || showWarehouseDialog.value,
 }));
 const scanFabStyle = computed(() => ({
-	bottom: "calc(1rem + env(safe-area-inset-bottom, 0px))",
 	left: scanFabLeft.value ? "16px" : "auto",
 	right: scanFabLeft.value ? "auto" : "16px",
 }));
@@ -1837,6 +1836,14 @@ function handleClickOutside(event) {
 </script>
 
 <style scoped>
+/* Leave room to scroll the last item above the sticky cart and camera action.
+   The quick-sale bar is already a non-shrinking sibling in normal flow. */
+@media (max-width: 767px) {
+	.catalog-scroll {
+		padding-bottom: calc(var(--pos-footer-h, 24px) + env(safe-area-inset-bottom, 0px) + 152px);
+	}
+}
+
 /* Hide scrollbar for Chrome, Safari and Opera */
 .scrollbar-hide::-webkit-scrollbar {
 	display: none;
