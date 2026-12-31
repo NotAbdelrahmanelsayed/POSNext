@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { mount } from "@vue/test-utils";
+import NumberPad from "../NumberPad.vue";
+
+describe("NumberPad", () => {
+	it("replaces the selected value, including with zero, then accepts decimals", async () => {
+		const wrapper = mount(NumberPad, { props: { modelValue: 4 } });
+		await wrapper.get('[data-key="0"]').trigger("click");
+		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([0]);
+		await wrapper.get('[data-key="."]').trigger("click");
+		await wrapper.get('[data-key="5"]').trigger("click");
+		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([0.5]);
+	});
+
+	it("clears the selected value and enters zero cleanly after clearing", async () => {
+		const wrapper = mount(NumberPad, { props: { modelValue: 12 } });
+		await wrapper.get('[data-key="backspace"]').trigger("click");
+		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([0]);
+		await wrapper.get('[data-key="0"]').trigger("click");
+		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([0]);
+		await wrapper.get('[data-key="3"]').trigger("click");
+		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([3]);
+	});
+});

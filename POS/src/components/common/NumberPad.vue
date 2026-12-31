@@ -1,0 +1,48 @@
+<template>
+	<div dir="ltr" class="grid grid-cols-3 gap-2" data-testid="number-pad">
+		<button v-for="key in digits" :key="key" type="button" :data-key="key" class="min-h-[52px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press(key)">{{ key }}</button>
+		<button type="button" data-key="." class="min-h-[52px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press('.')">.</button>
+		<button type="button" data-key="0" class="min-h-[52px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press('0')">0</button>
+		<button type="button" data-key="backspace" class="min-h-[52px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="backspace">⌫</button>
+		<button type="button" data-key="done" class="col-span-3 min-h-[52px] rounded-lg bg-blue-600 active:bg-blue-700 text-lg font-bold text-white touch-manipulation select-none" @click="$emit('done')">تم</button>
+	</div>
+</template>
+
+<script setup>
+import { ref } from "vue";
+
+defineProps({ modelValue: { type: [Number, String], default: 1 } });
+const emit = defineEmits(["update:modelValue", "done"]);
+const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+const text = ref("");
+let fresh = true;
+
+function publish() {
+	const value = Number(text.value);
+	emit("update:modelValue", Number.isFinite(value) ? value : 0);
+}
+
+function press(key) {
+	if (fresh) {
+		text.value = "";
+		fresh = false;
+	}
+	if (key === ".") {
+		if (text.value.includes(".")) return;
+		text.value = text.value ? `${text.value}.` : "0.";
+	} else if (text.value.length < 10) {
+		text.value = text.value === "0" ? key : `${text.value}${key}`;
+	}
+	publish();
+}
+
+function backspace() {
+	if (fresh) {
+		text.value = "";
+		fresh = false;
+	} else {
+		text.value = text.value.slice(0, -1);
+	}
+	publish();
+}
+</script>
