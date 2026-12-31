@@ -11,7 +11,6 @@ vi.hoisted(() => {
 import ItemsSelector from "../ItemsSelector.vue";
 import { usePOSUIStore } from "@/stores/posUI";
 import { useItemSearchStore } from "@/stores/itemSearch";
-import { SCAN_FAB_LEFT_KEY } from "@/utils/phoneLayout";
 
 vi.mock("frappe-ui", () => ({
 	Button: { template: "<button><slot /></button>" },
@@ -102,7 +101,6 @@ describe("ItemsSelector phone camera/scan FAB", () => {
 	let uiStore;
 
 	beforeEach(() => {
-		localStorage.removeItem(SCAN_FAB_LEFT_KEY);
 		document.documentElement.dir = "rtl";
 		pinia = createPinia();
 		setActivePinia(pinia);
@@ -117,7 +115,6 @@ describe("ItemsSelector phone camera/scan FAB", () => {
 		uiStore?.resetAllDialogs();
 		wrapper?.unmount();
 		wrapper = null;
-		localStorage.removeItem(SCAN_FAB_LEFT_KEY);
 	});
 
 	function mountSelector(props = {}) {
@@ -153,8 +150,7 @@ describe("ItemsSelector phone camera/scan FAB", () => {
 		expect(fab.classes()).toContain("fixed");
 		expect(fab.classes()).toContain("bottom-[calc(var(--pos-footer-h,24px)+env(safe-area-inset-bottom)+76px)]");
 		expect(fab.classes()).toContain("md:bottom-[calc(1rem+env(safe-area-inset-bottom,0px))]");
-		expect(fab.element.style.right).toBe("16px");
-		expect(fab.element.style.left).toBe("auto");
+		expect(fab.classes()).toContain("right-4");
 
 		// Old far button in search bar is removed on phone
 		expect(w.find('[data-testid="desktop-barcode-scan-btn"]').exists()).toBe(false);
@@ -302,13 +298,11 @@ describe("ItemsSelector phone camera/scan FAB", () => {
 		expect(w.emitted("item-selected")).toBeUndefined();
 	});
 
-	it("places the FAB on physical left when pos-scan-fab-left is enabled (unaffected by RTL)", () => {
-		localStorage.setItem(SCAN_FAB_LEFT_KEY, "1");
+	it("keeps the FAB in a consistent right thumb position in RTL", () => {
 		const w = mountSelector();
 		const fab = w.find('button[aria-label="Scan with camera"]');
 
 		expect(fab.exists()).toBe(true);
-		expect(fab.element.style.left).toBe("16px");
-		expect(fab.element.style.right).toBe("auto");
+		expect(fab.classes()).toContain("right-4");
 	});
 });
