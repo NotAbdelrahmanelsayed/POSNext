@@ -20,6 +20,7 @@
 
 <style scoped>
 .pos-footer-component {
+	--pos-footer-h: 36px;
 	position: fixed;
 	bottom: 0;
 	left: 0;

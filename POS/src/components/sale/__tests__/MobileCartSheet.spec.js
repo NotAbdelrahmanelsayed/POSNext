@@ -70,20 +70,20 @@ afterEach(() => {
 });
 
 describe('MobileCartSheet', () => {
-	it('keeps the teleported sheet visible while hiding and restoring the background', async () => {
+	it('keeps the product page visible behind the open cart sheet', async () => {
 		const open = ref(false);
 		const wrapper = mount({
 			components: { MobileCartSheet }, setup: () => ({ open }),
-			template: `<main v-show="!open"><MobileCartSheet @open-change="open = $event"><p>Cart contents</p></MobileCartSheet></main>`,
+			template: `<main><MobileCartSheet @open-change="open = $event"><p>Cart contents</p></MobileCartSheet></main>`,
 		}, { attachTo: document.body, global: { mocks: { __: (text) => text } } });
 		mounted.push(wrapper);
 		await wrapper.get('button[aria-label="View cart"]').trigger('click');
-		expect(wrapper.element.style.display).toBe('none');
+		expect(wrapper.element.style.display).not.toBe('none');
 		expect(document.body.querySelector('section[role="dialog"]').textContent).toContain('Cart contents');
 		document.body.querySelector('section button[aria-label="Close cart"]').click();
 		await nextTick();
 		expect(wrapper.element.style.display).not.toBe('none');
-		expect(saleSource).toContain('v-show="!mobileCartOpen"');
+		expect(saleSource).not.toContain('v-show="!mobileCartOpen"');
 	});
 	it.each([
 		[0, 0],

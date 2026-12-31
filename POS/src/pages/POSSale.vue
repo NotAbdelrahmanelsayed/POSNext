@@ -1,6 +1,5 @@
 <template>
 	<div
-		v-show="!mobileCartOpen"
 		class="flex min-h-0 flex-col bg-gray-50 overflow-x-hidden overflow-y-hidden"
 		style="height: 100vh; max-height: 100vh"
 	>
