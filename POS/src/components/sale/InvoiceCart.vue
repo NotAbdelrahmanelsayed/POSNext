@@ -2230,15 +2230,18 @@ function undoIdentity() {
 	]);
 }
 
-const quantityPadItemCode = ref(null);
+const quantityPadItemIdentity = ref(null);
 const quantityPadValue = ref(1);
+function getQuantityPadIdentity(item) {
+	return item ? JSON.stringify([item.item_code, item.uom]) : null;
+}
 const quantityPadItem = computed(() =>
-	props.items.find((row) => row.item_code === quantityPadItemCode.value) || null,
+	props.items.find((row) => getQuantityPadIdentity(row) === quantityPadItemIdentity.value) || null,
 );
 
 watch(
 	() => {
-		const item = props.items.find((row) => row.item_code === quantityPadItemCode.value);
+		const item = props.items.find((row) => getQuantityPadIdentity(row) === quantityPadItemIdentity.value);
 		return item?.quantity;
 	},
 	(quantity) => {
@@ -2248,14 +2251,17 @@ watch(
 
 function openQuantityPad(item) {
 	if (item.is_resolved_barcode) return;
-	quantityPadItemCode.value = item.item_code;
+	quantityPadItemIdentity.value = getQuantityPadIdentity(item);
 	quantityPadValue.value = item.quantity;
 }
 
 function applyQuantityPad(item) {
 	updateQuantity(item, quantityPadValue.value);
-	quantityPadItemCode.value = null;
+	quantityPadItemIdentity.value = null;
 }
+watch(() => props.cartVisible, (visible) => {
+	if (!visible) quantityPadItemIdentity.value = null;
+});
 const undoIdentitySnapshot = ref(null);
 watch(undoIdentity, clearUndo);
 watch(() => cartStore.isSubmitting, (submitting) => { if (submitting) clearUndo(); });

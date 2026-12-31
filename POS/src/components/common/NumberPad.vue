@@ -1,6 +1,6 @@
 <template>
 	<div dir="ltr" data-testid="number-pad">
-		<output class="mb-1 block rounded bg-gray-50 px-2 text-center text-lg font-semibold text-gray-900" data-testid="number-pad-value">{{ text }}</output>
+		<output class="mb-2 flex min-h-12 items-center justify-center rounded bg-gray-50 px-3 py-2 text-center text-xl font-bold leading-7 text-gray-900" data-testid="number-pad-value">{{ text }}</output>
 		<div class="grid grid-cols-3 gap-2">
 			<button v-for="key in digits" :key="key" type="button" :data-key="key" class="min-h-[48px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press(key)">{{ key }}</button>
 			<button v-if="showDecimal" type="button" data-key="." class="min-h-[48px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press('.')">.</button>

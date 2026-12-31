@@ -20,13 +20,12 @@
 
 <style scoped>
 .pos-footer-component {
-	--pos-footer-h: 36px;
 	position: fixed;
 	bottom: 0;
 	left: 0;
 	right: 0;
 	width: 100%;
-	padding: 10px 20px;
+	padding: 10px 20px calc(10px + env(safe-area-inset-bottom, 0px));
 	background-color: #f8f9fa;
 	border-top: 1px solid #e0e0e0;
 	text-align: center;

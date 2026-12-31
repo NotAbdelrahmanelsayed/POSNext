@@ -26,11 +26,11 @@ export function resolveToastDuration(type = "success", options = {}, isPhone = i
 	if (typeof options?.duration === "number" && options.duration > 0) {
 		return options.duration;
 	}
-	if (isPhone && type === "success") {
-		return PHONE_SUCCESS_DURATION;
-	}
 	if (options?.action) {
 		return TOAST_ACTION_DURATION;
+	}
+	if (isPhone && type === "success") {
+		return PHONE_SUCCESS_DURATION;
 	}
 	return TOAST_DURATION;
 }

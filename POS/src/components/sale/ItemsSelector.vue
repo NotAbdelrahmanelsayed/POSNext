@@ -632,7 +632,7 @@
 			</div>
 
 			<!-- Pagination Controls for Grid View -->
-			<div v-if="totalPages > 1" class="px-2 sm:px-3 py-2 bg-white border-t border-gray-200">
+			<div v-if="totalPages > 1" class="px-2 sm:px-3 py-2 max-sm:pb-[calc(var(--pos-footer-h,36px)+env(safe-area-inset-bottom,0px)+6rem)] bg-white border-t border-gray-200">
 				<div class="flex flex-col sm:flex-row items-center justify-between gap-2">
 					<div class="text-[10px] sm:text-xs text-gray-600 order-2 sm:order-1">
 						{{
@@ -943,7 +943,7 @@
 			</div>
 
 			<!-- Pagination Controls for List View -->
-			<div v-if="totalPages > 1" class="px-2 sm:px-3 py-2 bg-white border-t border-gray-200">
+			<div v-if="totalPages > 1" class="px-2 sm:px-3 py-2 max-sm:pb-[calc(var(--pos-footer-h,36px)+env(safe-area-inset-bottom,0px)+6rem)] bg-white border-t border-gray-200">
 				<div class="flex flex-col sm:flex-row items-center justify-between gap-2">
 					<div class="text-[10px] sm:text-xs text-gray-600 order-2 sm:order-1">
 						{{
