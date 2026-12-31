@@ -18,14 +18,14 @@ vi.mock("@/utils/printEod", () => ({ printEODReport: vi.fn() }));
 
 let wrapper;
 const translate = (text, args) => text.replace(/\{(\d+)\}/g, (_, i) => args?.[i] ?? "");
-async function open(returnsTotal, salesTotal = 200) {
+async function open(returnsTotal, salesTotal = 200, reconciliation = []) {
 	vi.stubGlobal("__", translate);
 	setActivePinia(createPinia());
 	mocks.load.mockResolvedValue({
 		returns_total: returnsTotal, returns_count: 1, sales_total: salesTotal, grand_total: 100,
 		pos_transactions: [{ pos_invoice: "RETURN-1", is_return: 1, grand_total: -100, customer: "Customer" }],
 		pos_payments: [{ payment_entry: "COLLECTION-1", paid_amount: 20, mode_of_payment: "Cash" }],
-		collections_count: 1, collections_total: 20, payment_reconciliation: [],
+		collections_count: 1, collections_total: 20, payment_reconciliation: reconciliation,
 	});
 	wrapper = mount(ShiftClosingDialog, {
 		props: { modelValue: false, openingShift: "SHIFT-1" },
@@ -37,6 +37,29 @@ async function open(returnsTotal, salesTotal = 200) {
 afterEach(() => { wrapper?.unmount(); vi.unstubAllGlobals(); });
 
 describe("closing shift returns", () => {
+	it("names an uncounted active method and keeps an unused method at zero", async () => {
+		await open(0, 0, [
+			{ mode_of_payment: "نقدي", opening_amount: 0, expected_amount: 0, closing_amount: 0 },
+			{ mode_of_payment: "Wallet", opening_amount: 0, expected_amount: 0, closing_amount: 0, has_movement: true },
+			{ mode_of_payment: "Unused", opening_amount: 0, expected_amount: 0, closing_amount: 0 },
+		])
+		const state = wrapper.vm.$.setupState
+		expect(state.paymentRowGroups.primary.map(row => row.mode_of_payment)).toContain("Wallet")
+		expect(state.paymentRowGroups.others.map(row => row.mode_of_payment)).toContain("Unused")
+		expect(state.missingAmountMessage).toContain("نقدي")
+		expect(state.canSubmit).toBe(false)
+		expect(wrapper.text()).not.toContain("✓ Balanced")
+		const rows = state.closingData.payment_reconciliation
+		rows[0].closing_amount = 10
+		rows[0]._touched = true
+		await flushPromises()
+		expect(state.missingAmountMessage).toContain("Wallet")
+		rows[1].closing_amount = 0
+		rows[1]._touched = true
+		await flushPromises()
+		expect(state.canSubmit).toBe(true)
+		expect(rows[2].closing_amount).toBe(0)
+	})
 	it.each([-100, 100, "-100", "100"])("renders return total %s with exactly one minus", async total => {
 		await open(total);
 		const card = wrapper.findAll("div").find(node => node.classes().includes("bg-red-50") && node.classes().includes("border-red-200"));
