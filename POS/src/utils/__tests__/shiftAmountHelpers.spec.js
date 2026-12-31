@@ -93,12 +93,20 @@ describe("shift amount helpers", () => {
 		expect(canSubmitClosingAmounts([row])).toBe(false)
 	})
 
-	it("uses the Cash name fallback when the drawer flag is missing", () => {
+	it.each(["نقدي", "Cash"])("requires a count for idle %s when the drawer flag is null", (mode) => {
 		const [row] = initializeClosingPayments([
-			{ mode_of_payment: "Cash", opening_amount: 0, expected_amount: 0, closing_amount: 0 },
+			{ mode_of_payment: mode, is_cash_drawer: null, opening_amount: 0, expected_amount: 0, closing_amount: 0 },
 		])
 		expect(row).toMatchObject({ closing_amount: "", _touched: false })
 		expect(canSubmitClosingAmounts([row])).toBe(false)
+	})
+
+	it("accepts an idle Vodafone Cash wallet at zero when drawer flag is null", () => {
+		const [row] = initializeClosingPayments([
+			{ mode_of_payment: "Vodafone Cash", is_cash_drawer: null, opening_amount: 0, expected_amount: 0, closing_amount: 0 },
+		])
+		expect(row).toMatchObject({ closing_amount: 0, _touched: true })
+		expect(canSubmitClosingAmounts([row])).toBe(true)
 	})
 
 	it.each([

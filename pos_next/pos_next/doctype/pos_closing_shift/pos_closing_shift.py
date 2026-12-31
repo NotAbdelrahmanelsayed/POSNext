@@ -397,8 +397,19 @@ def get_payments_entries(pos_opening_shift):
 
 def _get_cash_mode_of_payment(pos_profile):
 	"""Get the cash mode of payment for a POS profile."""
-	cash_mode = frappe.get_value("POS Profile", pos_profile, "posa_cash_mode_of_payment")
-	return cash_mode or "Cash"
+	return _get_configured_cash_mode_of_payment(pos_profile) or "Cash"
+
+
+def _get_configured_cash_mode_of_payment(pos_profile):
+	"""Return the profile setting without applying the internal Cash default."""
+	return frappe.get_value("POS Profile", pos_profile, "posa_cash_mode_of_payment")
+
+
+def _is_cash_drawer_mode(mode_of_payment, configured_cash_mode):
+	"""Only label a row when the profile explicitly identifies its cash drawer."""
+	if not configured_cash_mode:
+		return None
+	return mode_of_payment == configured_cash_mode
 
 
 def _aggregate_payment(payments, mode_of_payment, amount, opening_amount=0):
@@ -560,7 +571,8 @@ def make_closing_shift_from_opening(opening_shift):
 	)
 
 	company_currency = frappe.get_cached_value("Company", closing_shift.company, "default_currency")
-	cash_mode = _get_cash_mode_of_payment(opening_shift.get("pos_profile"))
+	configured_cash_mode = _get_configured_cash_mode_of_payment(opening_shift.get("pos_profile"))
+	cash_mode = configured_cash_mode or "Cash"
 
 	# Initialize collections
 	payments = []
@@ -706,7 +718,7 @@ def make_closing_shift_from_opening(opening_shift):
 	result = closing_shift.as_dict()
 	for payment in result.get("payment_reconciliation", []):
 		payment["payment_type"] = mode_types.get(payment.get("mode_of_payment"))
-		payment["is_cash_drawer"] = payment.get("mode_of_payment") == cash_mode
+		payment["is_cash_drawer"] = _is_cash_drawer_mode(payment.get("mode_of_payment"), configured_cash_mode)
 		payment["has_movement"] = payment.get("mode_of_payment") in activity_modes
 	result.update(
 		{

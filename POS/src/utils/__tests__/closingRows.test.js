@@ -34,6 +34,9 @@ describe("splitPaymentRows", () => {
 		expect(isCashDrawer(r("Custom till", { is_cash_drawer: true }))).toBe(true);
 		expect(isCashDrawer(r("Custom till", { is_cash_drawer: 1 }))).toBe(true);
 		expect(isCashDrawer(r("Cash"))).toBe(true);
+		expect(isCashDrawer(r("نقدي", { is_cash_drawer: null }))).toBe(true);
+		expect(isCashDrawer(r("Cash", { is_cash_drawer: null }))).toBe(true);
+		expect(isCashDrawer(r("Vodafone Cash", { is_cash_drawer: null }))).toBe(false);
 	});
 	it("groups an explicitly non-drawer Cash method with other idle methods", () => {
 		const { primary, others } = splitPaymentRows([
