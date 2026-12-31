@@ -102,6 +102,14 @@ describe('MobileCartSheet', () => {
 		expect(document.body.querySelector('[role="dialog"] [data-testid="cart-content"]')).not.toBeNull();
 	});
 
+	it('keeps the mobile cart sheet within the viewport above the shared footer', async () => {
+		const wrapper = render();
+		await wrapper.get('button[aria-label="View cart"]').trigger('click');
+		const sheet = document.body.querySelector('[data-mobile-cart-sheet]');
+		expect(sheet.className).toContain('h-[calc(100dvh_-_var(--pos-footer-h,24px))]');
+		expect(sheet.className).toContain('max-h-[calc(100dvh_-_var(--pos-footer-h,24px))]');
+	});
+
 	it('closes from the close control, backdrop, and Escape', async () => {
 		const wrapper = render();
 		await wrapper.get('button[aria-label="View cart"]').trigger('click');
