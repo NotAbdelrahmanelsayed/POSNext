@@ -8,7 +8,10 @@ export function isCashMethod(name) {
 }
 
 export function isCashDrawer(row) {
-	return row.is_cash_drawer === true || isCashMethod(row.mode_of_payment);
+	if (row.is_cash_drawer !== undefined && row.is_cash_drawer !== null) {
+		return row.is_cash_drawer === true || row.is_cash_drawer === 1;
+	}
+	return isCashMethod(row.mode_of_payment);
 }
 
 function num(v) {

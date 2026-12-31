@@ -77,6 +77,30 @@ describe("shift amount helpers", () => {
 		expect(row).toMatchObject({ closing_amount: "", _touched: false })
 	})
 
+	it("auto-confirms zero for an idle Cash-named method explicitly marked as non-drawer", () => {
+		const [row] = initializeClosingPayments([
+			{ mode_of_payment: "Cash", is_cash_drawer: false, opening_amount: 0, expected_amount: 0, closing_amount: 0 },
+		])
+		expect(row).toMatchObject({ closing_amount: 0, _touched: true })
+		expect(canSubmitClosingAmounts([row])).toBe(true)
+	})
+
+	it("requires a typed count for a used Cash-named method explicitly marked as non-drawer", () => {
+		const [row] = initializeClosingPayments([
+			{ mode_of_payment: "Cash", is_cash_drawer: false, expected_amount: 10, closing_amount: 0 },
+		])
+		expect(row).toMatchObject({ closing_amount: "", _touched: false })
+		expect(canSubmitClosingAmounts([row])).toBe(false)
+	})
+
+	it("uses the Cash name fallback when the drawer flag is missing", () => {
+		const [row] = initializeClosingPayments([
+			{ mode_of_payment: "Cash", opening_amount: 0, expected_amount: 0, closing_amount: 0 },
+		])
+		expect(row).toMatchObject({ closing_amount: "", _touched: false })
+		expect(canSubmitClosingAmounts([row])).toBe(false)
+	})
+
 	it.each([
 		["expected amount", { expected_amount: 50 }],
 		["opening amount", { opening_amount: 25 }],

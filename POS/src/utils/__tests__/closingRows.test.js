@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitPaymentRows, isCashMethod } from "../closingRows";
+import { splitPaymentRows, isCashDrawer, isCashMethod } from "../closingRows";
 
 const r = (m, o = {}) => ({ mode_of_payment: m, expected_amount: 0, opening_amount: 0, ...o });
 
@@ -27,5 +27,20 @@ describe("splitPaymentRows", () => {
 	it("does not treat wallets named cash as the cash drawer", () => {
 		expect(isCashMethod("Vodafone Cash")).toBe(false);
 		expect(isCashMethod("نقدي")).toBe(true);
+	});
+	it("obeys an explicit drawer flag and uses the name only when the flag is missing", () => {
+		expect(isCashDrawer(r("Cash", { is_cash_drawer: false }))).toBe(false);
+		expect(isCashDrawer(r("Cash", { is_cash_drawer: 0 }))).toBe(false);
+		expect(isCashDrawer(r("Custom till", { is_cash_drawer: true }))).toBe(true);
+		expect(isCashDrawer(r("Custom till", { is_cash_drawer: 1 }))).toBe(true);
+		expect(isCashDrawer(r("Cash"))).toBe(true);
+	});
+	it("groups an explicitly non-drawer Cash method with other idle methods", () => {
+		const { primary, others } = splitPaymentRows([
+			r("Till", { is_cash_drawer: true }),
+			r("Cash", { is_cash_drawer: false }),
+		]);
+		expect(primary.map((x) => x.mode_of_payment)).toEqual(["Till"]);
+		expect(others.map((x) => x.mode_of_payment)).toEqual(["Cash"]);
 	});
 });
