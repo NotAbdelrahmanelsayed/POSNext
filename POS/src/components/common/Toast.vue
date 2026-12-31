@@ -3,11 +3,14 @@
 		<Transition :name="isRTL ? 'toast-slide-rtl' : 'toast-slide-ltr'">
 			<div
 				v-if="showToast && toastNotification"
-				:class="['pointer-events-none', toastSlot ? 'relative w-full' : 'fixed inset-x-4 bottom-4 z-[9999] sm:max-w-md']"
+				class="pointer-events-none fixed inset-x-3 bottom-[calc(var(--pos-footer-h,24px)+env(safe-area-inset-bottom)+52px)] z-[9999] sm:bottom-4 sm:start-4 sm:end-auto sm:max-w-md"
 			>
 				<div
+					@pointerdown="startSwipe"
+					@pointerup="finishSwipe"
+					@pointercancel="cancelSwipe"
 					:class="[
-						'pointer-events-auto rounded-lg shadow-xl flex',
+					'pointer-events-auto rounded-lg shadow-xl flex',
 						isCompactSuccess
 							? 'px-3 py-2 min-h-[44px] items-center gap-2 sm:p-4 sm:min-h-0 sm:items-start sm:gap-3'
 							: 'p-4 items-start gap-3',
@@ -47,7 +50,7 @@
 								type="button"
 								@click="handleActionClick"
 								:class="[
-									'inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md text-xs font-semibold transition-colors touch-manipulation',
+								'pointer-events-auto inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md text-xs font-semibold transition-colors touch-manipulation',
 									toastStyles.actionClass,
 								]"
 							>
@@ -60,7 +63,7 @@
 						@click="hideToast"
 						:aria-label="__('Close')"
 						:class="[
-							'flex-shrink-0 flex items-center justify-center',
+						'pointer-events-auto flex-shrink-0 flex items-center justify-center',
 							isCompactSuccess
 								? 'w-11 h-11 -my-2 -me-2 sm:w-auto sm:h-auto sm:m-0'
 								: 'w-11 h-11 sm:w-auto sm:h-auto -m-2.5 sm:m-0',
@@ -84,6 +87,24 @@ import { FeatherIcon } from "frappe-ui";
 
 const { toastNotification, showToast, hideToast } = useToast();
 const { isRTL } = useLocale();
+let swipeStart = null;
+
+function startSwipe(event) {
+	if (event.target.closest('button')) return;
+	swipeStart = { x: event.clientX, y: event.clientY };
+}
+
+function finishSwipe(event) {
+	if (!swipeStart) return;
+	const dx = event.clientX - swipeStart.x;
+	const dy = event.clientY - swipeStart.y;
+	swipeStart = null;
+	if (Math.abs(dx) >= 48 || dy <= -48) hideToast();
+}
+
+function cancelSwipe() {
+	swipeStart = null;
+}
 
 // Toast type to style mapping
 const TOAST_TYPE_STYLES = {
@@ -151,7 +172,7 @@ function handleActionClick() {
 .toast-slide-ltr-leave-active,
 .toast-slide-rtl-enter-active,
 .toast-slide-rtl-leave-active {
-	transition: all 0.3s ease;
+	transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 /* LTR: slide from right (end side) */
@@ -166,5 +187,14 @@ function handleActionClick() {
 .toast-slide-rtl-leave-to {
 	opacity: 0;
 	transform: translateX(-100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.toast-slide-ltr-enter-active,
+	.toast-slide-ltr-leave-active,
+	.toast-slide-rtl-enter-active,
+	.toast-slide-rtl-leave-active {
+		transition: none;
+	}
 }
 </style>

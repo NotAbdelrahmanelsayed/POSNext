@@ -28,7 +28,8 @@ describe("phoneToast", () => {
 
 	it("preserves action duration and explicit caller duration overrides", () => {
 		const action = { label: "Print", onClick: () => {} };
-		expect(resolveToastDuration("success", { action }, true)).toBe(TOAST_ACTION_DURATION);
+		expect(resolveToastDuration("success", { action }, true)).toBe(PHONE_SUCCESS_DURATION);
+		expect(resolveToastDuration("info", { action }, true)).toBe(TOAST_ACTION_DURATION);
 		expect(resolveToastDuration("success", { duration: 1500 }, true)).toBe(1500);
 	});
 
