@@ -1267,6 +1267,14 @@
 											])
 										}}
 									</div>
+									<button
+										v-if="canQuickDiscount(item)"
+										type="button"
+										@click.stop="toggleQuickDiscount(item)"
+										class="min-h-11 min-w-11 shrink-0 rounded-md border border-gray-200 px-2 text-sm text-blue-700 hover:bg-blue-50 touch-manipulation"
+										:aria-label="__('تعديل الخصم')"
+										:aria-expanded="quickDiscountKey === `${item.item_code}-${item.uom}`"
+									>{{ __('خصم') }}</button>
 								</div>
 								<!-- Phone-only Line Total on Row 1 -->
 								<div class="sm:hidden text-end flex-shrink-0">
@@ -1620,9 +1628,8 @@
 								</div>
 							</div>
 
-							<div v-if="canQuickDiscount(item)" class="mt-1 flex flex-wrap items-center gap-2" @click.stop>
-								<button type="button" @click="toggleQuickDiscount(item)" class="min-h-11 min-w-11 rounded-md border border-gray-200 px-2 text-sm text-blue-700 hover:bg-blue-50 touch-manipulation" :aria-label="__('تعديل الخصم')" :aria-expanded="quickDiscountKey === `${item.item_code}-${item.uom}`">{{ __('خصم') }}</button>
-								<div v-if="quickDiscountKey === `${item.item_code}-${item.uom}`" class="flex w-full min-w-0 flex-col gap-1">
+							<div v-if="quickDiscountKey === `${item.item_code}-${item.uom}`" class="mt-1 flex flex-wrap items-center gap-2" @click.stop>
+								<div class="flex w-full min-w-0 flex-col gap-1">
 									<div class="flex min-w-0 items-center gap-2">
 										<select v-model="quickDiscountType" class="min-h-11 w-20 shrink-0 rounded-md border border-gray-300 bg-white px-2 text-sm" :aria-label="__('نوع الخصم')"><option value="percentage">%</option><option value="amount">{{ __('مبلغ') }}</option></select>
 										<input v-model.number="quickDiscountValue" type="number" min="0" :max="quickDiscountType === 'percentage' ? 100 : undefined" step="0.01" inputmode="decimal" class="min-h-11 min-w-0 flex-1 rounded-md border border-gray-300 px-3 text-sm" :aria-label="__('قيمة الخصم')" @keydown.enter="applyQuickDiscount(item)" />
