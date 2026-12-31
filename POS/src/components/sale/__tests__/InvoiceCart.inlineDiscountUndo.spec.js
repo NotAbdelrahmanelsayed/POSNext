@@ -193,6 +193,40 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		wrapper.unmount()
 	})
 
+	it("edits the selected quantity when one item has two units", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ quantity: 2 }),
+			line({ uom: "Box", quantity: 5, rate: 600, price_list_rate: 600, amount: 3000 }),
+		], { isPhoneLayout: true })
+
+		const quantityInputs = wrapper.findAll('[aria-label="Quantity"]')
+		await quantityInputs[1].trigger("click")
+		await wrapper.get('[data-key="7"]').trigger("click")
+		await wrapper.get('[data-key="done"]').trigger("click")
+
+		expect(cart.invoiceItems.map(({ uom, quantity }) => ({ uom, quantity }))).toEqual([
+			{ uom: "Nos", quantity: 2 },
+			{ uom: "Box", quantity: 7 },
+		])
+		wrapper.unmount()
+	})
+
+	it("drops unfinished phone quantity entry when the cart sheet closes", async () => {
+		const { root, wrapper, sheet } = await mountCart([line()], {}, true)
+		sheet.vm.open()
+		await flushPromises()
+		await wrapper.get('[aria-label="Quantity"]').trigger("click")
+		await wrapper.get('[data-key="9"]').trigger("click")
+		expect(wrapper.get('[data-testid="number-pad-value"]').text()).toBe("9")
+
+		sheet.vm.close()
+		await flushPromises()
+		sheet.vm.open()
+		await flushPromises()
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(false)
+		root.unmount()
+	})
+
 	it("restores a removed normal line through the cart store and recomputes from the restored line", async () => {
 		const { wrapper, cart } = await mountCart([line({ discount_percentage: 10 })], { subtotal: 180, grandTotal: 180 })
 		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")
