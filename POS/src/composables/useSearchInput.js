@@ -101,7 +101,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// Name search prefers the first in-stock hit (exact barcode keeps priority).
 			const firstResult = pickAutoAddItem(itemStore.filteredItems, barcode);
 			if (!scannerEnabled.value && firstResult && itemStore.searchTerm) {
-				if (barcodeLike) playScanFeedback(true);
+				if (isBarcodeLike(barcode)) playScanFeedback(true);
 				onItemFound(firstResult, autoAddEnabled.value, barcode);
 				clearSearchAndResetInput();
 				focusSearchInput();

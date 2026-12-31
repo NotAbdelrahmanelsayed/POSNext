@@ -1,7 +1,7 @@
 <template>
 	<div dir="ltr" class="grid grid-cols-3 gap-2" data-testid="number-pad">
 		<button v-for="key in digits" :key="key" type="button" :data-key="key" class="min-h-[52px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press(key)">{{ key }}</button>
-		<button type="button" data-key="." class="min-h-[52px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press('.')">.</button>
+		<button v-if="showDecimal" type="button" data-key="." class="min-h-[52px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press('.')">.</button>
 		<button type="button" data-key="0" class="min-h-[52px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press('0')">0</button>
 		<button type="button" data-key="backspace" class="min-h-[52px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="backspace">⌫</button>
 		<button type="button" data-key="done" class="col-span-3 min-h-[52px] rounded-lg bg-blue-600 active:bg-blue-700 text-lg font-bold text-white touch-manipulation select-none" @click="$emit('done')">تم</button>
@@ -9,20 +9,39 @@
 </template>
 
 <script setup>
-import { ref } from "vue";
+import { ref, watch } from "vue";
 
-defineProps({ modelValue: { type: [Number, String], default: 1 } });
+const props = defineProps({
+	modelValue: { type: [Number, String], default: 1 },
+	showDecimal: { type: Boolean, default: true },
+});
 const emit = defineEmits(["update:modelValue", "done"]);
 const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
-const text = ref("");
+const text = ref(String(props.modelValue ?? ""));
 let fresh = true;
+let lastEmittedValue;
+
+watch(() => props.modelValue, (value) => {
+	const numeric = Number(value);
+	if (lastEmittedValue !== undefined && numeric === lastEmittedValue) {
+		lastEmittedValue = undefined;
+		return;
+	}
+	text.value = String(value ?? "");
+	fresh = true;
+});
 
 function publish() {
 	const value = Number(text.value);
-	emit("update:modelValue", Number.isFinite(value) ? value : 0);
+	lastEmittedValue = Number.isFinite(value) ? value : 0;
+	emit("update:modelValue", lastEmittedValue);
 }
 
 function press(key) {
+	key = String(key).replace(/[٠-٩۰-۹]/g, (digit) => {
+		const code = digit.charCodeAt(0);
+		return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+	});
 	if (fresh) {
 		text.value = "";
 		fresh = false;

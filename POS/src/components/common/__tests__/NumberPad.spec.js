@@ -21,4 +21,12 @@ describe("NumberPad", () => {
 		await wrapper.get('[data-key="3"]').trigger("click");
 		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([3]);
 	});
+
+	it("starts each digit sequence from a changed model value", async () => {
+		const wrapper = mount(NumberPad, { props: { modelValue: 4 } });
+		await wrapper.get('[data-key="4"]').trigger("click");
+		await wrapper.setProps({ modelValue: 5 });
+		await wrapper.get('[data-key="2"]').trigger("click");
+		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([2]);
+	});
 });

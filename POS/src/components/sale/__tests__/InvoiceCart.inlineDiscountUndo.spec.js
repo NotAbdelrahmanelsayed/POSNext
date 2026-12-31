@@ -145,6 +145,18 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		wrapper.unmount()
 	})
 
+	it("opens the quantity pad from a phone cart row and preserves fractional input", async () => {
+		const { wrapper } = await mountCart([line()], { isPhoneLayout: true })
+		await wrapper.get('[aria-label="Quantity"]').trigger("click")
+		expect(wrapper.get('[data-testid="number-pad"]').exists()).toBe(true)
+		await wrapper.get('[data-key="0"]').trigger("click")
+		await wrapper.get('[data-key="."]').trigger("click")
+		await wrapper.get('[data-key="5"]').trigger("click")
+		await wrapper.get('[data-key="done"]').trigger("click")
+		expect(wrapper.emitted("update-quantity")).toContainEqual(["ITEM-1", 0.5, "Nos"])
+		wrapper.unmount()
+	})
+
 	it("restores a removed normal line through the cart store and recomputes from the restored line", async () => {
 		const { wrapper, cart } = await mountCart([line({ discount_percentage: 10 })], { subtotal: 180, grandTotal: 180 })
 		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")

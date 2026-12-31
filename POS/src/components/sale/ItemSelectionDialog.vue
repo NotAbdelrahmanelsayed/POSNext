@@ -217,7 +217,7 @@
 						</div>
 
 						<!-- Quick Quantity Buttons -->
-						<NumberPad v-if="keypadOn" v-model="quantity" class="mt-3" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" class="mt-3" @done="onKeypadDone" />
 						<div class="flex gap-2 mt-3">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -302,7 +302,7 @@
 								style="flex: 0 0 40px;"
 							>+</button>
 						</div>
-						<NumberPad v-if="keypadOn" v-model="quantity" class="mt-3" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" class="mt-3" @done="onKeypadDone" />
 						<div class="flex gap-2 mt-3">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -360,7 +360,7 @@
 								style="flex: 0 0 40px;"
 							>+</button>
 						</div>
-						<NumberPad v-if="keypadOn" v-model="quantity" class="mt-3" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" class="mt-3" @done="onKeypadDone" />
 						<div class="flex gap-2 mt-3">
 							<button
 								v-for="qty in [1, 5, 10, 20]"

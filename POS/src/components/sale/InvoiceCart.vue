@@ -1401,14 +1401,15 @@
 											</svg>
 										</button>
 										<input
-											:value="formatQuantity(item.quantity)"
-											@click.stop
+							:value="formatQuantity(item.quantity)"
+										@click.stop="isPhoneLayout ? openQuantityPad(item) : null"
 											@focus="$event.target.select()"
 											@input="updateQuantity(item, $event.target.value)"
 											@blur="handleQuantityBlur(item)"
 											@keydown.enter="$event.target.blur()"
-											type="text"
-											inputmode="decimal"
+							type="text"
+										:inputmode="isPhoneLayout ? 'none' : 'decimal'"
+										:readonly="isPhoneLayout"
 											:disabled="item.is_resolved_barcode"
 											:class="[
 												'w-12 min-w-[48px] sm:w-20 sm:min-w-0 h-11 sm:h-7 text-center border-0 text-sm font-bold focus:outline-none',
@@ -1454,9 +1455,16 @@
 												/>
 											</svg>
 										</button>
-									</div>
+						</div>
+						<div
+							v-if="quantityPadItemCode === item.item_code"
+							class="mt-2 w-full"
+							@click.stop
+						>
+							<NumberPad v-model="quantityPadValue" @done="applyQuantityPad(item)" />
+						</div>
 
-									<!-- UOM Selector Dropdown (on phones, shown only when item has >1 unit) -->
+						<!-- UOM Selector Dropdown (on phones, shown only when item has >1 unit) -->
 									<div
 										class="relative group/uom flex-shrink-0"
 										:class="{ 'max-sm:hidden': !hasMultipleUoms(item) }"
@@ -1894,6 +1902,7 @@ import { isDefaultCustomer } from "@/utils/defaultCustomer"
 import { formatSerialNumbers } from "@/utils/imei"
 import { manualDiscountError } from "@/utils/manualDiscount"
 import EditItemDialog from "./EditItemDialog.vue"
+import NumberPad from "../common/NumberPad.vue"
 
 /**
  * ============================================================================
@@ -2214,6 +2223,20 @@ function undoIdentity() {
 		cartStore.posOpeningShift || null,
 		cartStore.customer?.name || cartStore.customer || props.customer?.name || null,
 	]);
+}
+
+const quantityPadItemCode = ref(null);
+const quantityPadValue = ref(1);
+
+function openQuantityPad(item) {
+	if (item.is_resolved_barcode) return;
+	quantityPadItemCode.value = item.item_code;
+	quantityPadValue.value = item.quantity;
+}
+
+function applyQuantityPad(item) {
+	updateQuantity(item, quantityPadValue.value);
+	quantityPadItemCode.value = null;
 }
 const undoIdentitySnapshot = ref(null);
 watch(undoIdentity, clearUndo);
