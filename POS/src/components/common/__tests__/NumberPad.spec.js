@@ -29,4 +29,11 @@ describe("NumberPad", () => {
 		await wrapper.get('[data-key="2"]').trigger("click");
 		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([2]);
 	});
+
+	it("shows the exact quantity being typed, including a trailing decimal", async () => {
+		const wrapper = mount(NumberPad, { props: { modelValue: 4 } });
+		await wrapper.get('[data-key="2"]').trigger("click");
+		await wrapper.get('[data-key="."]').trigger("click");
+		expect(wrapper.get('[data-testid="number-pad-value"]').text()).toBe("2.");
+	});
 });

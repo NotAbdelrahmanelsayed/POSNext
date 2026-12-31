@@ -62,7 +62,7 @@
   ============================================================================
 -->
 <template>
-	<div class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white">
+	<div :class="['flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white', isPhoneLayout && quantityPadItem ? 'max-h-[calc(100dvh_-_var(--pos-footer-h,24px)_-_3.5rem)]' : '']">
 		<!-- Header with Customer -->
 		<div class="shrink-0 px-2.5 py-2 border-b border-gray-200 bg-gray-50">
 			<!-- Inline Customer Search/Selection -->
@@ -1456,14 +1456,6 @@
 											</svg>
 										</button>
 						</div>
-						<div
-							v-if="quantityPadItemCode === item.item_code"
-							class="mt-2 w-full"
-							@click.stop
-						>
-							<NumberPad v-model="quantityPadValue" @done="applyQuantityPad(item)" />
-						</div>
-
 						<!-- UOM Selector Dropdown (on phones, shown only when item has >1 unit) -->
 									<div
 										class="relative group/uom flex-shrink-0"
@@ -1675,8 +1667,21 @@
 			</div>
 		</div>
 
+		<!-- Keep the phone keypad outside the item row and above the cart totals. -->
+		<div
+			v-if="isPhoneLayout && quantityPadItem"
+			class="shrink-0 border-t border-gray-200 bg-white px-2 py-2"
+			@click.stop
+		>
+			<div class="mb-1.5 flex min-w-0 items-center justify-between gap-2 text-sm font-semibold">
+				<span class="min-w-0 truncate text-gray-800">{{ quantityPadItem.item_name }}</span>
+				<span class="shrink-0 text-gray-600">{{ __('Quantity') }}</span>
+			</div>
+			<NumberPad v-model="quantityPadValue" @done="applyQuantityPad(quantityPadItem)" />
+		</div>
+
 		<!-- Totals Summary -->
-		<div class="shrink-0 p-1.5 sm:p-2 bg-white border-t border-gray-200">
+		<div v-if="!isPhoneLayout || !quantityPadItem" class="shrink-0 p-1.5 sm:p-2 bg-white border-t border-gray-200">
 			<!-- Summary Details -->
 			<div v-if="items.length > 0" class="mb-1.5">
 				<div class="flex items-center justify-between text-xs text-gray-600 mb-0.5">
@@ -2227,6 +2232,9 @@ function undoIdentity() {
 
 const quantityPadItemCode = ref(null);
 const quantityPadValue = ref(1);
+const quantityPadItem = computed(() =>
+	props.items.find((row) => row.item_code === quantityPadItemCode.value) || null,
+);
 
 watch(
 	() => {
