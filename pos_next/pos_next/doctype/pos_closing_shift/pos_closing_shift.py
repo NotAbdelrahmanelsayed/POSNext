@@ -435,7 +435,7 @@ def _aggregate_tax(taxes, account_head, rate, amount):
 	)
 
 
-def _process_invoice(invoice, invoice_field, company_currency, cash_mode, payments, taxes, summary):
+def _process_invoice(invoice, invoice_field, company_currency, cash_mode, payments, taxes, summary, activity_modes=None):
 	"""Process a single invoice and update aggregates."""
 	conversion_rate = invoice.get("conversion_rate")
 	is_return = invoice.get("is_return", 0)
@@ -523,6 +523,8 @@ def _process_invoice(invoice, invoice_field, company_currency, cash_mode, paymen
 			mode = cash_mode
 
 		_aggregate_payment(payments, mode, amount)
+		if activity_modes is not None:
+			activity_modes.add(mode)
 
 	# Subtract change_amount once from the cash mode.  change_amount is an
 	# invoice-level field — the customer overpaid and received change back,
@@ -564,6 +566,7 @@ def make_closing_shift_from_opening(opening_shift):
 	payments = []
 	taxes = []
 	pos_transactions = []
+	activity_modes = set()
 
 	# Summary for tracking totals
 	summary = {
@@ -592,7 +595,7 @@ def make_closing_shift_from_opening(opening_shift):
 	# Process invoices
 	invoices = get_pos_invoices(opening_shift.get("name"), doctype)
 	for invoice in invoices:
-		txn = _process_invoice(invoice, invoice_field, company_currency, cash_mode, payments, taxes, summary)
+		txn = _process_invoice(invoice, invoice_field, company_currency, cash_mode, payments, taxes, summary, activity_modes)
 		pos_transactions.append(txn)
 
 	# Process payment entries
@@ -703,6 +706,8 @@ def make_closing_shift_from_opening(opening_shift):
 	result = closing_shift.as_dict()
 	for payment in result.get("payment_reconciliation", []):
 		payment["payment_type"] = mode_types.get(payment.get("mode_of_payment"))
+		payment["is_cash_drawer"] = payment.get("mode_of_payment") == cash_mode
+		payment["has_movement"] = payment.get("mode_of_payment") in activity_modes
 	result.update(
 		{
 			"returns_total": summary["returns_total"],

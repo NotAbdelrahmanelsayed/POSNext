@@ -890,8 +890,7 @@
 										<!-- Status Badge -->
 										<div
 											v-if="
-												payment.closing_amount !== null &&
-												payment.closing_amount !== undefined
+											isConfirmedClosingCount(payment)
 											"
 											class="flex-shrink-0"
 										>
@@ -1059,8 +1058,7 @@
 										<!-- Difference Alert -->
 									<div
 										v-if="
-											payment.closing_amount !== null &&
-											payment.closing_amount !== undefined &&
+											isConfirmedClosingCount(payment) &&
 											payment.difference !== 0
 										"
 										class="text-start mt-2 md:mt-3 p-2 md:p-3 rounded-lg"
@@ -1309,7 +1307,7 @@
 						v-if="!canSubmit && closingData && !showSuccessReport"
 						class="text-xs text-yellow-600 font-medium"
 					>
-						{{ __("Please enter all closing amounts") }}
+						{{ missingAmountMessage }}
 					</div>
 					<div v-if="showSuccessReport" class="text-xs text-green-600 font-medium">
 						{{ __("✓ Shift closed successfully") }}
@@ -1338,7 +1336,7 @@
 							v-if="!canSubmit && closingData && !showSuccessReport"
 							class="hidden sm:block text-xs md:text-sm text-yellow-600 font-medium text-end"
 						>
-							{{ __("Please enter all closing amounts") }}
+							{{ missingAmountMessage }}
 						</div>
 
 						<!-- Success message (shown in report view, desktop) -->
@@ -1408,6 +1406,7 @@ import {
 	denominationClosingAmount,
 	initializeClosingPayments,
 	isCashPayment,
+	isConfirmedClosingCount,
 } from "../utils/shiftAmountHelpers";
 import { printEODReport } from "../utils/printEod";
 import TranslatedHTML from "./common/TranslatedHTML.vue";
@@ -1516,6 +1515,7 @@ async function loadClosingData() {
 		if (data.payment_reconciliation) {
 			data.payment_reconciliation = initializeClosingPayments(
 				data.payment_reconciliation,
+				(data.pos_payments || []).map((p) => p.mode_of_payment),
 			).map((payment) => reactive({ ...payment, difference: 0 }));
 
 			// Calculate initial differences
@@ -1574,6 +1574,14 @@ const canSubmit = computed(() => {
 
 	// Check if all closing amounts have been manually entered
 	return canSubmitClosingAmounts(closingData.value.payment_reconciliation);
+});
+const missingAmountMessage = computed(() => {
+	const missing = closingData.value?.payment_reconciliation?.find(
+		(payment) => !isConfirmedClosingCount(payment),
+	);
+	return missing
+		? __("Enter actual amount for {0}", [__(missing.mode_of_payment)])
+		: "";
 });
 
 async function submitClosing() {

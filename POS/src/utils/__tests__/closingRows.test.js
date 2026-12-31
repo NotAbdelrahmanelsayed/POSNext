@@ -14,9 +14,9 @@ describe("splitPaymentRows", () => {
 		expect(others.map((x) => x.mode_of_payment)).toEqual(["Card"]);
 	});
 	it("keeps methods with transactions, entered amounts or expenses", () => {
-		const rows = [r("A"), r("B", { closing_amount: 3 }), r("C", { expense_amount: 1 }), r("D")];
+		const rows = [r("A"), r("B", { closing_amount: 3 }), r("C", { expense_amount: 1 }), r("D"), r("E", { has_movement: true })];
 		const { primary, others } = splitPaymentRows(rows, ["A"]);
-		expect(primary.map((x) => x.mode_of_payment)).toEqual(["A", "B", "C"]);
+		expect(primary.map((x) => x.mode_of_payment)).toEqual(["A", "B", "C", "E"]);
 		expect(others.map((x) => x.mode_of_payment)).toEqual(["D"]);
 	});
 	it("keeps the same row objects and handles empty input", () => {

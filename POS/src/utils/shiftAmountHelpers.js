@@ -1,20 +1,24 @@
+import { hasActivity, isCashDrawer } from "./closingRows"
+
 export const DEFAULT_CASH_DENOMINATIONS = [1, 2, 5, 10, 20, 50, 100, 200, 500]
 
 export function isCashPayment(payment) {
 	return payment?.payment_type === "Cash" || payment?.type === "Cash"
 }
 
-// Currency fields serialized by Frappe default to 0.0. Treat those values as
-// unconfirmed until the cashier enters an amount, including for non-cash rows.
-export function initializeClosingPayments(payments) {
+// Frappe serializes an unset currency field as zero. Only an idle method may
+// use that zero without a count; the cash drawer always needs a typed count.
+export function initializeClosingPayments(payments, extraModes = []) {
+	const modes = new Set(extraModes)
 	return (payments || []).map((payment) => {
 		const amount = payment.closing_amount
 		const hasSavedCount =
 			amount !== null && amount !== undefined && amount !== "" && Number(amount) !== 0
+		const isIdle = !isCashDrawer(payment) && !hasActivity(payment, modes)
 		return {
 			...payment,
-			closing_amount: hasSavedCount ? amount : "",
-			_touched: Boolean(hasSavedCount),
+			closing_amount: hasSavedCount ? amount : isIdle ? 0 : "",
+			_touched: Boolean(hasSavedCount || isIdle),
 		}
 	})
 }
@@ -32,11 +36,12 @@ export function isValidClosingCount(value) {
 export function canSubmitClosingAmounts(payments) {
 	return (
 		Array.isArray(payments) &&
-		payments.every(
-			(payment) =>
-				payment._touched && isValidClosingCount(payment.closing_amount),
-		)
+		payments.every(isConfirmedClosingCount)
 	)
+}
+
+export function isConfirmedClosingCount(payment) {
+	return Boolean(payment._touched) && isValidClosingCount(payment.closing_amount)
 }
 
 export function calculateDenominationTotal(

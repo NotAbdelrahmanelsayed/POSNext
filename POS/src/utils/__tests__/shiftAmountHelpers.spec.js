@@ -57,6 +57,50 @@ describe("shift amount helpers", () => {
 		expect(isCashPayment(rows[1])).toBe(false)
 	})
 
+	it("accepts an unused method's empty count as a saved zero", () => {
+		const rows = initializeClosingPayments([
+			{ mode_of_payment: "نقدي", opening_amount: 0, expected_amount: 0, closing_amount: 0 },
+			{ mode_of_payment: "فودافون كاش", opening_amount: 0, expected_amount: 0, closing_amount: 0 },
+		])
+		expect(rows[0].closing_amount).toBe("")
+		expect(rows[1]).toMatchObject({ closing_amount: 0, _touched: true })
+		expect(canSubmitClosingAmounts(rows)).toBe(false)
+		rows[0].closing_amount = "4408"
+		rows[0]._touched = true
+		expect(canSubmitClosingAmounts(rows)).toBe(true)
+	})
+
+	it("requires a typed count for a custom-named cash drawer", () => {
+		const [row] = initializeClosingPayments([
+			{ mode_of_payment: "Till", is_cash_drawer: true, opening_amount: 0, expected_amount: 0, closing_amount: 0 },
+		])
+		expect(row).toMatchObject({ closing_amount: "", _touched: false })
+	})
+
+	it.each([
+		["expected amount", { expected_amount: 50 }],
+		["opening amount", { opening_amount: 25 }],
+		["net zero invoice movement", { has_movement: true }],
+		["expense movement", { expense_amount: 10 }],
+		["collection movement", {}, ["Wallet"]],
+	])("requires a typed count for %s", (_, changes, modes = []) => {
+		const [row] = initializeClosingPayments([
+			{ mode_of_payment: "Wallet", opening_amount: 0, expected_amount: 0, closing_amount: 0, ...changes },
+		], modes)
+		expect(row).toMatchObject({ closing_amount: "", _touched: false })
+		expect(canSubmitClosingAmounts([row])).toBe(false)
+	})
+
+	it("keeps a real shortage visible after a confirmed count", () => {
+		const [row] = initializeClosingPayments([
+			{ mode_of_payment: "Card", expected_amount: 100, closing_amount: 0 },
+		])
+		row.closing_amount = 80
+		row._touched = true
+		expect(canSubmitClosingAmounts([row])).toBe(true)
+		expect(Number(row.closing_amount) - Number(row.expected_amount)).toBe(-20)
+	})
+
 	it("uses payment type for localized cash names and excludes wallet names containing cash", () => {
 		expect(isCashPayment({ mode_of_payment: "نقدي", payment_type: "Cash" })).toBe(true)
 		expect(isCashPayment({ mode_of_payment: "Till", payment_type: "Cash" })).toBe(true)
