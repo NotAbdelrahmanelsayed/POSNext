@@ -157,6 +157,42 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		wrapper.unmount()
 	})
 
+	it("keeps the open quantity pad in sync with cart controls, clearing, decimals, and line changes", async () => {
+		const { wrapper, cart } = await mountCart(
+			[line(), line({ item_code: "ITEM-2", item_name: "Item Two", quantity: 6, amount: 600 })],
+			{ isPhoneLayout: true },
+		)
+
+		const rows = wrapper.findAll('[aria-label="Quantity"]')
+		await rows[0].trigger("click")
+		const pad = () => wrapper.get('[data-testid="number-pad"]')
+		await pad().get('[data-key="4"]').trigger("click")
+		await wrapper.get('[aria-label="Increase quantity"]').trigger("click")
+		await flushPromises()
+		expect(cart.invoiceItems[0].quantity).toBe(3)
+		await pad().get('[data-key="2"]').trigger("click")
+		await pad().get('[data-key="done"]').trigger("click")
+		expect(cart.invoiceItems[0].quantity).toBe(2)
+
+		await wrapper.get('[aria-label="Quantity"]').trigger("click")
+		await wrapper.get('[aria-label="Decrease quantity"]').trigger("click")
+		await flushPromises()
+		expect(cart.invoiceItems[0].quantity).toBe(1)
+		await pad().get('[data-key="backspace"]').trigger("click")
+		await pad().get('[data-key="backspace"]').trigger("click")
+		await pad().get('[data-key="0"]').trigger("click")
+		await pad().get('[data-key="."]').trigger("click")
+		await pad().get('[data-key="5"]').trigger("click")
+		await pad().get('[data-key="done"]').trigger("click")
+		expect(cart.invoiceItems[0].quantity).toBe(0.5)
+
+		await wrapper.findAll('[aria-label="Quantity"]')[1].trigger("click")
+		await pad().get('[data-key="3"]').trigger("click")
+		await pad().get('[data-key="done"]').trigger("click")
+		expect(cart.invoiceItems.find((item) => item.item_code === "ITEM-2").quantity).toBe(3)
+		wrapper.unmount()
+	})
+
 	it("restores a removed normal line through the cart store and recomputes from the restored line", async () => {
 		const { wrapper, cart } = await mountCart([line({ discount_percentage: 10 })], { subtotal: 180, grandTotal: 180 })
 		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")

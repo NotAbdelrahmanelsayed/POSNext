@@ -2228,6 +2228,16 @@ function undoIdentity() {
 const quantityPadItemCode = ref(null);
 const quantityPadValue = ref(1);
 
+watch(
+	() => {
+		const item = props.items.find((row) => row.item_code === quantityPadItemCode.value);
+		return item?.quantity;
+	},
+	(quantity) => {
+		if (quantity !== undefined) quantityPadValue.value = quantity;
+	},
+);
+
 function openQuantityPad(item) {
 	if (item.is_resolved_barcode) return;
 	quantityPadItemCode.value = item.item_code;
