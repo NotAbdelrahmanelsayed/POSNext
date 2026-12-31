@@ -1091,6 +1091,7 @@ import { performanceConfig } from "@/utils/performanceConfig";
 import { shouldValidateItemStock } from "@/utils/stockValidator";
 import { shouldShowScanFab, useScanFabPosition } from "@/utils/phoneLayout";
 import { useBackToClose } from "@/composables/useBackToClose";
+import { playScanFeedback, unlockScanAudio } from "@/utils/scanFeedback";
 
 const props = defineProps({
 	posProfile: String,
@@ -1190,6 +1191,7 @@ else { const stop = watch(() => settingsStore.isLoaded, (v) => { if (v) { applyS
 
 async function toggleCameraScanner() {
 	if (cameraScannerOpen.value) return closeCameraScanner();
+	unlockScanAudio();
 	const sessionId = ++cameraSessionId;
 	cameraScannerError.value = "";
 	cameraScannerOpen.value = true;
@@ -1216,9 +1218,17 @@ async function toggleCameraScanner() {
 					closeCameraScanner();
 					try {
 						const item = await itemStore.searchByBarcode(barcode);
-						if (item) selectItem(item);
-						else showWarning(__("No item matches «{0}». Search by name or scan the barcode again.", [barcode]));
-					} catch (error) { showWarning(error?.message || __("Barcode lookup failed")); }
+						if (item) {
+							playScanFeedback(true);
+							selectItem(item);
+						} else {
+							playScanFeedback(false);
+							showWarning(__("No item matches «{0}». Search by name or scan the barcode again.", [barcode]));
+						}
+					} catch (error) {
+						playScanFeedback(false);
+						showWarning(error?.message || __("Barcode lookup failed"));
+					}
 					return;
 				}
 			} catch { /* Continue scanning after a transient decode failure. */ }
