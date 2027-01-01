@@ -24,7 +24,11 @@ const SYNC_CONFIG = {
 	MAX_RETRY_COUNT: 3,
 	CLEANUP_AGE_DAYS: 7,
 	PING_TIMEOUT_MS: 3000,
+	LEASE_TTL_MS: 15000,
+	LEASE_RENEW_MS: 5000,
 };
+
+const SYNC_LEASE_KEY = "offline_invoice_sync_lease";
 
 // Duplicate error patterns to detect already-synced invoices
 const DUPLICATE_ERROR_PATTERNS = ["DUPLICATE_OFFLINE_INVOICE", "already been synced"];
@@ -221,6 +225,48 @@ const isSyncInProgressError = (error) => {
  */
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const withIndexedDbSyncLease = async (operation) => {
+	const owner = generateOfflineId();
+	const leaseTable = db.settings;
+	const claim = async () => db.transaction("rw", leaseTable, async () => {
+		const now = Date.now();
+		const current = await leaseTable.get(SYNC_LEASE_KEY);
+		if (current?.expiresAt > now && current.owner !== owner) return false;
+		await leaseTable.put({ key: SYNC_LEASE_KEY, owner, expiresAt: now + SYNC_CONFIG.LEASE_TTL_MS });
+		return true;
+	});
+
+	if (!(await claim())) return { success: 0, failed: 0, skipped: 0, errors: [] };
+
+	let renewing = false;
+	const renewTimer = setInterval(async () => {
+		if (renewing) return;
+		renewing = true;
+		try {
+			await db.transaction("rw", leaseTable, async () => {
+				const current = await leaseTable.get(SYNC_LEASE_KEY);
+				if (current?.owner === owner) {
+					await leaseTable.put({ ...current, expiresAt: Date.now() + SYNC_CONFIG.LEASE_TTL_MS });
+				}
+			});
+		} catch (error) {
+			log.warn("Failed to renew invoice sync lease", error);
+		} finally {
+			renewing = false;
+		}
+	}, SYNC_CONFIG.LEASE_RENEW_MS);
+
+	try {
+		return await operation();
+	} finally {
+		clearInterval(renewTimer);
+		await db.transaction("rw", leaseTable, async () => {
+			const current = await leaseTable.get(SYNC_LEASE_KEY);
+			if (current?.owner === owner) await leaseTable.delete(SYNC_LEASE_KEY);
+		});
+	}
+};
+
 // ============================================================================
 // SYNC OPERATIONS
 // ============================================================================
@@ -397,14 +443,18 @@ export const syncOfflineInvoices = async () => {
 				// Check for duplicate error from server
 				const { isDuplicate, invoiceName } = checkDuplicateError(error);
 				if (isDuplicate) {
-					await markInvoiceSynced(
-						invoice.id,
-						invoiceName,
-						invoice.offline_id || invoice.data?.offline_id
-					);
-					log.debug("Invoice is duplicate, marked as synced", { id: invoice.id });
-					result.skipped++;
-					continue;
+					const offlineId = invoice.offline_id || invoice.data?.offline_id;
+					const syncStatus = await checkOfflineIdSynced(offlineId);
+					if (syncStatus.synced) {
+						await markInvoiceSynced(invoice.id, syncStatus.sales_invoice || invoiceName, offlineId);
+						log.debug("Server confirmed duplicate invoice", { id: invoice.id, offline_id: offlineId });
+						result.skipped++;
+						continue;
+					}
+					log.warn("Duplicate error was not confirmed by server; keeping invoice pending", {
+						id: invoice.id,
+						offline_id: offlineId,
+					});
 				}
 
 				// Handle genuine failure
@@ -438,7 +488,7 @@ export const syncOfflineInvoices = async () => {
 		if (typeof navigator !== "undefined" && navigator.locks?.request) {
 			return navigator.locks.request("pos-next-offline-invoice-sync", runSync);
 		}
-		return runSync();
+		return withIndexedDbSyncLease(runSync);
 	}, log.debug.bind(log));
 };
 

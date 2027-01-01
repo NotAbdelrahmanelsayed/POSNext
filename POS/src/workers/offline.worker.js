@@ -529,7 +529,8 @@ async function searchCachedItems(searchTerm = "", limit = 50, offset = 0) {
 			return results;
 		}
 
-		const term = searchTerm.toLowerCase().trim();
+		const barcodeTerm = searchTerm.trim();
+		const term = barcodeTerm.toLowerCase();
 		const searchWords = term.split(/\s+/).filter(Boolean);
 
 		// Optimize: Use indexes for single-word searches
@@ -538,7 +539,7 @@ async function searchCachedItems(searchTerm = "", limit = 50, offset = 0) {
 			const barcodeResults = await db
 				.table("items")
 				.where("barcodes")
-				.equals(term)
+				.equals(barcodeTerm)
 				.filter((item) => !item.disabled)
 				.limit(limit)
 				.toArray();
