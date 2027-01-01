@@ -57,7 +57,7 @@ function footerConfirm() {
 
 // Type into the real field and press a real counter button, no blur between.
 async function typeQuantity(text) {
-	const input = wrapper.get('input[type="number"]');
+	const input = wrapper.get('[data-testid="quantity-input"]');
 	input.element.value = text;
 	await input.trigger("input");
 }
@@ -171,7 +171,7 @@ describe("item selection dialog on a phone with the pad on", () => {
 		});
 		const toggle = wrapper.get('[data-testid="number-pad-keyboard"]');
 		expect(toggle.attributes("aria-label")).toBe("Open keyboard");
-		const input = wrapper.get('input[type="number"]');
+		const input = wrapper.get('[data-testid="quantity-input"]');
 		expect(input.attributes("readonly")).toBeDefined();
 		await toggle.trigger("click");
 		expect(wrapper.find('[data-key="5"]').exists()).toBe(false);
@@ -324,7 +324,7 @@ describe("item selection dialog on a phone with the pad on", () => {
 	it("shows no warning when the field is left empty on blur alone", async () => {
 		await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
 		await typeQuantity("");
-		await wrapper.get('input[type="number"]').trigger("blur");
+		await wrapper.get('[data-testid="quantity-input"]').trigger("blur");
 		expect(wrapper.find('[data-testid="whole-number-warning"]').exists()).toBe(false);
 	});
 
@@ -522,7 +522,7 @@ describe("item selection dialog confirm with the phone keyboard open", () => {
 		});
 		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
 		expect(state.nativeKeyboard).toBe(true);
-		const input = wrapper.get('input[type="number"]');
+		const input = wrapper.get('[data-testid="quantity-input"]');
 		await input.setValue("0.25");
 
 		const press = await beginPress(footerConfirm(), input.element);
@@ -547,14 +547,14 @@ describe("item selection dialog quantity input limits", () => {
 			uom_whole_map: { Nos: 1, Meter: 0 },
 		});
 		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
-		const input = wrapper.get('input[type="number"]');
+		const input = wrapper.get('[data-testid="quantity-input"]');
 		await input.setValue(text);
 		return { state, input };
 	}
 
 	it("cuts extra decimal places from the phone keyboard instead of rounding", async () => {
 		await typeOnKeyboard("1.2349");
-		expect(wrapper.get('input[type="number"]').element.value).toBe("1.234");
+		expect(wrapper.get('[data-testid="quantity-input"]').element.value).toBe("1.234");
 		await footerConfirm().trigger("click");
 		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 1.234 });
 	});
@@ -563,7 +563,7 @@ describe("item selection dialog quantity input limits", () => {
 		initPrecision({ float: 2 });
 		try {
 			await typeOnKeyboard("1.2349");
-			expect(wrapper.get('input[type="number"]').element.value).toBe("1.23");
+			expect(wrapper.get('[data-testid="quantity-input"]').element.value).toBe("1.23");
 			await footerConfirm().trigger("click");
 			expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 1.23 });
 		} finally {
@@ -571,17 +571,17 @@ describe("item selection dialog quantity input limits", () => {
 		}
 	});
 
-	it("lets a fractional unit take less than one and keeps a whole unit at one", async () => {
+	it("takes typed text on a fractional unit and keeps a whole unit on numbers", async () => {
 		await open("simple", { stock_uom: "Meter", uom: "Meter", uom_whole_map: { Nos: 1, Meter: 0 } });
-		const input = wrapper.get('input[type="number"]');
-		expect(input.attributes("min")).toBe("0");
-		expect(input.attributes("step")).toBe("any");
+		const input = wrapper.get('[data-testid="quantity-input"]');
+		expect(input.attributes("type")).toBe("text");
+		expect(wrapper.find('[data-key="."]').exists()).toBe(true);
 
 		wrapper.unmount();
 		await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
-		const whole = wrapper.get('input[type="number"]');
-		expect(whole.attributes("min")).toBe("1");
-		expect(whole.attributes("step")).toBe("1");
+		const whole = wrapper.get('[data-testid="quantity-input"]');
+		expect(whole.attributes("type")).toBe("text");
+		expect(wrapper.find('[data-key="."]').exists()).toBe(false);
 	});
 
 	it("opens with the phone keyboard off after an earlier use", async () => {
@@ -592,5 +592,54 @@ describe("item selection dialog quantity input limits", () => {
 		await flushPromises();
 		expect(state.nativeKeyboard).toBe(false);
 		expect(wrapper.find('[data-key="5"]').exists()).toBe(true);
+	});
+});
+
+describe("item selection dialog typed quantity through real input events", () => {
+	const metre = {
+		stock_uom: "Meter",
+		uom: "Meter",
+		uom_whole_map: { Nos: 1, Meter: 0 },
+	};
+
+	async function typeOnField(text) {
+		await open("simple", metre);
+		const input = wrapper.get('[data-testid="quantity-input"]');
+		// A real text field keeps Arabic digits; the old number field emptied them.
+		expect(input.attributes("type")).toBe("text");
+		input.element.value = text;
+		await input.trigger("input");
+		return input;
+	}
+
+	it("sells the Arabic quarter typed into the real field", async () => {
+		await typeOnField("٠٫٢٥");
+		await footerConfirm().trigger("click");
+		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 0.25 });
+	});
+
+	it("sells Arabic two and a half", async () => {
+		await typeOnField("٢٫٥");
+		await footerConfirm().trigger("click");
+		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 2.5 });
+	});
+
+	it("warns instead of emitting for letters or an empty field", async () => {
+		for (const text of ["abc", ""]) {
+			await typeOnField(text);
+			await footerConfirm().trigger("click");
+			expect(wrapper.emitted("option-selected")).toBeUndefined();
+			expect(wrapper.get('[data-testid="whole-number-warning"]').text()).toBe(
+				"Enter a quantity greater than zero",
+			);
+			wrapper.unmount();
+			wrapper = undefined;
+		}
+	});
+
+	it("steps a typed 2 up to 3 on ArrowUp", async () => {
+		const input = await typeOnField("2");
+		await input.trigger("keydown", { key: "ArrowUp" });
+		expect(wrapper.vm.$.setupState.quantity).toBe(3);
 	});
 });

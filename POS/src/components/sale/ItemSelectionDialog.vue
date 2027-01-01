@@ -200,14 +200,14 @@
 							<div class="flex-1 h-full flex items-center justify-center px-3">
 								<input
 									ref="quantityInput"
+									data-testid="quantity-input"
 									:value="quantity"
-									type="number"
-									:min="allowsFraction ? 0 : 1"
-									:step="allowsFraction ? 'any' : '1'"
+									type="text"
 									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
 									:readonly="keypadOn && !nativeKeyboard"
-									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent"
 									@input="onQuantityInput"
+									@keydown="onQuantityKeydown"
 									@blur="onQuantityBlur"
 								/>
 							</div>
@@ -297,14 +297,14 @@
 							<div class="flex-1 h-full flex items-center justify-center px-3">
 								<input
 									ref="quantityInput"
+									data-testid="quantity-input"
 									:value="quantity"
-									type="number"
-									:min="allowsFraction ? 0 : 1"
-									:step="allowsFraction ? 'any' : '1'"
+									type="text"
 									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
 									:readonly="keypadOn && !nativeKeyboard"
-									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent"
 									@input="onQuantityInput"
+									@keydown="onQuantityKeydown"
 									@blur="onQuantityBlur"
 								/>
 							</div>
@@ -363,14 +363,14 @@
 							<div class="flex-1 h-full flex items-center justify-center px-3">
 								<input
 									ref="quantityInput"
+									data-testid="quantity-input"
 									:value="quantity"
-									type="number"
-									:min="allowsFraction ? 0 : 1"
-									:step="allowsFraction ? 'any' : '1'"
+									type="text"
 									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
 									:readonly="keypadOn && !nativeKeyboard"
-									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent"
 									@input="onQuantityInput"
+									@keydown="onQuantityKeydown"
 									@blur="onQuantityBlur"
 								/>
 							</div>
@@ -663,13 +663,26 @@ function onQuantityBlur() {
 	validateQuantity();
 }
 
+// The field is plain text, so the arrows drive the same step functions as the
+// counter buttons instead of the browser's native number stepper.
+function onQuantityKeydown(event) {
+	if (event.key === "ArrowUp") {
+		event.preventDefault();
+		incrementQuantity();
+	} else if (event.key === "ArrowDown") {
+		event.preventDefault();
+		decrementQuantity();
+	}
+}
+
 // Total shown on the phone confirm button (the body total box is hidden there).
 const totalAmount = computed(() => {
 	const rate =
 		props.mode === "uom"
 			? selectedOption.value?.rate || options.value[0]?.rate || 0
 			: props.item?.rate || props.item?.price_list_rate || 0;
-	return Number(rate) * Number(quantity.value || 0);
+	const typed = parseQuantity(quantity.value, getPrecision().float);
+	return Number(rate) * (Number.isFinite(typed) ? typed : 0);
 });
 
 // Computed properties for dialog customization
