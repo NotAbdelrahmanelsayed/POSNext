@@ -55,6 +55,17 @@ function footerConfirm() {
 	return wrapper.findAll("button").find((button) => button.text().includes("Add to Cart"));
 }
 
+// Type into the real field and press a real counter button, no blur between.
+async function typeQuantity(text) {
+	const input = wrapper.get('input[type="number"]');
+	input.element.value = text;
+	await input.trigger("input");
+}
+
+function quantityButton(label) {
+	return wrapper.findAll("button").find((button) => button.text().trim() === label);
+}
+
 /**
  * A real finger on a button: the browser blurs the focused input on mousedown
  * unless the press kept the focus. Returns the press so the test can look at
@@ -185,6 +196,41 @@ describe("item selection dialog on a phone with the pad on", () => {
 			"This item is sold in whole numbers only",
 		);
 		expect(wrapper.emitted("option-selected")).toBeUndefined();
+	});
+
+	it("steps from the typed text, so 2 then plus is 3 not 21", async () => {
+		const state = await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
+		await typeQuantity("2");
+		await quantityButton("+").trigger("click");
+		expect(state.quantity).toBe(3);
+	});
+
+	it("steps a refused fraction up to the next whole number", async () => {
+		await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
+		await typeQuantity("2.5");
+		await quantityButton("+").trigger("click");
+		expect(wrapper.vm.$.setupState.quantity).toBe(3);
+	});
+
+	it("steps a refused fraction down to the next whole number", async () => {
+		await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
+		await typeQuantity("2.5");
+		await quantityButton("−").trigger("click");
+		expect(wrapper.vm.$.setupState.quantity).toBe(2);
+	});
+
+	it("adds one to a typed fraction on a metre", async () => {
+		await open("simple", { stock_uom: "Meter", uom: "Meter", uom_whole_map: { Nos: 1, Meter: 0 } });
+		await typeQuantity("1.5");
+		await quantityButton("+").trigger("click");
+		expect(wrapper.vm.$.setupState.quantity).toBe(2.5);
+	});
+
+	it("counts an empty field as zero on plus", async () => {
+		await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
+		await typeQuantity("");
+		await quantityButton("+").trigger("click");
+		expect(wrapper.vm.$.setupState.quantity).toBe(1);
 	});
 
 	it("does not remember a fraction from another item", async () => {

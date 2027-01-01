@@ -684,13 +684,20 @@ const confirmButtonText = computed(() => {
 	return props.mode === "variant" ? __("Add to Cart") : __("Add to Cart");
 });
 
+// The field keeps the seller's typed text, so anything that needs a number
+// reads it through the same parser the confirm uses.
+const numericQuantity = computed(() => {
+	const value = parseQuantity(quantity.value, getPrecision().float);
+	return Number.isFinite(value) ? value : 0;
+});
+
 // Computed: Stock warning when quantity exceeds available stock
 const stockWarning = computed(() => {
 	if (props.mode === "simple" || props.mode === "cart-edit") {
 		const availableStock = props.item?.actual_qty ?? props.item?.stock_qty ?? null;
-		if (availableStock !== null && quantity.value > availableStock) {
+		if (availableStock !== null && numericQuantity.value > availableStock) {
 			return __("Requested quantity ({0}) exceeds available stock ({1})", [
-				quantity.value,
+				numericQuantity.value,
 				Math.floor(availableStock),
 			]);
 		}
@@ -703,9 +710,9 @@ const stockWarning = computed(() => {
 		selectedOption.value.stock_qty ?? selectedOption.value.actual_qty ?? null;
 	if (availableStock === null) return null;
 
-	if (quantity.value > availableStock) {
+	if (numericQuantity.value > availableStock) {
 		return __("Requested quantity ({0}) exceeds available stock ({1})", [
-			quantity.value,
+			numericQuantity.value,
 			Math.floor(availableStock),
 		]);
 	}
@@ -756,16 +763,31 @@ watch(
 	},
 );
 
-// Quantity counter functions
+// Quantity counter functions. The field holds typed text, so the step reads the
+// number first; an empty or invalid field counts as zero.
 function incrementQuantity() {
-	quantity.value = Math.max(1, quantity.value + 1);
+	const value = parseQuantity(quantity.value, getPrecision().float);
+	const current = Number.isFinite(value) ? value : 0;
+	// A fraction on a whole unit steps up to the next whole number, never below 1.
+	const next =
+		!allowsFraction.value && !Number.isInteger(current)
+			? Math.floor(current) + 1
+			: current + 1;
+	quantity.value = Math.max(1, next);
 }
 
 function decrementQuantity() {
-	const step = allowsFraction.value ? 0.25 : 1;
-	const next = Math.round((Number(quantity.value || 0) - step) * 10000) / 10000;
-	// Fractions stop at the smallest quarter; whole units stop at 1.
-	if (next >= (allowsFraction.value ? 0.25 : 1)) {
+	const value = parseQuantity(quantity.value, getPrecision().float);
+	const current = Number.isFinite(value) ? value : 0;
+	if (!allowsFraction.value) {
+		// Whole units step down to the next whole number, never below 1.
+		const floor = Math.floor(current);
+		quantity.value = Math.max(1, floor < current ? floor : current - 1);
+		return;
+	}
+	// Fractions keep the quarter step and stop at the smallest quarter.
+	const next = Math.round((current - 0.25) * 10000) / 10000;
+	if (next >= 0.25) {
 		quantity.value = next;
 	}
 }
