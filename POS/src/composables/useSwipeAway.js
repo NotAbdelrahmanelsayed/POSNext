@@ -25,6 +25,7 @@ export function useSwipeAway(options = {}) {
 	let moved = false;
 	let suppressClickTimer = null;
 	let activeClickHandler = null;
+	let swipeOrigin = null;
 
 	const prefersReducedMotion = () =>
 		typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -36,14 +37,21 @@ export function useSwipeAway(options = {}) {
 		offsetY.value = 0;
 	}
 
-	function blockNextClick() {
+	function blockNextClick(origin) {
 		if (typeof document === "undefined") return;
 		if (activeClickHandler) document.removeEventListener("click", activeClickHandler, true);
 		const handler = (event) => {
-			event.preventDefault();
-			event.stopPropagation();
 			document.removeEventListener("click", handler, true);
 			activeClickHandler = null;
+			if (suppressClickTimer) {
+				clearTimeout(suppressClickTimer);
+				suppressClickTimer = null;
+			}
+			// Only the swipe origin swallowed the click. Any other element keeps it.
+			if (origin?.contains?.(event.target)) {
+				event.preventDefault();
+				event.stopPropagation();
+			}
 		};
 		activeClickHandler = handler;
 		document.addEventListener("click", handler, true);
@@ -63,6 +71,7 @@ export function useSwipeAway(options = {}) {
 		startY = event.clientY ?? 0;
 		startTime = Date.now();
 		moved = false;
+		swipeOrigin = event.currentTarget ?? null;
 		dragging.value = true;
 		try {
 			event.currentTarget?.setPointerCapture?.(pointerId);
@@ -100,7 +109,8 @@ export function useSwipeAway(options = {}) {
 		const distance = Math.max(Math.abs(dx), Math.abs(dy));
 		const quick = duration <= SLOW_DRAG_MS || distance >= SLOW_DISTANCE;
 
-		if (moved) blockNextClick();
+		if (moved) blockNextClick(swipeOrigin);
+		swipeOrigin = null;
 		resetOffset();
 		if (!cancelled && (horizontal || upward) && quick) {
 			options.onDismiss?.();

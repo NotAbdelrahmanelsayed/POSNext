@@ -165,6 +165,21 @@ describe("Toast gesture dismissal", () => {
 		await nextTick();
 		expect(onClick).not.toHaveBeenCalled();
 	});
+
+	it("does not swallow a click on an outside button after a swipe", async () => {
+		const outside = document.createElement("button");
+		const onOutside = vi.fn();
+		outside.addEventListener("click", onOutside);
+		document.body.appendChild(outside);
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تمت الإضافة");
+		await nextTick();
+		swipe(card(), { x: 0, y: 0 }, { x: -80, y: 0 });
+		await nextTick();
+		outside.click();
+		expect(onOutside).toHaveBeenCalledOnce();
+		outside.remove();
+	});
 });
 
 describe("Toast lifetime and sale notes", () => {
