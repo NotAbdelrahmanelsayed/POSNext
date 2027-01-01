@@ -392,11 +392,14 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 	/**
 	 * Register items and initialize their stock
 	 */
-	function registerItems(items, registrySet) {
+	function registerItems(items, registrySet, learnUomRules = false) {
 		if (!Array.isArray(items) || items.length === 0) return;
 
-		// Learn each unit's whole-number rule from the payload once per response.
-		items.forEach((item) => rememberUomRules(item?.uom_whole_map));
+		// Only item data that came from the server teaches a unit rule; items
+		// read from the offline cache are stale and must never override it.
+		if (learnUomRules) {
+			items.forEach((item) => rememberUomRules(item?.uom_whole_map));
+		}
 
 		// Initialize stock (smart & simple!)
 		stockStore.init(items);
@@ -414,29 +417,29 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 		});
 	}
 
-	function replaceAllItems(items) {
+	function replaceAllItems(items, learnUomRules = false) {
 		const next = Array.isArray(items) ? items : [];
 		removeRegisteredItems(registeredAllItems);
 		allItems.value = next;
 		allItemsVersion.value += 1;
-		registerItems(next, registeredAllItems); // Initializes stock in stock store
+		registerItems(next, registeredAllItems, learnUomRules); // Initializes stock in stock store
 		clearBaseCache();
 	}
 
-	function appendAllItems(items) {
+	function appendAllItems(items, learnUomRules = false) {
 		if (!Array.isArray(items) || items.length === 0) return;
 		allItems.value.push(...items);
 		allItemsVersion.value += 1;
-		registerItems(items, registeredAllItems); // Initializes stock in stock store
+		registerItems(items, registeredAllItems, learnUomRules); // Initializes stock in stock store
 		clearBaseCache();
 	}
 
-	function setSearchResults(items) {
+	function setSearchResults(items, learnUomRules = false) {
 		const next = Array.isArray(items) ? items : [];
 		removeRegisteredItems(registeredSearchItems);
 		searchResults.value = next;
 		searchResultsVersion.value += 1;
-		registerItems(next, registeredSearchItems); // Initializes stock in stock store
+		registerItems(next, registeredSearchItems, learnUomRules); // Initializes stock in stock store
 		clearBaseCache();
 	}
 
@@ -977,7 +980,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 					INITIAL_LIMIT
 				);
 
-				replaceAllItems(fetchedItems);
+				replaceAllItems(fetchedItems, true);
 				totalItemsLoaded.value = fetchedItems.length;
 				currentOffset.value = fetchedItems.length;
 
@@ -1039,7 +1042,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 
 				if (list.length > 0) {
 					// Store first batch in allItems
-					replaceAllItems(list);
+					replaceAllItems(list, true);
 					totalItemsLoaded.value = list.length;
 					currentOffset.value = list.length;
 
@@ -1285,7 +1288,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 			}
 
 			if (items.length > 0) {
-				replaceAllItems(items);
+				replaceAllItems(items, true);
 				currentOffset.value = start + items.length;
 				totalItemsLoaded.value = items.length;
 
@@ -1388,7 +1391,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 
 			if (list.length > 0) {
 				// Append new items to existing allItems array (maintains reactivity)
-				appendAllItems(list);
+				appendAllItems(list, true);
 				totalItemsLoaded.value += list.length;
 
 				// Update pagination state for next fetch
@@ -1791,7 +1794,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 							return;
 						}
 						// Update with fresh server results
-						setSearchResults(serverResults);
+						setSearchResults(serverResults, true);
 						log.success(`Found ${serverResults.length} items on server`);
 
 						// Cache server results for future searches
@@ -2084,7 +2087,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 				totalServerItems.value = countResult?.message ?? countResult ?? items.length;
 
 				if (items.length > 0) {
-					replaceAllItems(items);
+					replaceAllItems(items, true);
 					totalItemsLoaded.value = items.length;
 					currentOffset.value = items.length;
 					hasMore.value = items.length >= pageSize;
@@ -2221,7 +2224,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 			const countResult = await countPromise;
 			totalServerItems.value = countResult?.message ?? countResult ?? items.length;
 
-			replaceAllItems(items);
+			replaceAllItems(items, true);
 			totalItemsLoaded.value = items.length;
 			currentOffset.value = items.length;
 			hasMore.value = items.length >= pageSize;

@@ -49,7 +49,7 @@ describe("UOM whole-number rules", () => {
 		expect(whole({ uom: "Meter", uom_whole_map: { Meter: 0 } })).toBe(false);
 	});
 
-	it("uses device memory for an item without a map", async () => {
+	it("uses session memory for an item without a map", async () => {
 		const { rememberUomRules: remember, uomMustBeWhole: whole } = await import("../quantity");
 		remember({ Meter: 0, Nos: 1 });
 		expect(whole({ uom: "Meter" })).toBe(false);
@@ -61,17 +61,25 @@ describe("UOM whole-number rules", () => {
 		expect(whole({ uom: "Box" })).toBe(true);
 	});
 
-	it("ignores bad stored data without throwing", async () => {
-		globalThis.localStorage.setItem(STORAGE_KEY, "{not json");
+	it("ignores a rule an older version stored in localStorage", async () => {
+		globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify({ Meter: 0 }));
 		const { uomMustBeWhole: whole } = await import("../quantity");
-		expect(whole({ uom: "Box" })).toBe(true);
+		expect(whole({ uom: "Meter" })).toBe(true);
 	});
 
-	it("keeps the memory across a module reload", async () => {
+	it("lets a newer server map replace the remembered rule", async () => {
+		const { rememberUomRules: remember, uomMustBeWhole: whole } = await import("../quantity");
+		remember({ Meter: 0 });
+		expect(whole({ uom: "Meter" })).toBe(false);
+		remember({ Meter: 1 });
+		expect(whole({ uom: "Meter" })).toBe(true);
+	});
+
+	it("forgets every rule when the page reloads", async () => {
 		const { rememberUomRules: remember } = await import("../quantity");
 		remember({ Meter: 0 });
 		vi.resetModules();
 		const reloaded = await import("../quantity");
-		expect(reloaded.uomMustBeWhole({ uom: "Meter" })).toBe(false);
+		expect(reloaded.uomMustBeWhole({ uom: "Meter" })).toBe(true);
 	});
 });
