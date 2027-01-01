@@ -66,7 +66,7 @@ async function mountCart(items = [line()], props = {}, inSheet = false) {
 	}
 	const wrapper = mount(InvoiceCart, {
 		props: { items: cart.invoiceItems, subtotal: 200, grandTotal: 200, posProfile: "Test POS", currency: "USD", ...props },
-		attrs: { onRemoveItem: (code, uom) => cart.removeItem(code, uom), onUpdateQuantity: (code, qty, uom) => cart.updateItemQuantity(code, qty, uom) },
+		attrs: { onRemoveItem: (code, uom, lineId) => cart.removeItem(code, uom, lineId), onUpdateQuantity: (code, qty, uom, lineId) => cart.updateItemQuantity(code, qty, uom, lineId) },
 		global: { mocks: { __: globalThis.__ }, stubs: { EditItemDialog: true, Teleport: true } },
 	})
 	// The parent binds store state reactively, including replacement on removal.
@@ -113,19 +113,19 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		const { wrapper, cart, settings } = await mountCart([line()])
 		const updateDetails = vi.spyOn(cart, "updateItemDetails")
 		await wrapper.get('[aria-label="Increase quantity"]').trigger("click")
-		expect(wrapper.emitted("update-quantity")).toEqual([["ITEM-1", 3, "Nos"]])
+		expect(wrapper.emitted("update-quantity")[0].slice(0, 3)).toEqual(["ITEM-1", 3, "Nos"])
 		expect(cart.invoiceItems[0].quantity).toBe(3)
 		await wrapper.get('[aria-label="تعديل الخصم"]').trigger("click")
 		await wrapper.get('[aria-label="قيمة الخصم"]').setValue("15")
 		await wrapper.get('[aria-label="قيمة الخصم"]').trigger("keydown.enter")
-		expect(updateDetails).toHaveBeenLastCalledWith("ITEM-1", { discount_percentage: 15, discount_amount: 0 }, "Nos")
+		expect(updateDetails).toHaveBeenLastCalledWith("ITEM-1", { discount_percentage: 15, discount_amount: 0 }, "Nos", cart.invoiceItems[0]._cart_line_id)
 		expect(cart.invoiceItems[0]).toMatchObject({ discount_mode: "percentage", discount_percentage: 15, amount: 255 })
 
 		await wrapper.get('[aria-label="تعديل الخصم"]').trigger("click")
 		await wrapper.get('[aria-label="نوع الخصم"]').setValue("amount")
 		await wrapper.get('[aria-label="قيمة الخصم"]').setValue("12.5")
 		await wrapper.get('[aria-label="قيمة الخصم"]').trigger("keydown.enter")
-		expect(updateDetails).toHaveBeenLastCalledWith("ITEM-1", { discount_percentage: 0, discount_amount: 12.5 }, "Nos")
+		expect(updateDetails).toHaveBeenLastCalledWith("ITEM-1", { discount_percentage: 0, discount_amount: 12.5 }, "Nos", cart.invoiceItems[0]._cart_line_id)
 		expect(cart.invoiceItems[0]).toMatchObject({ discount_mode: "amount", discount_amount: 12.5, amount: 287.5 })
 
 		settings.settings = { allow_user_to_edit_item_discount: 0 }
@@ -153,7 +153,7 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		await wrapper.get('[data-key="."]').trigger("click")
 		await wrapper.get('[data-key="5"]').trigger("click")
 		await wrapper.get('[data-key="done"]').trigger("click")
-		expect(wrapper.emitted("update-quantity")).toContainEqual(["ITEM-1", 0.5, "Nos"])
+		expect(wrapper.emitted("update-quantity")[0].slice(0, 3)).toEqual(["ITEM-1", 0.5, "Nos"])
 		wrapper.unmount()
 	})
 
@@ -405,5 +405,56 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		wrapper.unmount()
 		expect(clearTimeoutSpy).toHaveBeenCalled()
 		clearTimeoutSpy.mockRestore()
+	})
+})
+
+describe("cart line identity", () => {
+	it("keeps repeated item lines independently editable, quantity-updatable, and removable", async () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		cart.addItem(line({ quantity: 1, rate: 100, price_list_rate: 100 }), 1)
+		cart.addItem(line({ quantity: 1, rate: 10, price_list_rate: 10 }), 1)
+		expect(cart.invoiceItems).toHaveLength(2)
+		const [first, second] = cart.invoiceItems
+		expect(first._cart_line_id).toBeTruthy()
+		expect(second._cart_line_id).not.toBe(first._cart_line_id)
+		expect(cart.formatItemsForSubmission(cart.invoiceItems).every((item) => !("_cart_line_id" in item))).toBe(true)
+		await cart.updateItemDetails("ITEM-1", { quantity: 2 }, "Nos", second._cart_line_id)
+		expect(first.quantity).toBe(1)
+		expect(second.quantity).toBe(2)
+		cart.updateItemQuantity("ITEM-1", 3, "Nos", second._cart_line_id)
+		expect(first.quantity).toBe(1)
+		expect(second.quantity).toBe(3)
+		cart.removeItem("ITEM-1", "Nos", second._cart_line_id)
+		expect(cart.invoiceItems).toHaveLength(1)
+		expect(cart.invoiceItems[0].rate).toBe(100)
+		cart.removeItem("ITEM-1", "Nos", cart.invoiceItems[0]._cart_line_id)
+		expect(cart.invoiceItems).toHaveLength(0)
+	})
+
+	it("assigns identities to older restored lines before targeting them", () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		cart.invoiceItems = [line({ rate: 100 }), line({ rate: 10 })]
+		const second = cart.invoiceItems[1]
+		cart.updateItemQuantity("ITEM-1", 4, "Nos", "legacy-line-id")
+		// An old row has no saved identity, so it remains addressable by its current row identity after normalization.
+		const assignedId = cart.invoiceItems[1]._cart_line_id
+		expect(assignedId).toBeTruthy()
+		cart.updateItemQuantity("ITEM-1", 4, "Nos", assignedId)
+		expect(cart.invoiceItems[0].quantity).toBe(2)
+		expect(second.quantity).toBe(4)
+	})
+
+	it("keeps batch and serial lines distinct", () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		cart.addItem(line({ has_batch_no: 1, batch_no: "BATCH-A" }), 1)
+		cart.addItem(line({ has_batch_no: 1, batch_no: "BATCH-B" }), 1)
+		cart.addItem(line({ has_serial_no: 1, serial_no: "SERIAL-A" }), 1)
+		cart.addItem(line({ has_serial_no: 1, serial_no: "SERIAL-B" }), 1)
+		expect(cart.invoiceItems.map((item) => item.batch_no || item.serial_no)).toEqual([
+			"BATCH-A", "BATCH-B", "SERIAL-A", "SERIAL-B",
+		])
 	})
 })

@@ -17,6 +17,16 @@ const submitMutex = new CoalescingMutex({
 	name: "InvoiceSubmit",
 })
 
+let cartLineSequence = 0
+function newCartLineId() {
+	if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+	cartLineSequence += 1
+	return `cart-line-${Date.now()}-${cartLineSequence}`
+}
+function ensureCartLineIds(items) {
+	for (const item of items) if (!item._cart_line_id) item._cart_line_id = newCartLineId()
+}
+
 export function useInvoice() {
 	// Serial Number Store for returning serials when items are removed
 	const serialStore = useSerialNumberStore()
@@ -228,8 +238,13 @@ export function useInvoice() {
 	// Actions
 	function addItem(item, quantity = 1) {
 		const itemUom = item.uom || item.stock_uom
+		const itemRate = item.rate || item.price_list_rate || 0
 		const existingItem = invoiceItems.value.find(
-			(i) => i.item_code === item.item_code && i.uom === itemUom,
+			(i) => i.item_code === item.item_code && i.uom === itemUom &&
+				(i.rate || i.price_list_rate || 0) === itemRate &&
+				(i.price_list_rate || i.rate || 0) === (item.price_list_rate || item.rate || 0) &&
+				(i.batch_no || "") === (item.batch_no || "") &&
+				!i.serial_no && !item.serial_no,
 		)
 
 		if (existingItem) {
@@ -270,6 +285,7 @@ export function useInvoice() {
 				(existingItem.discount_amount || 0) - oldDiscount
 		} else {
 			const newItem = {
+				_cart_line_id: item._cart_line_id || newCartLineId(),
 				item_code: item.item_code,
 				item_name: item.item_name,
 				rate: item.rate || item.price_list_rate || 0,
@@ -339,9 +355,12 @@ export function useInvoice() {
 	 *                            If provided, only removes the item with matching item_code AND uom.
 	 *                            If null, removes the first item matching item_code.
 	 */
-	function removeItem(itemCode, uom = null) {
+	function removeItem(itemCode, uom = null, lineId = null) {
+		ensureCartLineIds(invoiceItems.value)
 		let itemToRemove
-		if (uom) {
+		if (lineId) {
+			itemToRemove = invoiceItems.value.find((i) => i._cart_line_id === lineId)
+		} else if (uom) {
 			itemToRemove = invoiceItems.value.find(
 				(i) => i.item_code === itemCode && i.uom === uom,
 			)
@@ -368,7 +387,9 @@ export function useInvoice() {
 			}
 		}
 
-		if (uom) {
+		if (lineId) {
+			invoiceItems.value = invoiceItems.value.filter((i) => i._cart_line_id !== lineId)
+		} else if (uom) {
 			invoiceItems.value = invoiceItems.value.filter(
 				(i) => !(i.item_code === itemCode && i.uom === uom),
 			)
@@ -387,9 +408,12 @@ export function useInvoice() {
 	 *                            If provided, only updates the item with matching item_code AND uom.
 	 *                            If null, updates the first item matching item_code.
 	 */
-	function updateItemQuantity(itemCode, quantity, uom = null) {
+	function updateItemQuantity(itemCode, quantity, uom = null, lineId = null) {
+		ensureCartLineIds(invoiceItems.value)
 		let item
-		if (uom) {
+		if (lineId) {
+			item = invoiceItems.value.find((i) => i._cart_line_id === lineId)
+		} else if (uom) {
 			item = invoiceItems.value.find(
 				(i) => i.item_code === itemCode && i.uom === uom,
 			)

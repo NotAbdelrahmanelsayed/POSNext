@@ -198,7 +198,7 @@ describe("InvoiceCart phone quantity pad", () => {
 		expect(pad.get('[data-testid="number-pad-value"]').text()).toBe(String(secondQty));
 		await pad.get('[data-key="3"]').trigger("click");
 		await pad.get('[data-key="done"]').trigger("click");
-		expect(wrapper.emitted("update-quantity").at(-1)).toEqual(["ITEM-1", 3, secondUom]);
+		expect(wrapper.emitted("update-quantity").at(-1).slice(0, 3)).toEqual(["ITEM-1", 3, secondUom]);
 		wrapper.unmount();
 	});
 
@@ -225,7 +225,7 @@ describe("InvoiceCart phone quantity pad", () => {
 		expect(pad.get('[data-testid="number-pad-value"]').text()).toBe("2");
 		expect(wrapper.text()).not.toContain("Grand Total");
 		await wrapper.get('button[aria-label="Increase quantity"]').trigger("click");
-		expect(wrapper.emitted("update-quantity").at(-1)).toEqual(["ITEM-1", 3, "Nos"]);
+		expect(wrapper.emitted("update-quantity").at(-1).slice(0, 3)).toEqual(["ITEM-1", 3, "Nos"]);
 		await wrapper.setProps({ items: [{ ...item, quantity: 3 }] });
 		expect(pad.get('[data-testid="number-pad-value"]').text()).toBe("3");
 		await pad.get('[data-key="4"]').trigger("click");

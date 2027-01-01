@@ -185,10 +185,10 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		) {
 			// Account for quantity already in the cart for this item
 			const itemUom = item.uom || item.stock_uom;
-			const existing = invoiceItems.value.find(
-				(i) => i.item_code === item.item_code && i.uom === itemUom
-			);
-			const totalQty = (existing ? existing.quantity : 0) + qty;
+			const existingQty = invoiceItems.value
+				.filter((i) => i.item_code === item.item_code && i.uom === itemUom)
+				.reduce((total, i) => total + (Number(i.quantity) || 0), 0);
+			const totalQty = existingQty + qty;
 			const warehouse = item.warehouse || currentProfile.warehouse;
 
 			const check = checkStockAvailability(item, totalQty, warehouse);
@@ -205,12 +205,17 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * Wraps useInvoice.updateItemQuantity to enforce stock limits
 	 * when the user clicks +/- or types a new quantity.
 	 */
-	function updateItemQuantity(itemCode, quantity, uom = null) {
-		const item = uom
+	function updateItemQuantity(itemCode, quantity, uom = null, lineId = null) {
+		for (const row of invoiceItems.value) {
+			if (!row._cart_line_id) row._cart_line_id = `cart-line-${Date.now()}-${Math.random()}`;
+		}
+		const item = lineId
+			? invoiceItems.value.find((i) => i._cart_line_id === lineId)
+			: uom
 			? invoiceItems.value.find((i) => i.item_code === itemCode && i.uom === uom)
 			: invoiceItems.value.find((i) => i.item_code === itemCode);
 
-		if (!item) return baseUpdateItemQuantity(itemCode, quantity, uom);
+		if (!item) return baseUpdateItemQuantity(itemCode, quantity, uom, lineId);
 
 		const newQty = Number.parseFloat(quantity) || 1;
 
@@ -227,7 +232,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			}
 		}
 
-		baseUpdateItemQuantity(itemCode, quantity, uom);
+		baseUpdateItemQuantity(itemCode, quantity, uom, lineId);
 	}
 
 	function clearCart() {
@@ -1254,7 +1259,11 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * @param {string|null} uom - Optional UOM to match
 	 * @returns {Object|undefined} Cart item or undefined
 	 */
-	function findCartItem(itemCode, uom = null) {
+	function findCartItem(itemCode, uom = null, lineId = null) {
+		for (const item of invoiceItems.value) {
+			if (!item._cart_line_id) item._cart_line_id = `cart-line-${Date.now()}-${Math.random()}`;
+		}
+		if (lineId) return invoiceItems.value.find((item) => item._cart_line_id === lineId);
 		return invoiceItems.value.find(
 			(item) => item.item_code === itemCode && (!uom || item.uom === uom)
 		);
@@ -1269,7 +1278,10 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 */
 	function findItemWithUom(itemCode, targetUom, excludeItem = null) {
 		return invoiceItems.value.find(
-			(item) => item.item_code === itemCode && item.uom === targetUom && item !== excludeItem
+			(item) => item.item_code === itemCode && item.uom === targetUom &&
+				item !== excludeItem && item.batch_no === excludeItem?.batch_no &&
+				(item.rate || item.price_list_rate || 0) === (excludeItem?.rate || excludeItem?.price_list_rate || 0) &&
+				(item.price_list_rate || item.rate || 0) === (excludeItem?.price_list_rate || excludeItem?.rate || 0)
 		);
 	}
 
@@ -1322,9 +1334,9 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * @param {string} newUom - New UOM to change to
 	 * @param {string|null} currentUom - Current UOM (required when same item has multiple UOMs)
 	 */
-	async function changeItemUOM(itemCode, newUom, currentUom = null) {
+	async function changeItemUOM(itemCode, newUom, currentUom = null, lineId = null) {
 		try {
-			const cartItem = findCartItem(itemCode, currentUom);
+			const cartItem = findCartItem(itemCode, currentUom, lineId);
 			if (!cartItem || cartItem.uom === newUom) return;
 
 			// Check for existing item to merge with
@@ -1352,9 +1364,9 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * @param {Object} updates - Updated details
 	 * @param {string|null} currentUom - Current UOM (required when same item has multiple UOMs)
 	 */
-	async function updateItemDetails(itemCode, updates, currentUom = null) {
+	async function updateItemDetails(itemCode, updates, currentUom = null, lineId = null) {
 		try {
-			const cartItem = findCartItem(itemCode, currentUom);
+			const cartItem = findCartItem(itemCode, currentUom, lineId);
 			if (!cartItem) {
 				throw new Error("Item not found in cart");
 			}
@@ -1407,6 +1419,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			if (updates.discount_amount !== undefined)
 				cartItem.discount_amount = updates.discount_amount;
 			if (updates.rate !== undefined) cartItem.rate = updates.rate;
+			if (updates.batch_no !== undefined) cartItem.batch_no = updates.batch_no;
 			if (updates.price_list_rate !== undefined)
 				cartItem.price_list_rate = updates.price_list_rate;
 			if (updates.serial_no !== undefined) cartItem.serial_no = updates.serial_no;

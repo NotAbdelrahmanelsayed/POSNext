@@ -443,7 +443,7 @@
 								:warehouses="profileWarehouses"
 								@update-quantity="cartStore.updateItemQuantity"
 								@remove-item="
-									(itemCode, uom) => cartStore.removeItem(itemCode, uom)
+									(itemCode, uom, lineId) => cartStore.removeItem(itemCode, uom, lineId)
 								"
 								@select-customer="handleCustomerSelected"
 								@create-customer="handleCreateCustomer"
