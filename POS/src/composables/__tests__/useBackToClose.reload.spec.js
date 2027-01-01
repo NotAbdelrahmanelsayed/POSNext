@@ -3,8 +3,58 @@ import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, nextTick, ref } from "vue";
 import { useBackToClose, __resetBackToCloseForTests } from "../useBackToClose";
-import { fakeBackHistory } from "./backHistory";
 import MobileCartSheet from "@/components/sale/MobileCartSheet.vue";
+
+// A small but real history model: an ordered entry list plus a cursor. go/back
+// move the cursor and dispatch an async popstate; push/replace rewrite the list,
+// exactly like the browser does for the cart's own entry and the router's state.
+function fakeHistory() {
+	const api = window.history;
+	const replace = api.replaceState.bind(api);
+	const original = { state: api.state, url: window.location.href };
+	const entries = [
+		{ state: { position: 0, current: "/before-pos" }, url: "/before-pos" },
+		{ state: { position: 1, current: "/pos", back: "/before-pos", forward: null }, url: "/pos" },
+	];
+	let index = 1;
+	let pops = 0;
+	const timers = new Set();
+	const sync = () => replace(entries[index].state, "", entries[index].url);
+	sync();
+	vi.spyOn(api, "pushState").mockImplementation((state, title, url) => {
+		entries.splice(index + 1, Infinity, { state, url: url || window.location.href });
+		index++;
+		sync();
+	});
+	vi.spyOn(api, "replaceState").mockImplementation((state, title, url) => {
+		entries[index] = { state, url: url || window.location.href };
+		sync();
+	});
+	const go = vi.spyOn(api, "go").mockImplementation((delta) => {
+		const target = index + delta;
+		if (target < 0 || target >= entries.length) return;
+		const timer = setTimeout(() => {
+			timers.delete(timer);
+			index = target;
+			sync();
+			pops++;
+			window.dispatchEvent(new PopStateEvent("popstate", { state: api.state }));
+		}, 0);
+		timers.add(timer);
+	});
+	vi.spyOn(api, "back").mockImplementation(() => api.go(-1));
+	return {
+		entries,
+		go,
+		get index() { return index; },
+		get pops() { return pops; },
+		restore() {
+			for (const timer of timers) clearTimeout(timer);
+			vi.restoreAllMocks();
+			replace(original.state, "", original.url);
+		},
+	};
+}
 
 let history;
 let wrappers;
@@ -29,7 +79,7 @@ async function reloadWith(count) {
 	await settled();
 	__resetBackToCloseForTests();
 }
-beforeEach(() => { history = fakeBackHistory(); wrappers = []; });
+beforeEach(() => { history = fakeHistory(); wrappers = []; });
 afterEach(async () => {
 	for (const wrapper of wrappers) wrapper.unmount();
 	await settled();
@@ -150,5 +200,33 @@ describe("a dialog above the phone cart", () => {
 		await settled();
 		await settled();
 		expect(window.location.pathname).toBe("/pos");
+	});
+});
+
+describe("two reloads in a row", () => {
+	async function reloadOnCart(depth) {
+		overlay(ref(false));
+		await settled();
+		for (let layer = 0; layer < depth; layer++) {
+			window.history.pushState({ ...window.history.state, mobileCartSheet: `cart-${layer}` }, "");
+			await settled();
+		}
+		__resetBackToCloseForTests();
+	}
+
+	it.each([1, 2])("leaves the POS on the first Back with %i leftover cart entries", async (depth) => {
+		await reloadOnCart(depth);
+		overlay(ref(false));
+		await settled();
+		// Open the cart on the refreshed page, then refresh once more.
+		window.history.pushState({ ...window.history.state, mobileCartSheet: "again" }, "");
+		await settled();
+		__resetBackToCloseForTests();
+		overlay(ref(false));
+		await settled();
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
 	});
 });
