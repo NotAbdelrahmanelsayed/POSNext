@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ItemSelectionDialog from "../ItemSelectionDialog.vue";
 import dialogSource from "../ItemSelectionDialog.vue?raw";
 import { canAutoFocus } from "@/utils/phoneLayout";
+import { initPrecision } from "@/utils/currency";
 
 vi.mock("frappe-ui", () => ({
 	Dialog: {
@@ -468,6 +469,37 @@ describe("item selection dialog confirm with the phone keyboard open", () => {
 });
 
 describe("item selection dialog quantity input limits", () => {
+	async function typeOnKeyboard(text) {
+		const state = await open("simple", {
+			stock_uom: "Meter",
+			uom: "Meter",
+			uom_whole_map: { Nos: 1, Meter: 0 },
+		});
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		const input = wrapper.get('input[type="number"]');
+		await input.setValue(text);
+		return { state, input };
+	}
+
+	it("cuts extra decimal places from the phone keyboard instead of rounding", async () => {
+		await typeOnKeyboard("1.2349");
+		expect(wrapper.get('input[type="number"]').element.value).toBe("1.234");
+		await footerConfirm().trigger("click");
+		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 1.234 });
+	});
+
+	it("cuts at a two-decimal site precision too", async () => {
+		initPrecision({ float: 2 });
+		try {
+			await typeOnKeyboard("1.2349");
+			expect(wrapper.get('input[type="number"]').element.value).toBe("1.23");
+			await footerConfirm().trigger("click");
+			expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 1.23 });
+		} finally {
+			initPrecision({ float: 3 });
+		}
+	});
+
 	it("lets a fractional unit take less than one and keeps a whole unit at one", async () => {
 		await open("simple", { stock_uom: "Meter", uom: "Meter", uom_whole_map: { Nos: 1, Meter: 0 } });
 		const input = wrapper.get('input[type="number"]');

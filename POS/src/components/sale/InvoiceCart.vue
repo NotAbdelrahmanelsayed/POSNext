@@ -1953,7 +1953,7 @@ const { showToast: toastVisible, hideToast } = useToast()
 import { createResource } from "frappe-ui"
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue"
 import { isDefaultCustomer } from "@/utils/defaultCustomer"
-import { uomMustBeWhole, normaliseQuantityText, parseQuantity } from "@/utils/quantity"
+import { uomMustBeWhole, limitQuantityText, normaliseQuantityText, parseQuantity } from "@/utils/quantity"
 import { useKeyboardInset } from "@/utils/keyboardInset"
 import { formatSerialNumbers } from "@/utils/imei"
 import { manualDiscountError } from "@/utils/manualDiscount"
@@ -2420,8 +2420,12 @@ function toggleQuantityPadKeyboard() {
 }
 
 function onQuantityPadInput(event) {
-	quantityPadDraft.value = event.target.value;
-	const value = parseQuantity(event.target.value, getPrecision().float);
+	// Cut extra decimal places from the shown text instead of rounding them,
+	// so the field shows exactly what the confirm will send.
+	const limited = limitQuantityText(event.target.value, getPrecision().float);
+	if (limited !== event.target.value) event.target.value = limited;
+	quantityPadDraft.value = limited;
+	const value = parseQuantity(limited, getPrecision().float);
 	// Half-typed text ("0.", "") keeps the last value instead of becoming NaN.
 	if (Number.isFinite(value)) quantityPadValue.value = value;
 }

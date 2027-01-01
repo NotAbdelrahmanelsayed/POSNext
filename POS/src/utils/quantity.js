@@ -22,6 +22,17 @@ export function parseQuantity(raw, precision = 3) {
 }
 
 /**
+ * Cut any decimal beyond the site precision from typed text instead of
+ * rounding it, so the shown number is exactly the number that will be sold.
+ */
+export function limitQuantityText(raw, precision = 3) {
+	const text = String(raw ?? "");
+	const separator = text.search(/[.,\u066b]/);
+	if (separator === -1) return text;
+	return text.slice(0, separator + 1 + Math.max(0, precision));
+}
+
+/**
  * Add a fraction choice (ربع / نصف / ثلاثة أرباع) to the shown quantity.
  * An untouched field takes the fraction alone; a typed whole number keeps its
  * whole part; a typed fraction has its fraction part replaced.

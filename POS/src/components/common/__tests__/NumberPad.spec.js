@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { onMounted, ref } from "vue";
 import NumberPad from "../NumberPad.vue";
+import { initPrecision } from "@/utils/currency";
 
 beforeAll(() => {
 	globalThis.__ = (text) => text;
@@ -72,12 +73,31 @@ describe("NumberPad", () => {
 		expect(wrapper.find('[data-key="."]').exists()).toBe(false);
 	});
 
-	it("rounds the typed quantity to the site precision", async () => {
+	it("keeps the shown quantity at the site precision instead of rounding", async () => {
 		const wrapper = mount(NumberPad, { props: { modelValue: 4 }, global: { mocks: { __: globalThis.__ } } });
 		for (const key of ["1", ".", "2", "3", "4", "9"]) {
 			await wrapper.get(`[data-key="${key}"]`).trigger("click");
 		}
-		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([1.235]);
+		// The ninth key is ignored: the pad shows 1.234 and sells 1.234.
+		expect(wrapper.get('[data-testid="number-pad-value"]').text()).toBe("1.234");
+		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([1.234]);
+	});
+
+	it("ignores the digit past a two-decimal site precision", async () => {
+		initPrecision({ float: 2 });
+		try {
+			const wrapper = mount(NumberPad, {
+				props: { modelValue: 4 },
+				global: { mocks: { __: globalThis.__ } },
+			});
+			for (const key of ["1", ".", "2", "3", "4", "9"]) {
+				await wrapper.get(`[data-key="${key}"]`).trigger("click");
+			}
+			expect(wrapper.get('[data-testid="number-pad-value"]').text()).toBe("1.23");
+			expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([1.23]);
+		} finally {
+			initPrecision({ float: 3 });
+		}
 	});
 
 	it("offers one row of three fractions above the keys when the unit allows them", () => {

@@ -200,13 +200,14 @@
 							<div class="flex-1 h-full flex items-center justify-center px-3">
 								<input
 									ref="quantityInput"
-									v-model.number="quantity"
+									:value="quantity"
 									type="number"
 									:min="allowsFraction ? 0 : 1"
 									:step="allowsFraction ? 'any' : '1'"
 									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
 									:readonly="keypadOn && !nativeKeyboard"
 									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+									@input="onQuantityInput"
 									@blur="onQuantityBlur"
 								/>
 							</div>
@@ -296,13 +297,14 @@
 							<div class="flex-1 h-full flex items-center justify-center px-3">
 								<input
 									ref="quantityInput"
-									v-model.number="quantity"
+									:value="quantity"
 									type="number"
 									:min="allowsFraction ? 0 : 1"
 									:step="allowsFraction ? 'any' : '1'"
 									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
 									:readonly="keypadOn && !nativeKeyboard"
 									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+									@input="onQuantityInput"
 									@blur="onQuantityBlur"
 								/>
 							</div>
@@ -361,13 +363,14 @@
 							<div class="flex-1 h-full flex items-center justify-center px-3">
 								<input
 									ref="quantityInput"
-									v-model.number="quantity"
+									:value="quantity"
 									type="number"
 									:min="allowsFraction ? 0 : 1"
 									:step="allowsFraction ? 'any' : '1'"
 									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
 									:readonly="keypadOn && !nativeKeyboard"
 									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+									@input="onQuantityInput"
 									@blur="onQuantityBlur"
 								/>
 							</div>
@@ -515,7 +518,7 @@ import NumberPad from "../common/NumberPad.vue";
 import { offlineState } from "@/utils/offline/offlineState";
 import { getCachedVariants, cacheItems } from "@/utils/offline/items";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
-import { parseQuantity, uomMustBeWhole } from "@/utils/quantity";
+import { limitQuantityText, parseQuantity, uomMustBeWhole } from "@/utils/quantity";
 import { useKeyboardInset } from "@/utils/keyboardInset";
 import { getPrecision } from "@/utils/currency";
 
@@ -638,6 +641,14 @@ function toggleNativeKeyboard() {
  */
 function holdFocus(event) {
 	if (nativeKeyboard.value) event.preventDefault();
+}
+
+function onQuantityInput(event) {
+	// Typed text is cut at the site precision, never rounded, so the field
+	// shows exactly the quantity the confirm will send.
+	const limited = limitQuantityText(event.target.value, getPrecision().float);
+	if (limited !== event.target.value) event.target.value = limited;
+	quantity.value = limited;
 }
 
 function onQuantityBlur() {

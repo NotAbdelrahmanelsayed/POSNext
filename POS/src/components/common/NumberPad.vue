@@ -39,7 +39,7 @@
 <script setup>
 import { ref, watch } from "vue";
 import { getPrecision } from "../../utils/currency";
-import { applyFraction, normaliseQuantityText, parseQuantity } from "../../utils/quantity";
+import { applyFraction, limitQuantityText, normaliseQuantityText, parseQuantity } from "../../utils/quantity";
 
 const props = defineProps({
 	modelValue: { type: [Number, String], default: 1 },
@@ -96,6 +96,7 @@ function confirm() {
 
 function press(rawKey) {
 	const key = normaliseQuantityText(rawKey);
+	const precision = getPrecision().float;
 	if (fresh) {
 		text.value = "";
 		fresh = false;
@@ -104,7 +105,11 @@ function press(rawKey) {
 		if (!props.showDecimal || text.value.includes(".")) return;
 		text.value = text.value ? `${text.value}.` : "0.";
 	} else if (text.value.length < 10) {
-		text.value = text.value === "0" ? key : `${text.value}${key}`;
+		const candidate = text.value === "0" ? key : `${text.value}${key}`;
+		// A digit past the allowed decimal places is ignored, never rounded:
+		// the shown value must be the value that is sold.
+		if (limitQuantityText(candidate, precision) !== candidate) return;
+		text.value = candidate;
 	}
 	publish();
 }

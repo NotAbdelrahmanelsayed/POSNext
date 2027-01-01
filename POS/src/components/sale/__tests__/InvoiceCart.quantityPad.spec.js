@@ -9,6 +9,7 @@ const translate = vi.hoisted(() => {
 });
 
 import InvoiceCart from "../InvoiceCart.vue";
+import { initPrecision } from "@/utils/currency";
 
 vi.mock("frappe-ui", () => ({
 	FeatherIcon: { template: "<span />" },
@@ -276,6 +277,39 @@ describe("InvoiceCart quantity pad typing", () => {
 			"Meter",
 			"line-metre",
 		]);
+	});
+
+	it("cuts extra decimal places from the typed quantity instead of rounding", async () => {
+		const input = await openWithKeyboard();
+		input.element.value = "1.2349";
+		await input.trigger("input");
+		expect(wrapper.get('[data-testid="quantity-pad-input"]').element.value).toBe("1.234");
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity").at(-1)).toEqual([
+			"FABRIC-1",
+			1.234,
+			"Meter",
+			"line-metre",
+		]);
+	});
+
+	it("cuts at a two-decimal site precision too", async () => {
+		initPrecision({ float: 2 });
+		try {
+			const input = await openWithKeyboard();
+			input.element.value = "1.2349";
+			await input.trigger("input");
+			expect(wrapper.get('[data-testid="quantity-pad-input"]').element.value).toBe("1.23");
+			await wrapper.get('[data-key="done"]').trigger("click");
+			expect(wrapper.emitted("update-quantity").at(-1)).toEqual([
+				"FABRIC-1",
+				1.23,
+				"Meter",
+				"line-metre",
+			]);
+		} finally {
+			initPrecision({ float: 3 });
+		}
 	});
 
 	it("opens the pad for another item with the phone keyboard off", async () => {
