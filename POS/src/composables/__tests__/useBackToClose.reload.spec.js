@@ -101,3 +101,27 @@ describe("closing overlays after a refresh", () => {
 		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
 	});
 });
+
+describe("a refresh that keeps the phone cart entry", () => {
+	// The cart pushes its own same-route entry without an overlay marker. A
+	// refresh leaves that entry (or several, after repeated reloads) current.
+	async function reloadOnCartEntries(depth) {
+		overlay(ref(false));
+		await settled();
+		for (let layer = 0; layer < depth; layer++) {
+			window.history.pushState({ ...window.history.state, mobileCartSheet: `cart-${layer}` }, "");
+			await settled();
+		}
+		__resetBackToCloseForTests();
+		overlay(ref(false));
+		await settled();
+	}
+
+	it.each([1, 2])("leaves the POS on the first Back with %i cart entries left", async (depth) => {
+		await reloadOnCartEntries(depth);
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+});

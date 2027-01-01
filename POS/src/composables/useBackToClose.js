@@ -110,6 +110,7 @@ function handlePopState(event) {
 	}
 
 	const marker = event.state?.[STATE_KEY];
+	const previousDepth = depth;
 	if (atBase && depth === 0 && leftovers > 0) {
 		// Entries surviving a refresh have no live windows. Skip them AND their
 		// base page, so Back actually leaves this page once.
@@ -121,7 +122,16 @@ function handlePopState(event) {
 		return;
 	}
 
-	const previousDepth = depth;
+	if (previousDepth === 0 && depth === 0 && destinationDepth === 0 && !marker && routeKey() === route) {
+		// A refresh on the phone cart's own entry leaves an unmarked copy of this
+		// page below it. Skip that dead press (and any stacked copies) so the very
+		// first Back leaves the POS instead of doing nothing.
+		event.stopImmediatePropagation();
+		atBase = false;
+		window.history.go(-1);
+		return;
+	}
+
 	depth = destinationDepth;
 	if (destinationDepth === 0 && marker?.owner === owner) {
 		// Back onto the base this document adopted from the refreshed entry.
