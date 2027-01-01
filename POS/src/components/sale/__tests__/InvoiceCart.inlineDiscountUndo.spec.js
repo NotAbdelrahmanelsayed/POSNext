@@ -326,6 +326,56 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		wrapper.unmount()
 	})
 
+	it("changes only the second of two lines with the same item and unit", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ quantity: 2, batch_no: "B1" }),
+			line({ quantity: 5, batch_no: "B2" }),
+		], { isPhoneLayout: true })
+		const [firstId, secondId] = cart.invoiceItems.map((row) => row._cart_line_id)
+		await wrapper.findAll('[aria-label="Quantity"]')[1].trigger("click")
+		await wrapper.get('[data-key="7"]').trigger("click")
+		await wrapper.get('[data-key="done"]').trigger("click")
+		await flushPromises()
+		const byId = (id) => cart.invoiceItems.find((row) => row._cart_line_id === id)
+		expect(byId(firstId).quantity).toBe(2)
+		expect(byId(secondId).quantity).toBe(7)
+		wrapper.unmount()
+	})
+
+	it("changes only the first of two lines with the same item and unit", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ quantity: 2, batch_no: "B1" }),
+			line({ quantity: 5, batch_no: "B2" }),
+		], { isPhoneLayout: true })
+		const [firstId, secondId] = cart.invoiceItems.map((row) => row._cart_line_id)
+		await wrapper.findAll('[aria-label="Quantity"]')[0].trigger("click")
+		await wrapper.get('[data-key="9"]').trigger("click")
+		await wrapper.get('[data-key="done"]').trigger("click")
+		await flushPromises()
+		const byId = (id) => cart.invoiceItems.find((row) => row._cart_line_id === id)
+		expect(byId(firstId).quantity).toBe(9)
+		expect(byId(secondId).quantity).toBe(5)
+		wrapper.unmount()
+	})
+
+	it("does nothing when the edited line is gone before the value is confirmed", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ quantity: 2, batch_no: "B1" }),
+			line({ quantity: 5, batch_no: "B2" }),
+		], { isPhoneLayout: true })
+		const firstId = cart.invoiceItems[0]._cart_line_id
+		const second = cart.invoiceItems[1]
+		await wrapper.findAll('[aria-label="Quantity"]')[1].trigger("click")
+		await wrapper.get('[data-key="9"]').trigger("click")
+		cart.removeItem(second.item_code, second.uom, second._cart_line_id)
+		await wrapper.get('[data-key="done"]').trigger("click")
+		await flushPromises()
+		expect(cart.invoiceItems).toHaveLength(1)
+		expect(cart.invoiceItems[0]._cart_line_id).toBe(firstId)
+		expect(cart.invoiceItems[0].quantity).toBe(2)
+		wrapper.unmount()
+	})
+
 	it("drops unfinished phone quantity entry when the cart sheet closes", async () => {
 		const { root, wrapper, sheet } = await mountCart([line()], {}, true)
 		sheet.vm.open()

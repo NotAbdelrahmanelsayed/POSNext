@@ -1692,7 +1692,7 @@
 				<span class="min-w-0 truncate text-gray-800">{{ quantityPadItem.item_name }}</span>
 				<span class="shrink-0 text-gray-600">{{ __('Quantity') }}</span>
 			</div>
-			<NumberPad v-model="quantityPadValue" @done="applyQuantityPad(quantityPadItem)" />
+			<NumberPad v-model="quantityPadValue" @done="applyQuantityPad" />
 		</div>
 
 		<!-- Totals Summary -->
@@ -2300,20 +2300,14 @@ function undoIdentity() {
 	]);
 }
 
-const quantityPadItemIdentity = ref(null);
+const quantityPadLineId = ref(null);
 const quantityPadValue = ref(1);
-function getQuantityPadIdentity(item) {
-	return item ? JSON.stringify([item.item_code, item.uom]) : null;
-}
 const quantityPadItem = computed(() =>
-	props.items.find((row) => getQuantityPadIdentity(row) === quantityPadItemIdentity.value) || null,
+	props.items.find((row) => row._cart_line_id === quantityPadLineId.value) || null,
 );
 
 watch(
-	() => {
-		const item = props.items.find((row) => getQuantityPadIdentity(row) === quantityPadItemIdentity.value);
-		return item?.quantity;
-	},
+	() => quantityPadItem.value?.quantity,
 	(quantity) => {
 		if (quantity !== undefined) quantityPadValue.value = quantity;
 	},
@@ -2321,16 +2315,21 @@ watch(
 
 function openQuantityPad(item) {
 	if (item.is_resolved_barcode) return;
-	quantityPadItemIdentity.value = getQuantityPadIdentity(item);
+	quantityPadLineId.value = item._cart_line_id ?? null;
 	quantityPadValue.value = item.quantity;
 }
 
-function applyQuantityPad(item) {
+function applyQuantityPad() {
+	const lineId = quantityPadLineId.value;
+	quantityPadLineId.value = null;
+	if (lineId == null) return;
+	// The line may be gone by the time the value is confirmed.
+	const item = props.items.find((row) => row._cart_line_id === lineId);
+	if (!item) return;
 	updateQuantity(item, quantityPadValue.value);
-	quantityPadItemIdentity.value = null;
 }
 watch(() => props.cartVisible, (visible) => {
-	if (!visible) quantityPadItemIdentity.value = null;
+	if (!visible) quantityPadLineId.value = null;
 });
 const undoIdentitySnapshot = ref(null);
 watch(undoIdentity, clearUndo);
