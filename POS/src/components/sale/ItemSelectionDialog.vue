@@ -665,7 +665,9 @@ function validateQuantity() {
 		wholeNumberWarning.value = __("This item is sold in whole numbers only");
 		return;
 	}
-	if (!Number.isFinite(value) || value < 1) {
+	// A unit that allows fractions keeps any value above zero (0.25 stays 0.25).
+	const minimum = allowsFraction.value ? 0 : 1;
+	if (!Number.isFinite(value) || value <= minimum) {
 		quantity.value = 1;
 		return;
 	}
@@ -680,8 +682,11 @@ function incrementQuantity() {
 }
 
 function decrementQuantity() {
-	if (quantity.value > 1) {
-		quantity.value = quantity.value - 1;
+	const step = allowsFraction.value ? 0.25 : 1;
+	const next = Math.round((Number(quantity.value || 0) - step) * 10000) / 10000;
+	// Fractions stop at the smallest quarter; whole units stop at 1.
+	if (next >= (allowsFraction.value ? 0.25 : 1)) {
+		quantity.value = next;
 	}
 }
 

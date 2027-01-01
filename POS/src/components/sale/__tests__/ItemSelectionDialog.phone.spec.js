@@ -99,6 +99,36 @@ describe("item selection dialog on a phone with the pad on", () => {
 		expect(wrapper.find('[data-key="."]').exists()).toBe(true);
 	});
 
+	it("keeps a quarter of a metre and sends 0.25 to the cart", async () => {
+		const state = await open("simple", {
+			stock_uom: "Meter",
+			uom: "Meter",
+			uom_whole_map: { Nos: 1, Meter: 0 },
+		});
+		await wrapper.get('[data-fraction="0.25"]').trigger("click");
+		expect(state.quantity).toBe(0.25);
+		await wrapper.vm.$nextTick();
+		expect(wrapper.get('[data-testid="footer-total"]').text()).toContain("2.5");
+		await footerConfirm().trigger("click");
+		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 0.25 });
+	});
+
+	it("accepts a typed fraction and the Arabic form on a metre", async () => {
+		for (const typed of ["0.25", "٠٫٢٥"]) {
+			const state = await open("simple", {
+				stock_uom: "Meter",
+				uom: "Meter",
+				uom_whole_map: { Nos: 1, Meter: 0 },
+			});
+			state.quantity = typed;
+			await wrapper.vm.$nextTick();
+			await footerConfirm().trigger("click");
+			expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 0.25 });
+			wrapper.unmount();
+			wrapper = undefined;
+		}
+	});
+
 	it("keeps fractions away and refuses one on a whole-number unit", async () => {
 		const state = await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
 		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(false);
