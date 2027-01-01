@@ -89,6 +89,30 @@ describe("item selection dialog on a phone with the pad on", () => {
 		expect(wrapper.findAll("button").filter((b) => b.text().includes("Add to Cart"))).toHaveLength(1);
 	});
 
+	it("shows the fraction keys when the unit allows fractions", async () => {
+		await open("simple", {
+			stock_uom: "Meter",
+			uom: "Meter",
+			uom_whole_map: { Nos: 1, Meter: 0 },
+		});
+		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(true);
+		expect(wrapper.find('[data-key="."]').exists()).toBe(true);
+	});
+
+	it("keeps fractions away and refuses one on a whole-number unit", async () => {
+		const state = await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
+		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(false);
+		expect(wrapper.find('[data-key="."]').exists()).toBe(false);
+		state.quantity = 0.5;
+		await wrapper.vm.$nextTick();
+		await footerConfirm().trigger("click");
+		expect(state.quantity).toBe(1);
+		expect(wrapper.get('[data-testid="whole-number-warning"]').text()).toBe(
+			"This item is sold in whole numbers only",
+		);
+		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 1 });
+	});
+
 	it("keeps the footer confirm disabled without a selected option", async () => {
 		const state = await open("simple");
 		state.selectedOption = null;

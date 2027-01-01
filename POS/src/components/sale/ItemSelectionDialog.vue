@@ -221,6 +221,13 @@
 						</div>
 
 						<!-- Quick Quantity Buttons -->
+						<p
+							v-if="wholeNumberWarning"
+							data-testid="whole-number-warning"
+							class="mt-2 rounded-lg bg-orange-50 p-2 text-xs font-medium text-orange-700"
+						>
+							{{ wholeNumberWarning }}
+						</p>
 						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
@@ -306,6 +313,13 @@
 								style="flex: 0 0 44px;"
 							>+</button>
 						</div>
+						<p
+							v-if="wholeNumberWarning"
+							data-testid="whole-number-warning"
+							class="mt-2 rounded-lg bg-orange-50 p-2 text-xs font-medium text-orange-700"
+						>
+							{{ wholeNumberWarning }}
+						</p>
 						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
@@ -364,6 +378,13 @@
 								style="flex: 0 0 44px;"
 							>+</button>
 						</div>
+						<p
+							v-if="wholeNumberWarning"
+							data-testid="whole-number-warning"
+							class="mt-2 rounded-lg bg-orange-50 p-2 text-xs font-medium text-orange-700"
+						>
+							{{ wholeNumberWarning }}
+						</p>
 						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
@@ -494,7 +515,8 @@ import NumberPad from "../common/NumberPad.vue";
 import { offlineState } from "@/utils/offline/offlineState";
 import { getCachedVariants, cacheItems } from "@/utils/offline/items";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
-import { uomMustBeWhole } from "@/utils/quantity";
+import { parseQuantity, uomMustBeWhole } from "@/utils/quantity";
+import { getPrecision } from "@/utils/currency";
 
 const props = defineProps({
 	modelValue: Boolean,
@@ -632,14 +654,24 @@ const stockWarning = computed(() => {
 /**
  * Validates quantity input ensuring it's a valid positive integer
  */
+const wholeNumberWarning = ref("");
+let lastWholeQuantity = 1;
+
 function validateQuantity() {
-	// Handle invalid, negative, or decimal values
-	if (!quantity.value || isNaN(quantity.value) || quantity.value < 1) {
-		quantity.value = 1;
-	} else {
-		// Round to nearest integer for UOM quantities
-		quantity.value = Math.max(1, Math.round(quantity.value));
+	const value = parseQuantity(quantity.value, getPrecision().float);
+	// Never round a fraction away silently on a unit sold by whole number.
+	if (!allowsFraction.value && Number.isFinite(value) && !Number.isInteger(value) && value > 0) {
+		quantity.value = lastWholeQuantity;
+		wholeNumberWarning.value = __("This item is sold in whole numbers only");
+		return;
 	}
+	if (!Number.isFinite(value) || value < 1) {
+		quantity.value = 1;
+		return;
+	}
+	wholeNumberWarning.value = "";
+	lastWholeQuantity = value;
+	quantity.value = value;
 }
 
 // Quantity counter functions
