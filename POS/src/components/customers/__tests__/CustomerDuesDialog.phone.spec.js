@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import CustomerDuesDialog from "../CustomerDuesDialog.vue"
 import duesSource from "../CustomerDuesDialog.vue?raw"
 
-const { call } = vi.hoisted(() => ({ call: vi.fn() }))
+const { call, localeState } = vi.hoisted(() => ({ call: vi.fn(), localeState: { value: "en" } }))
 
 vi.mock("frappe-ui", () => ({
 	call,
@@ -12,6 +12,7 @@ vi.mock("frappe-ui", () => ({
 vi.mock("@/components/sale/PaymentDialog.vue", () => ({ default: { template: "<div/>" } }))
 vi.mock("@/components/sale/ReturnInvoiceDialog.vue", () => ({ default: { template: "<div/>" } }))
 vi.mock("@/composables/useShift", () => ({ useShift: () => ({ currentShift: { value: null } }) }))
+vi.mock("@/composables/useLocale", () => ({ useLocale: () => ({ locale: localeState, isRTL: { value: localeState.value === "ar" } }) }))
 vi.mock("@/composables/useToast", () => ({ useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn() }) }))
 vi.mock("@/composables/useWhatsAppStatement", () => ({ useWhatsAppStatement: () => ({ sharingCustomer: false, downloadingCustomer: false, copyingCustomer: false, shareStatement: vi.fn(), downloadStatement: vi.fn(), copyStatement: vi.fn() }) }))
 vi.mock("@/utils/invoiceImage", () => ({ copyInvoiceImage: vi.fn() }))
@@ -33,7 +34,7 @@ function statement(over = {}) {
 	}
 }
 let wrapper
-afterEach(() => { wrapper?.unmount(); call.mockReset() })
+afterEach(() => { wrapper?.unmount(); call.mockReset(); localeState.value = "en" })
 
 async function open(data) {
 	call.mockResolvedValue(data)
@@ -85,11 +86,38 @@ describe("customer dues dialog on a phone", () => {
 		expect(duesSource).toMatch(/function formatDate[\s\S]*?DEFAULT_LOCALE/)
 	})
 
-	it("keeps the invoice number on one LTR line at a smaller size", async () => {
+	it("keeps each invoice number LTR but lets it break instead of clipping", async () => {
 		await open(statement())
 		const number = wrapper.findAll("span").find((s) => s.classes().includes("font-mono"))
 		expect(number.attributes("dir")).toBe("ltr")
-		expect(number.classes()).toEqual(expect.arrayContaining(["whitespace-nowrap", "text-[10px]"]))
+		expect(number.classes()).toEqual(expect.arrayContaining(["break-all", "text-[10px]"]))
+		expect(number.classes()).not.toContain("whitespace-nowrap")
+	})
+
+	it("wraps a return's two long numbers onto their own phone lines without clipping", async () => {
+		const name = "ACC-SINV-RET-2027-000000000001"
+		const against = "ACC-SINV-2027-000000000000002"
+		await open(statement({
+			due_invoices: [],
+			settled_invoices: [invoice({ name, status: "Return", is_return: true, grand_total: -50, outstanding_amount: 0, return_against: against })],
+		}))
+		const numbers = wrapper.findAll("span.font-mono")
+		expect(numbers.map((n) => n.text())).toEqual([name, `vs ${against}`])
+		for (const number of numbers) {
+			expect(number.attributes("dir")).toBe("ltr")
+			expect(number.classes()).toEqual(expect.arrayContaining(["break-all", "text-[10px]"]))
+		}
+		const row = numbers[0].element.parentElement
+		expect(row.className).toContain("flex-wrap")
+		expect(row.className).toContain("sm:flex-nowrap")
+	})
+
+	it("shows an Arabic month name with Western digits when the POS language is Arabic", async () => {
+		localeState.value = "ar"
+		const state = await open(statement())
+		const formatted = state.formatDate("2027-01-01")
+		expect(formatted).toContain("يناير")
+		expect(formatted).toContain("2027")
 	})
 })
 

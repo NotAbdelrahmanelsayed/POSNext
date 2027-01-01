@@ -300,9 +300,9 @@
 														class="px-2 py-0.5 text-xs font-semibold rounded-full bg-red-100 text-red-700"
 													>{{ __('{0}d overdue', [daysOverdue(invoice)]) }}</span>
 												</div>
-												<div class="flex items-center gap-2 mt-1 text-xs text-gray-500 min-w-0">
-													<span class="font-mono text-[10px] sm:text-xs whitespace-nowrap" dir="ltr">{{ invoice.name }}</span>
-													<span v-if="invoice.return_against">{{ __('vs {0}', [invoice.return_against]) }}</span>
+												<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-xs text-gray-500 min-w-0 sm:flex-nowrap">
+													<span class="font-mono text-[10px] sm:text-xs break-all" dir="ltr">{{ invoice.name }}</span>
+													<span v-if="invoice.return_against" class="font-mono text-[10px] sm:text-xs break-all" dir="ltr">{{ __('vs {0}', [invoice.return_against]) }}</span>
 												</div>
 											</div>
 											<div class="text-end flex-shrink-0">
@@ -642,6 +642,7 @@ import ReturnInvoiceDialog from "@/components/sale/ReturnInvoiceDialog.vue"
 import { useDialogSubmit } from "@/composables/useDialogSubmit"
 import { useToast } from "@/composables/useToast"
 import { useShift } from "@/composables/useShift"
+import { useLocale } from "@/composables/useLocale"
 import {
 	DEFAULT_CURRENCY,
 	DEFAULT_LOCALE,
@@ -682,6 +683,7 @@ const emit = defineEmits([
 
 const { showSuccess, showError, showInfo } = useToast()
 const { currentShift } = useShift()
+const { locale: posLocale } = useLocale()
 const {
 	sharingCustomer,
 	downloadingCustomer,
@@ -1178,7 +1180,9 @@ function formatCurrency(amount) {
 
 function formatDate(dateStr) {
 	if (!dateStr) return ""
-	return new Date(dateStr).toLocaleDateString(DEFAULT_LOCALE, {
+	// Arabic POS keeps Arabic month names but Western (latn) digits.
+	const locale = posLocale.value?.startsWith("ar") ? "ar-EG-u-nu-latn" : DEFAULT_LOCALE
+	return new Date(dateStr).toLocaleDateString(locale, {
 		year: "numeric",
 		month: "short",
 		day: "numeric",
