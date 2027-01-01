@@ -88,9 +88,8 @@ function holdFocus(event) {
 }
 
 function confirm() {
-	// A trailing decimal point is an unfinished number: never confirm "0.".
-	// In keyboard mode the parent reads the input itself, not this draft.
-	if (!props.collapsed && text.value.endsWith(".")) return;
+	// Always hand the press to the parent: it validates the number and shows
+	// its own warning. Swallowing "0." here made the button feel dead.
 	emit("done");
 }
 

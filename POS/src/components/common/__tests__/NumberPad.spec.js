@@ -58,14 +58,15 @@ describe("NumberPad", () => {
 		expect(wrapper.get('[data-testid="number-pad-value"]').text()).toBe("2.");
 	});
 
-	it("does not confirm an unfinished decimal", async () => {
+	it("always reports the confirm press and leaves the check to the parent", async () => {
 		const wrapper = mount(NumberPad, { props: { modelValue: 4 }, global: { mocks: { __: globalThis.__ } } });
 		await wrapper.get('[data-key="."]').trigger("click");
-		await wrapper.get('[data-key="done"]').trigger("click");
-		expect(wrapper.emitted("done")).toBeUndefined();
-		await wrapper.get('[data-key="7"]').trigger("click");
+		// "0." is unfinished, but the pad must not swallow the press silently.
 		await wrapper.get('[data-key="done"]').trigger("click");
 		expect(wrapper.emitted("done")).toHaveLength(1);
+		await wrapper.get('[data-key="7"]').trigger("click");
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("done")).toHaveLength(2);
 	});
 
 	it("hides the decimal key when the unit must be whole", () => {

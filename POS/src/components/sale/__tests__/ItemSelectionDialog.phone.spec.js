@@ -643,3 +643,35 @@ describe("item selection dialog typed quantity through real input events", () =>
 		expect(wrapper.vm.$.setupState.quantity).toBe(3);
 	});
 });
+
+describe("item selection dialog trailing decimal from the pad", () => {
+	const metre = {
+		stock_uom: "Meter",
+		uom: "Meter",
+		uom_whole_map: { Nos: 1, Meter: 0 },
+	};
+
+	it("warns for 0. and keeps the pad open", async () => {
+		await open("simple", metre);
+		for (const key of ["0", "."]) {
+			await wrapper.get(`[data-key="${key}"]`).trigger("click");
+		}
+		await footerConfirm().trigger("click");
+
+		expect(wrapper.emitted("option-selected")).toBeUndefined();
+		expect(wrapper.get('[data-testid="whole-number-warning"]').text()).toBe(
+			"Enter a quantity greater than zero",
+		);
+		expect(wrapper.find('[data-key="5"]').exists()).toBe(true);
+	});
+
+	it("confirms 2. as two", async () => {
+		await open("simple", metre);
+		for (const key of ["2", "."]) {
+			await wrapper.get(`[data-key="${key}"]`).trigger("click");
+		}
+		await footerConfirm().trigger("click");
+
+		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 2 });
+	});
+});

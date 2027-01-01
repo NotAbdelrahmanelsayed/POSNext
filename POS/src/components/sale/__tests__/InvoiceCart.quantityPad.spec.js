@@ -346,3 +346,44 @@ describe("InvoiceCart quantity pad typing", () => {
 		).toBeDefined();
 	});
 });
+
+describe("InvoiceCart quantity pad trailing decimal", () => {
+	let wrapper;
+
+	afterEach(() => {
+		wrapper?.unmount();
+		wrapper = null;
+	});
+
+	async function press(keys) {
+		wrapper = mountCart();
+		await flushPromises();
+		wrapper.vm.$.setupState.openQuantityPad(metreLine);
+		await wrapper.vm.$nextTick();
+		for (const key of keys) {
+			await wrapper.get(`[data-key="${key}"]`).trigger("click");
+		}
+	}
+
+	it("keeps the pad open with a message when the seller confirms 0.", async () => {
+		await press(["0", ".", "done"]);
+
+		expect(wrapper.emitted("update-quantity")).toBeUndefined();
+		expect(wrapper.vm.$.setupState.quantityPadLineId).toBe("line-metre");
+		expect(wrapper.get('[data-testid="quantity-pad-warning"]').text()).toBe(
+			"Enter a quantity greater than zero",
+		);
+	});
+
+	it("confirms 2. as two", async () => {
+		await press(["2", ".", "done"]);
+
+		expect(wrapper.emitted("update-quantity").at(-1)).toEqual([
+			"FABRIC-1",
+			2,
+			"Meter",
+			"line-metre",
+		]);
+		expect(wrapper.find('[data-testid="quantity-pad-input"]').exists()).toBe(false);
+	});
+});
