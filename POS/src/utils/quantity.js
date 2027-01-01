@@ -63,19 +63,20 @@ export function rememberUomRules(map) {
 
 /**
  * True when the line's current unit may not take a fraction.
- * The item's own map wins; otherwise a rule learned from the server earlier in
- * this page session applies; a still-unknown unit is treated as whole-number
- * only.
+ * A rule learned from the server earlier in this page session wins: the item's
+ * own map may be stale (offline cache or a restored invoice) and still offer a
+ * fraction the server now refuses. Without a learned rule the item's own map
+ * applies; a still-unknown unit is treated as whole-number only.
  */
 export function uomMustBeWhole(item) {
 	const uom = item?.uom || item?.stock_uom;
 	if (!uom) return false;
+	if (Object.prototype.hasOwnProperty.call(rememberedUomRules, uom)) {
+		return Number(rememberedUomRules[uom]) === 1;
+	}
 	const own = item?.uom_whole_map;
 	if (own && Object.prototype.hasOwnProperty.call(own, uom)) {
 		return Number(own[uom]) === 1;
-	}
-	if (Object.prototype.hasOwnProperty.call(rememberedUomRules, uom)) {
-		return Number(rememberedUomRules[uom]) === 1;
 	}
 	return true;
 }

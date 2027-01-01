@@ -43,10 +43,28 @@ describe("UOM whole-number rules", () => {
 		expect(whole({ uom: "Nos" })).toBe(true);
 	});
 
-	it("lets the item's own map win over device memory", async () => {
+	it("lets a rule learned from the server beat a stale item map", async () => {
 		const { rememberUomRules: remember, uomMustBeWhole: whole } = await import("../quantity");
+		// An offline-cached item still offers fractions; the server now refuses them.
 		remember({ Meter: 1 });
+		expect(whole({ uom: "Meter", uom_whole_map: { Meter: 0 } })).toBe(true);
+	});
+
+	it("lets a learned rule open fractions the stale item map refused", async () => {
+		const { rememberUomRules: remember, uomMustBeWhole: whole } = await import("../quantity");
+		remember({ Meter: 0 });
+		expect(whole({ uom: "Meter", uom_whole_map: { Meter: 1 } })).toBe(false);
+	});
+
+	it("falls back to the item's own map when nothing was learned", async () => {
+		const { uomMustBeWhole: whole } = await import("../quantity");
 		expect(whole({ uom: "Meter", uom_whole_map: { Meter: 0 } })).toBe(false);
+		expect(whole({ uom: "Nos", uom_whole_map: { Nos: 1 } })).toBe(true);
+	});
+
+	it("treats a unit with neither a learned rule nor a map as whole", async () => {
+		const { uomMustBeWhole: whole } = await import("../quantity");
+		expect(whole({ uom: "Meter" })).toBe(true);
 	});
 
 	it("uses session memory for an item without a map", async () => {
