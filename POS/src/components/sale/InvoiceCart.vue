@@ -855,12 +855,12 @@
 				@pointerdown="undoOnPointerDown"
 				@pointermove="undoOnPointerMove"
 				@pointerup="undoOnPointerUp"
-				@pointercancel="undoOnPointerCancel"
+				@pointercancel="cancelUndoPress"
 				class="pointer-events-none relative shrink-0 min-w-0 flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl touch-none select-none"
 				role="status" aria-live="polite"
 			>
 				<span class="pointer-events-auto text-sm flex-1 min-w-0">{{ __('تم حذف الصنف') }}</span>
-				<button type="button" class="pointer-events-auto min-h-11 px-3 font-semibold text-blue-200 hover:text-white" :aria-label="__('تراجع')" @click="undoRemoval">{{ __('تراجع') }}</button>
+				<button type="button" class="pointer-events-auto min-h-11 px-3 font-semibold text-blue-200 hover:text-white" :aria-label="__('تراجع')" @pointerdown="rememberUndoPress" @click="undoRemoval">{{ __('تراجع') }}</button>
 				<button type="button" class="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-gray-300 hover:text-white" :aria-label="__('إغلاق')" @click="clearUndo">
 					<svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18" /></svg>
 				</button>
@@ -1958,6 +1958,7 @@ function clearUndo() {
 	undoStartedAt = 0;
 	undoItem.value = null;
 	undoIdentitySnapshot.value = null;
+	undoId.value = null;
 }
 
 const UNDO_DURATION = 5000;
@@ -1998,6 +1999,7 @@ function removeWithUndo(item) {
 	if (!props.checkoutOpen && !isLockedFreeRow(item) && !item.is_resolved_barcode && !item.has_serial_no && !item.serial_no) {
 		undoItem.value = { ...item };
 		undoIdentitySnapshot.value = undoIdentity();
+		undoId.value = ++undoSequence;
 		hideToast?.();
 		undoRemaining = UNDO_DURATION;
 		scheduleUndoHide();
@@ -2006,6 +2008,11 @@ function removeWithUndo(item) {
 }
 
 function undoRemoval() {
+	if (undoPressId !== null) {
+		const pressedId = undoPressId;
+		undoPressId = null;
+		if (pressedId !== undoId.value) return;
+	}
 	if (!undoItem.value) return;
 	if (props.checkoutOpen || undoIdentitySnapshot.value !== undoIdentity()) {
 		clearUndo();
@@ -2272,8 +2279,18 @@ const quickDiscountKey = ref(null);
 const quickDiscountType = ref("percentage");
 const quickDiscountValue = ref(0);
 const undoItem = ref(null);
+const undoId = ref(null);
+let undoPressId = null;
+let undoSequence = 0;
 const quickDiscountError = ref("");
 let undoTimer = null;
+function rememberUndoPress() {
+	undoPressId = undoId.value;
+}
+function cancelUndoPress(event) {
+	undoPressId = null;
+	undoOnPointerCancel(event);
+}
 function undoIdentity() {
 	return JSON.stringify([
 		cartStore.currentDraftId || null,

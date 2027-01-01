@@ -194,6 +194,36 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		wrapper.unmount()
 	})
 
+	it("ignores an undo click that started on a different, earlier deleted item", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ item_code: "A", item_name: "A" }),
+			line({ item_code: "B", item_name: "B" }),
+		])
+		// Delete A, so the undo message offers to restore A.
+		await wrapper.get('[aria-label="Remove A"]').trigger("click")
+		await flushPromises()
+		expect(cart.invoiceItems.map((row) => row.item_code)).toEqual(["B"])
+		const undoButton = () => wrapper.get('[aria-label="تراجع"]')
+
+		// The finger goes down on A's undo, then B is deleted before it lifts.
+		undoButton().element.dispatchEvent(pointer("pointerdown"))
+		await wrapper.get('[aria-label="Remove B"]').trigger("click")
+		await flushPromises()
+		expect(cart.invoiceItems).toHaveLength(0)
+
+		// The click must not bring B back.
+		undoButton().element.dispatchEvent(new Event("click", { bubbles: true }))
+		await flushPromises()
+		expect(cart.invoiceItems.map((row) => row.item_code)).not.toContain("B")
+
+		// B's undo still works from a fresh press.
+		undoButton().element.dispatchEvent(pointer("pointerdown"))
+		undoButton().element.dispatchEvent(new Event("click", { bubbles: true }))
+		await flushPromises()
+		expect(cart.invoiceItems.map((row) => row.item_code)).toContain("B")
+		wrapper.unmount()
+	})
+
 	it("applies quantity and percentage/amount discounts through the cart store, with permission and free-row guards", async () => {
 		const { wrapper, cart, settings } = await mountCart([line()])
 		const updateDetails = vi.spyOn(cart, "updateItemDetails")
