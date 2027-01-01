@@ -849,9 +849,21 @@
 		</div>
 
 		<Teleport :to="toastSlot || 'body'" :disabled="cartVisible || !toastSlot">
-			<div v-if="undoItem" class="pointer-events-none relative shrink-0 min-w-0 flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl" role="status" aria-live="polite">
-				<span class="text-sm">{{ __('تم حذف الصنف') }}</span>
-				<button type="button" class="pointer-events-auto min-h-11 px-3 font-semibold text-blue-200 hover:text-white" @click="undoRemoval">{{ __('تراجع') }}</button>
+			<div
+				v-if="undoItem && !toastVisible"
+				:style="undoSwipeStyle"
+				@pointerdown="undoOnPointerDown"
+				@pointermove="undoOnPointerMove"
+				@pointerup="undoOnPointerUp"
+				@pointercancel="undoOnPointerCancel"
+				class="pointer-events-none relative shrink-0 min-w-0 flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl touch-none select-none"
+				role="status" aria-live="polite"
+			>
+				<span class="text-sm flex-1 min-w-0">{{ __('تم حذف الصنف') }}</span>
+				<button type="button" class="pointer-events-auto min-h-11 px-3 font-semibold text-blue-200 hover:text-white" :aria-label="__('تراجع')" @click="undoRemoval">{{ __('تراجع') }}</button>
+				<button type="button" class="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-gray-300 hover:text-white" :aria-label="__('إغلاق')" @click="clearUndo">
+					<svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18" /></svg>
+				</button>
 			</div>
 		</Teleport>
 
@@ -1895,6 +1907,8 @@ import {
 	formatCurrency as formatCurrencyUtil,
 } from "@/utils/currency"
 import { toastSlot } from "@/composables/useToastSlot"
+import { useToast } from "@/composables/useToast"
+import { useSwipeAway } from "@/composables/useSwipeAway"
 import { useFormatters } from "@/composables/useFormatters"
 import { useCartSort } from "@/composables/useCartSort"
 import {
@@ -1908,6 +1922,7 @@ import { logger } from "@/utils/logger"
 import { FeatherIcon } from "frappe-ui"
 
 const log = logger.create("InvoiceCart")
+const { showToast: toastVisible, hideToast } = useToast()
 import { createResource } from "frappe-ui"
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue"
 import { isDefaultCustomer } from "@/utils/defaultCustomer"
@@ -1943,16 +1958,53 @@ function isLockedFreeRow(item) {
 function clearUndo() {
 	if (undoTimer) clearTimeout(undoTimer);
 	undoTimer = null;
+	undoRemaining = UNDO_DURATION;
+	undoStartedAt = 0;
 	undoItem.value = null;
 	undoIdentitySnapshot.value = null;
 }
+
+const UNDO_DURATION = 5000;
+let undoRemaining = UNDO_DURATION;
+let undoStartedAt = 0;
+
+function scheduleUndoHide() {
+	undoStartedAt = Date.now();
+	undoTimer = setTimeout(clearUndo, undoRemaining);
+}
+
+function pauseUndoTimer() {
+	if (!undoTimer) return;
+	clearTimeout(undoTimer);
+	undoTimer = null;
+	undoRemaining = Math.max(0, undoRemaining - (Date.now() - undoStartedAt));
+}
+
+function resumeUndoTimer() {
+	if (!undoItem.value || undoTimer || undoRemaining <= 0) return;
+	scheduleUndoHide();
+}
+
+const {
+	style: undoSwipeStyle,
+	onPointerDown: undoOnPointerDown,
+	onPointerMove: undoOnPointerMove,
+	onPointerUp: undoOnPointerUp,
+	onPointerCancel: undoOnPointerCancel,
+} = useSwipeAway({
+	onDismiss: clearUndo,
+	onStart: pauseUndoTimer,
+	onEnd: resumeUndoTimer,
+});
 
 function removeWithUndo(item) {
 	clearUndo();
 	if (!props.checkoutOpen && !isLockedFreeRow(item) && !item.is_resolved_barcode && !item.has_serial_no && !item.serial_no) {
 		undoItem.value = { ...item };
 		undoIdentitySnapshot.value = undoIdentity();
-		undoTimer = setTimeout(clearUndo, 4000);
+		hideToast?.();
+		undoRemaining = UNDO_DURATION;
+		scheduleUndoHide();
 	}
 	emit("remove-item", item.item_code, item.uom);
 }

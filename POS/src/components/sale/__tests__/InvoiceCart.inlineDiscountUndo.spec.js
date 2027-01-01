@@ -100,13 +100,51 @@ describe("InvoiceCart inline discounts and Undo", () => {
 			await flushPromises()
 			expect(cart.invoiceItems).toHaveLength(1)
 		} else {
-			await vi.advanceTimersByTimeAsync(2999)
+			await vi.advanceTimersByTimeAsync(3999)
 			expect(pageSlot.querySelector('[role="status"]')).not.toBeNull()
 			await vi.advanceTimersByTimeAsync(1)
 			expect(cart.invoiceItems).toHaveLength(0)
 		}
 		expect(pageSlot.querySelector('[role="status"]')).toBeNull()
 		root.unmount()
+	})
+
+	const pointer = (type, { x = 0, y = 0 } = {}) => {
+		const event = new Event(type, { bubbles: true, cancelable: true })
+		Object.defineProperty(event, "clientX", { value: x })
+		Object.defineProperty(event, "clientY", { value: y })
+		Object.defineProperty(event, "pointerId", { value: 1 })
+		Object.defineProperty(event, "button", { value: 0 })
+		return event
+	}
+
+	it("closes the undo message from its button without restoring the item", async () => {
+		const { wrapper, cart } = await mountCart([line()])
+		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")
+		await flushPromises()
+		expect(cart.invoiceItems).toHaveLength(0)
+		const close = wrapper.get('[aria-label="إغلاق"]')
+		expect(close.classes()).toContain("h-11")
+		expect(close.classes()).toContain("w-11")
+		await close.trigger("click")
+		await flushPromises()
+		expect(wrapper.find('[role="status"]').exists()).toBe(false)
+		expect(cart.invoiceItems).toHaveLength(0)
+		wrapper.unmount()
+	})
+
+	it("swipes the undo message away without running the undo", async () => {
+		const { wrapper, cart } = await mountCart([line()])
+		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")
+		await flushPromises()
+		const undo = wrapper.get('[role="status"]').element
+		undo.dispatchEvent(pointer("pointerdown", { x: 0, y: 0 }))
+		undo.dispatchEvent(pointer("pointermove", { x: -90, y: 0 }))
+		undo.dispatchEvent(pointer("pointerup", { x: -90, y: 0 }))
+		await flushPromises()
+		expect(wrapper.find('[role="status"]').exists()).toBe(false)
+		expect(cart.invoiceItems).toHaveLength(0)
+		wrapper.unmount()
 	})
 
 	it("applies quantity and percentage/amount discounts through the cart store, with permission and free-row guards", async () => {
@@ -324,7 +362,7 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		wrapper.unmount()
 	})
 
-	it("expires after 4000ms and a repeated delete replaces the snapshot and restarts the timer", async () => {
+	it("expires after 5000ms and a repeated delete replaces the snapshot and restarts the timer", async () => {
 		const { wrapper } = await mountCart([line(), line({ item_code: "ITEM-2", item_name: "Item Two" })])
 		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")
 		await vi.advanceTimersByTimeAsync(2500)
@@ -332,13 +370,13 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		expect(wrapper.get('[role="status"]').exists()).toBe(true)
 		await vi.advanceTimersByTimeAsync(2500)
 		expect(wrapper.get('[role="status"]').exists()).toBe(true)
-		await vi.advanceTimersByTimeAsync(1500)
+		await vi.advanceTimersByTimeAsync(2500)
 		expect(wrapper.find('[role="status"]').exists()).toBe(false)
 		wrapper.unmount()
 
 		const timed = await mountCart([line()])
 		await timed.wrapper.get('[aria-label="Remove Item One"]').trigger("click")
-		await vi.advanceTimersByTimeAsync(3999)
+		await vi.advanceTimersByTimeAsync(4999)
 		expect(timed.wrapper.find('[role="status"]').exists()).toBe(true)
 		await vi.advanceTimersByTimeAsync(1)
 		expect(timed.wrapper.find('[role="status"]').exists()).toBe(false)

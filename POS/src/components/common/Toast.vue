@@ -3,14 +3,18 @@
 		<Transition :name="isRTL ? 'toast-slide-rtl' : 'toast-slide-ltr'">
 			<div
 				v-if="showToast && toastNotification"
-				class="pointer-events-none fixed inset-x-3 bottom-[calc(var(--pos-footer-h,24px)+env(safe-area-inset-bottom)+52px)] z-[9999] sm:bottom-4 sm:start-4 sm:end-auto sm:max-w-md"
+				class="pointer-events-none fixed inset-x-3 top-[calc(env(safe-area-inset-top,0px)+64px)] z-[9999] sm:inset-x-auto sm:top-auto sm:bottom-4 sm:start-4 sm:end-auto sm:max-w-md"
 			>
 				<div
-					@pointerdown="startSwipe"
-					@pointerup="finishSwipe"
-					@pointercancel="cancelSwipe"
+					role="status"
+					aria-live="polite"
+					:style="swipeStyle"
+					@pointerdown="onPointerDown"
+					@pointermove="onPointerMove"
+					@pointerup="onPointerUp"
+					@pointercancel="onPointerCancel"
 					:class="[
-					'pointer-events-auto rounded-lg shadow-xl flex',
+					'pointer-events-auto rounded-lg shadow-xl flex touch-none select-none',
 						isCompactSuccess
 							? 'px-3 py-2 min-h-[44px] items-center gap-2 sm:p-4 sm:min-h-0 sm:items-start sm:gap-3'
 							: 'p-4 items-start gap-3',
@@ -45,6 +49,12 @@
 						>
 							{{ toastNotification.message }}
 						</p>
+						<p
+							v-if="toastNotification.note"
+							:class="['text-sm mt-1 break-words', toastStyles.messageColor]"
+						>
+							{{ toastNotification.note }}
+						</p>
 						<div v-if="toastNotification.action" class="mt-2">
 							<button
 								type="button"
@@ -61,7 +71,7 @@
 					<button
 						type="button"
 						@click="hideToast"
-						:aria-label="__('Close')"
+						:aria-label="__('إغلاق')"
 						:class="[
 						'pointer-events-auto flex-shrink-0 flex items-center justify-center',
 							isCompactSuccess
@@ -82,29 +92,23 @@ import { toastSlot } from "@/composables/useToastSlot";
 import { computed } from "vue";
 import { useToast } from "@/composables/useToast";
 import { useLocale } from "@/composables/useLocale";
+import { useSwipeAway } from "@/composables/useSwipeAway";
 import { isCompactPhoneToast, shouldHideToastTitle } from "@/utils/phoneToast";
 import { FeatherIcon } from "frappe-ui";
 
-const { toastNotification, showToast, hideToast } = useToast();
+const { toastNotification, showToast, hideToast, pauseToast, resumeToast } = useToast();
 const { isRTL } = useLocale();
-let swipeStart = null;
-
-function startSwipe(event) {
-	if (event.target.closest('button')) return;
-	swipeStart = { x: event.clientX, y: event.clientY };
-}
-
-function finishSwipe(event) {
-	if (!swipeStart) return;
-	const dx = event.clientX - swipeStart.x;
-	const dy = event.clientY - swipeStart.y;
-	swipeStart = null;
-	if (Math.abs(dx) >= 48 || dy <= -48) hideToast();
-}
-
-function cancelSwipe() {
-	swipeStart = null;
-}
+const {
+	style: swipeStyle,
+	onPointerDown,
+	onPointerMove,
+	onPointerUp,
+	onPointerCancel,
+} = useSwipeAway({
+	onDismiss: hideToast,
+	onStart: pauseToast,
+	onEnd: resumeToast,
+});
 
 // Toast type to style mapping
 const TOAST_TYPE_STYLES = {

@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, ref, h } from "vue";
 import ToastSlot from "../ToastSlot.vue";
 import Toast from "../Toast.vue";
@@ -13,15 +13,45 @@ vi.mock("@/composables/useLocale", () => ({
 }));
 
 let wrapper;
+
+function pointerEvent(type, { x = 0, y = 0, button = 0 } = {}) {
+	const event = new Event(type, { bubbles: true, cancelable: true });
+	Object.defineProperty(event, "clientX", { value: x });
+	Object.defineProperty(event, "clientY", { value: y });
+	Object.defineProperty(event, "pointerId", { value: 1 });
+	Object.defineProperty(event, "button", { value: button });
+	return event;
+}
+
+function swipe(element, from, to) {
+	element.dispatchEvent(pointerEvent("pointerdown", from));
+	element.dispatchEvent(pointerEvent("pointermove", to));
+	element.dispatchEvent(pointerEvent("pointerup", to));
+}
+
+function toastEl() {
+	return document.body.querySelector(".fixed");
+}
+
+function card() {
+	return toastEl()?.firstElementChild;
+}
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	useToast().clearAllToasts();
+});
+
 afterEach(() => {
 	wrapper?.unmount();
+	wrapper = null;
+	useToast().clearAllToasts();
 	vi.runAllTimers();
 	vi.useRealTimers();
 });
 
 describe("Toast placement", () => {
 	it("moves the single toast between in-flow page and sheet slots, then restores it", async () => {
-		vi.useFakeTimers();
 		const open = ref(false);
 		wrapper = mount({ render: () => h('main', [h(ToastSlot), open.value ? h(ToastSlot, { priority: 1 }) : null, h(Toast)]) }, { attachTo: document.body, global: { mocks: { __: (text) => text } } });
 		useToast().showSuccess("تم التحديث");
@@ -36,53 +66,172 @@ describe("Toast placement", () => {
 		open.value = false; await nextTick(); await nextTick();
 		expect(slots()[0].text()).toContain("تم التحديث");
 	});
+
 	it.each(["success", "error", "warning", "info"])(
-		"places a %s notification below the phone header and preserves desktop placement",
+		"places a %s notification at the phone top and preserves desktop placement",
 		async (type) => {
-			vi.useFakeTimers();
 			wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
 			useToast()[`show${type[0].toUpperCase()}${type.slice(1)}`]("تم تحديث السلة");
 			await nextTick();
-			const toast = document.body.querySelector(".fixed");
+			const toast = toastEl();
 			expect(toast.textContent).toContain("تم تحديث السلة");
 			expect(toast.classList).toContain("pointer-events-none");
-			expect(toast.className).toContain("bottom-[calc(var(--pos-footer-h,24px)+env(safe-area-inset-bottom)+52px)]");
+			expect(toast.className).toContain("top-[calc(env(safe-area-inset-top,0px)+64px)]");
+			expect(toast.className).toContain("sm:bottom-4");
+			expect(toast.className).not.toContain("bottom-[calc(var(--pos-footer-h");
+			expect(toast.querySelector('[role="status"]')).not.toBeNull();
 		},
 	);
 
-	it("keeps the action reachable and closes the top notification when invoked", async () => {
-		vi.useFakeTimers();
-		const onClick = vi.fn();
-		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
-		useToast().showInfo("تم الحذف", {
-			action: { label: "تراجع", onClick },
-		});
-		await nextTick();
-		const action = [...document.body.querySelectorAll("button")]
-			.find((button) => button.textContent.includes("تراجع"));
-		expect(action.classList).toContain("min-h-[44px]");
-		expect(action.closest("div.pointer-events-auto")).not.toBeNull();
-		action.click();
-		await nextTick();
-		expect(onClick).toHaveBeenCalledOnce();
-		expect(document.body.querySelector(".fixed")).toBeNull();
-	});
-
-	it("dismisses with horizontal and upward swipes", async () => {
-		vi.useFakeTimers();
+	it("has a 44px close button with an Arabic accessible name", async () => {
 		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
 		useToast().showSuccess("تمت الإضافة");
 		await nextTick();
-		const card = document.body.querySelector('.fixed > div');
-		const down = new Event('pointerdown', { bubbles: true });
-		Object.defineProperty(down, 'clientX', { value: 120 });
-		Object.defineProperty(down, 'clientY', { value: 120 });
-		card.dispatchEvent(down);
-		const up = new Event('pointerup', { bubbles: true });
-		Object.defineProperty(up, 'clientX', { value: 60 });
-		Object.defineProperty(up, 'clientY', { value: 120 });
-		card.dispatchEvent(up);
+		const close = card().querySelector('[aria-label="إغلاق"]');
+		expect(close).not.toBeNull();
+		expect(close.className).toContain("w-11");
+		expect(close.className).toContain("h-11");
+		close.click();
 		await nextTick();
-		expect(document.body.querySelector('.fixed')).toBeNull();
+		expect(toastEl()).toBeNull();
+	});
+});
+
+describe("Toast gesture dismissal", () => {
+	it.each([
+		["up", { x: 0, y: 0 }, { x: 0, y: -80 }],
+		["left", { x: 0, y: 0 }, { x: -80, y: 0 }],
+		["right", { x: 0, y: 0 }, { x: 80, y: 0 }],
+	])("closes on a %s swipe without running the action", async (_label, from, to) => {
+		const onClick = vi.fn();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تمت الإضافة", { action: { label: "طباعة", onClick } });
+		await nextTick();
+		swipe(card(), from, to);
+		await nextTick();
+		expect(toastEl()).toBeNull();
+		expect(onClick).not.toHaveBeenCalled();
+	});
+
+	it("springs back after a short drag and keeps the message", async () => {
+		const onClick = vi.fn();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تمت الإضافة", { action: { label: "طباعة", onClick } });
+		await nextTick();
+		swipe(card(), { x: 0, y: 0 }, { x: 24, y: -18 });
+		await nextTick();
+		expect(toastEl()).not.toBeNull();
+		expect(card().style.transform).toBe("translate3d(0px, 0px, 0)");
+		expect(onClick).not.toHaveBeenCalled();
+	});
+
+	it("skips the spring animation when the user asks for reduced motion", async () => {
+		const original = window.matchMedia;
+		window.matchMedia = () => ({ matches: true });
+		try {
+			wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+			useToast().showSuccess("تمت الإضافة");
+			await nextTick();
+			swipe(card(), { x: 0, y: 0 }, { x: 20, y: 0 });
+			await nextTick();
+			expect(card().style.transition).toBe("none");
+		} finally {
+			window.matchMedia = original;
+		}
+	});
+
+	it("calls the action once on a plain tap", async () => {
+		const onClick = vi.fn();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تمت الإضافة", { action: { label: "طباعة", onClick } });
+		await nextTick();
+		const action = [...document.body.querySelectorAll("button")].find((button) => button.textContent.includes("طباعة"));
+		action.click();
+		await nextTick();
+		expect(onClick).toHaveBeenCalledOnce();
+		expect(toastEl()).toBeNull();
+	});
+
+	it("does not press the action when the drag starts on it", async () => {
+		const onClick = vi.fn();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تمت الإضافة", { action: { label: "طباعة", onClick } });
+		await nextTick();
+		const action = [...document.body.querySelectorAll("button")].find((button) => button.textContent.includes("طباعة"));
+		action.dispatchEvent(pointerEvent("pointerdown", { x: 10, y: 10 }));
+		action.dispatchEvent(pointerEvent("pointermove", { x: 10, y: -70 }));
+		action.dispatchEvent(pointerEvent("pointerup", { x: 10, y: -70 }));
+		action.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+		await nextTick();
+		expect(onClick).not.toHaveBeenCalled();
+	});
+});
+
+describe("Toast lifetime and sale notes", () => {
+	it("keeps only one message and replaces it with the newest", async () => {
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("الفاتورة الأولى");
+		await nextTick();
+		useToast().showSuccess("الفاتورة الثانية");
+		await nextTick();
+		const all = document.body.querySelectorAll('[role="status"]');
+		expect(all).toHaveLength(1);
+		expect(all[0].textContent).toContain("الفاتورة الثانية");
+	});
+
+	it("keeps an error until closed but lets others leave after 4 seconds", async () => {
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تمت الإضافة");
+		await nextTick();
+		vi.advanceTimersByTime(4100);
+		await nextTick();
+		expect(toastEl()).toBeNull();
+
+		useToast().showError("فشل الإرسال");
+		await nextTick();
+		vi.advanceTimersByTime(20000);
+		await nextTick();
+		expect(toastEl()).not.toBeNull();
+		expect(toastEl().textContent).toContain("فشل الإرسال");
+	});
+
+	it("stops the countdown while a finger holds the message", async () => {
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تمت الإضافة");
+		await nextTick();
+		const element = card();
+		element.dispatchEvent(pointerEvent("pointerdown", { x: 0, y: 0 }));
+		vi.advanceTimersByTime(3000);
+		element.dispatchEvent(pointerEvent("pointerup", { x: 0, y: 0 }));
+		vi.advanceTimersByTime(2000);
+		await nextTick();
+		expect(toastEl()).not.toBeNull();
+		vi.advanceTimersByTime(2100);
+		await nextTick();
+		expect(toastEl()).toBeNull();
+	});
+
+	it("attaches a note that arrives first to the matching invoice only", async () => {
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		window.dispatchEvent(new CustomEvent("posnext:sale-message-note", { detail: { invoice: "SINV-A", text: "<b>ملاحظة</b>" } }));
+		useToast().showSuccess("تم إنشاء الفاتورة", { invoice: "SINV-B" });
+		await nextTick();
+		expect(card().textContent).not.toContain("ملاحظة");
+		useToast().showSuccess("تم إنشاء الفاتورة", { invoice: "SINV-A" });
+		await nextTick();
+		expect(card().textContent).toContain("<b>ملاحظة</b>");
+		expect(card().querySelector("b")).toBeNull();
+	});
+
+	it("shows a note that arrives after the sale message of the same invoice", async () => {
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تم إنشاء الفاتورة", { invoice: "SINV-C" });
+		await nextTick();
+		window.dispatchEvent(new CustomEvent("posnext:sale-message-note", { detail: { invoice: "SINV-D", text: "فاتورة أخرى" } }));
+		await nextTick();
+		expect(card().textContent).not.toContain("فاتورة أخرى");
+		window.dispatchEvent(new CustomEvent("posnext:sale-message-note", { detail: { invoice: "SINV-C", text: "حساب المطعم 12" } }));
+		await nextTick();
+		expect(card().textContent).toContain("حساب المطعم 12");
 	});
 });
