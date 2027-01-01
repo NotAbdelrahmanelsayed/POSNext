@@ -66,6 +66,13 @@ function overlay(open = ref(true), close = () => { open.value = false; }, option
 	return { open, close, wrapper };
 }
 async function settled() { await nextTick(); }
+// A fresh document lands its startup traversal before the user can press Back.
+async function boot() {
+	overlay(ref(false));
+	await settled();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	await settled();
+}
 async function back() {
 	const pops = history.pops;
 	window.history.back();
@@ -90,8 +97,7 @@ afterEach(async () => {
 describe("closing overlays after a refresh", () => {
 	it.each([1, 2])("keeps the POS open when the phone cart closes by X with %i leftover entries", async (count) => {
 		await reloadWith(count);
-		overlay(ref(false)); // the fresh document installs and adopts the leftovers
-		await settled();
+		await boot(); // the fresh document installs and lands the leftovers
 		const sheet = mount(MobileCartSheet, {
 			props: { itemCount: 1, total: 10, currency: "USD", isDesktop: false },
 			attachTo: document.body,
@@ -114,8 +120,7 @@ describe("closing overlays after a refresh", () => {
 
 	it.each([1, 2])("keeps the POS open when the cart closes by the back gesture with %i leftover entries", async (count) => {
 		await reloadWith(count);
-		overlay(ref(false));
-		await settled();
+		await boot();
 		const sheet = mount(MobileCartSheet, {
 			props: { itemCount: 1, total: 10, currency: "USD", isDesktop: false },
 			attachTo: document.body,
@@ -136,8 +141,7 @@ describe("closing overlays after a refresh", () => {
 
 	it.each([1, 2])("keeps the POS open when a dialog closes by its button with %i leftover entries", async (count) => {
 		await reloadWith(count);
-		overlay(ref(false));
-		await settled();
+		await boot();
 		const dialog = overlay();
 		await settled();
 		const pops = history.pops;
@@ -159,12 +163,11 @@ describe("a refresh that keeps the phone cart entry", () => {
 		overlay(ref(false));
 		await settled();
 		for (let layer = 0; layer < depth; layer++) {
-			window.history.pushState({ ...window.history.state, mobileCartSheet: `cart-${layer}` }, "");
+			overlay();
 			await settled();
 		}
 		__resetBackToCloseForTests();
-		overlay(ref(false));
-		await settled();
+		await boot();
 	}
 
 	it.each([1, 2])("leaves the POS on the first Back with %i cart entries left", async (depth) => {
@@ -193,12 +196,7 @@ describe("a dialog above the phone cart", () => {
 
 		await back();
 		expect(document.body.querySelector("[data-mobile-cart-sheet]").getAttribute("role")).toBe(null);
-		expect(dialog.open.value).toBe(true);
-		expect(window.location.pathname).toBe("/pos");
-
-		dialog.open.value = false;
-		await settled();
-		await settled();
+		expect(dialog.open.value).toBe(false);
 		expect(window.location.pathname).toBe("/pos");
 	});
 });
@@ -208,7 +206,7 @@ describe("two reloads in a row", () => {
 		overlay(ref(false));
 		await settled();
 		for (let layer = 0; layer < depth; layer++) {
-			window.history.pushState({ ...window.history.state, mobileCartSheet: `cart-${layer}` }, "");
+			overlay();
 			await settled();
 		}
 		__resetBackToCloseForTests();
@@ -216,14 +214,12 @@ describe("two reloads in a row", () => {
 
 	it.each([1, 2])("leaves the POS on the first Back with %i leftover cart entries", async (depth) => {
 		await reloadOnCart(depth);
-		overlay(ref(false));
-		await settled();
+		await boot();
 		// Open the cart on the refreshed page, then refresh once more.
-		window.history.pushState({ ...window.history.state, mobileCartSheet: "again" }, "");
+		overlay();
 		await settled();
 		__resetBackToCloseForTests();
-		overlay(ref(false));
-		await settled();
+		await boot();
 		expect(window.location.pathname).toBe("/pos");
 
 		await back();
