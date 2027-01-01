@@ -462,8 +462,6 @@
 											offersDialogRef.value
 										)
 								"
-								@update-uom="cartStore.changeItemUOM"
-								@edit-item="handleEditItem"
 								@view-shift="uiStore.showOpenShiftDialog = true"
 								@show-drafts="openDraftDialog"
 								@show-history="openHistoryDialog"
@@ -2232,10 +2230,6 @@ function handleItemSelected(item, autoAdd = false, searchText = "") {
 	}
 }
 
-async function handleEditItem(updatedItem) {
-	await cartStore.updateItemDetails(updatedItem.item_code, updatedItem);
-}
-
 function handleAdditionalDiscountUpdate(discountAmount) {
 	// Update the additional discount value in the cart store
 	cartStore.additionalDiscount = discountAmount;
@@ -2895,7 +2889,7 @@ async function handleOptionSelected(option) {
 			const item = cartStore.pendingItem;
 			const itemName = item?.item_name;
 			try {
-				cartStore.updateItemQuantity(item.item_code, qty, item.uom);
+				cartStore.updateItemQuantity(item.item_code, qty, item.uom, item._cart_line_id);
 				uiStore.showItemSelectionDialog = false;
 				cartStore.clearPendingItem();
 				showSuccess(__("{0} quantity updated", [itemName]));

@@ -432,6 +432,31 @@ describe("cart line identity", () => {
 		expect(cart.invoiceItems).toHaveLength(0)
 	})
 
+	it("renders repeated cart rows with their individual line ids as keys", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ rate: 100, price_list_rate: 100 }),
+			line({ rate: 10, price_list_rate: 10 }),
+		])
+		const ids = cart.invoiceItems.map((item) => item._cart_line_id)
+		const keys = wrapper.findAll("*").map((node) => node.element.__vnode?.key).filter((key) => ids.includes(key))
+		expect(new Set(keys)).toEqual(new Set(ids))
+	})
+
+	it("does not emit a second parent edit after updating the selected line", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ rate: 100, price_list_rate: 100 }),
+			line({ rate: 10, price_list_rate: 10 }),
+		])
+		const second = cart.invoiceItems[1]
+		await wrapper.findAll('[class*="hover:border-blue-300"]').at(-1).trigger("click")
+		const dialog = wrapper.findComponent({ name: "EditItemDialog" })
+		dialog.vm.$emit("update-item", { ...second, quantity: 3 })
+		await flushPromises()
+		expect(wrapper.emitted("edit-item")).toBeUndefined()
+		expect(cart.invoiceItems[0].quantity).toBe(2)
+		expect(cart.invoiceItems[1].quantity).toBe(3)
+	})
+
 	it("assigns identities to older restored lines before targeting them", () => {
 		setActivePinia(createPinia())
 		const cart = usePOSCartStore()
@@ -456,5 +481,59 @@ describe("cart line identity", () => {
 		expect(cart.invoiceItems.map((item) => item.batch_no || item.serial_no)).toEqual([
 			"BATCH-A", "BATCH-B", "SERIAL-A", "SERIAL-B",
 		])
+	})
+
+	it("does not merge a serialized line during a unit change", async () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		cart.addItem(line({ has_serial_no: 1, serial_no: "SERIAL-A", item_uoms: [{ uom: "Box", conversion_factor: 1 }] }), 1)
+		cart.addItem(line({ rate: 10, price_list_rate: 10, uom: "Box", item_uoms: [{ uom: "Nos", conversion_factor: 1 }] }), 1)
+		const serialized = cart.invoiceItems[0]
+		await cart.changeItemUOM("ITEM-1", "Box", "Nos", serialized._cart_line_id)
+		expect(cart.invoiceItems).toHaveLength(2)
+		expect(serialized.serial_no).toBe("SERIAL-A")
+		expect(serialized.uom).toBe("Box")
+	})
+
+	it("checks stock units before a unit change and honors negative-stock settings", async () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 0 }
+		cart.addItem(line({ quantity: 1, actual_qty: 2, item_uoms: [{ uom: "Box", conversion_factor: 3 }] }), 1)
+		const item = cart.invoiceItems[0]
+		await cart.changeItemUOM("ITEM-1", "Box", "Nos", item._cart_line_id)
+		expect(item.uom).toBe("Nos")
+		settings.settings = { enabled: 1, allow_negative_stock: 1 }
+		await cart.changeItemUOM("ITEM-1", "Box", "Nos", item._cart_line_id)
+		expect(item.uom).toBe("Box")
+	})
+
+	it("checks stock units when the item edit dialog changes UOM", async () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 0 }
+		cart.addItem(line({ quantity: 1, actual_qty: 2, item_uoms: [{ uom: "Box", conversion_factor: 3 }] }), 1)
+		const item = cart.invoiceItems[0]
+		const updated = await cart.updateItemDetails("ITEM-1", { uom: "Box" }, "Nos", item._cart_line_id)
+		expect(updated).toBe(false)
+		expect(item.uom).toBe("Nos")
+	})
+
+	it("validates total stock units across same-item rows and permits reductions", () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 0 }
+		cart.addItem(line({ quantity: 1, actual_qty: 3 }), 1)
+		cart.addItem(line({ quantity: 1, actual_qty: 3, rate: 10, price_list_rate: 10 }), 1)
+		const [first, second] = cart.invoiceItems
+		cart.updateItemQuantity("ITEM-1", 2, "Nos", first._cart_line_id)
+		expect(first.quantity).toBe(2)
+		cart.updateItemQuantity("ITEM-1", 3, "Nos", first._cart_line_id)
+		expect(first.quantity).toBe(2)
+		cart.updateItemQuantity("ITEM-1", 0.5, "Nos", second._cart_line_id)
+		expect(second.quantity).toBe(0.5)
 	})
 })

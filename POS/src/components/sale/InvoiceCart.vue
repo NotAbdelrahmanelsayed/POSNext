@@ -1163,12 +1163,7 @@
 			<div v-else class="flex flex-col gap-0.5 sm:gap-1">
 				<div
 					v-for="(item, index) in sortedItems"
-					:key="
-						item.item_code +
-						'-' +
-						(item.uom || '') +
-						(item.is_free_item ? '-free' : '')
-					"
+					:key="item._cart_line_id"
 					@click="item.is_free_item ? null : openEditDialog(item)"
 					:class="[
 						'border min-w-0 p-1 sm:p-2 transition-all duration-200',
@@ -2130,8 +2125,6 @@ const emit = defineEmits([
 	"show-coupons", // () - Show available coupons
 	"show-offers", // () - Show available offers dialog
 	"remove-offer", // (offerId) - Remove applied offer
-	"update-uom", // (itemCode, newUom) - Change item's unit of measure
-	"edit-item", // (item) - Open item edit dialog
 	"view-shift", // () - View current shift details
 	"show-drafts", // () - Show draft/held orders
 	"show-history", // () - Show invoice history
@@ -2889,7 +2882,7 @@ function hasMultipleUoms(item) {
 
 /**
  * Toggle UOM dropdown visibility for an item.
- * Uses unique key combining item_code + uom to handle same item with different UOMs.
+ * Uses the row identity to preserve selection when repeated items are present.
  */
 function toggleUomDropdown(itemCode, uom) {
 	const key = `${itemCode}-${uom}`
@@ -2909,7 +2902,6 @@ async function selectUom(item, newUom) {
 	const currentUom = item.uom || item.stock_uom
 	await cartStore.changeItemUOM(item.item_code, newUom, currentUom, item._cart_line_id)
 	openUomDropdown.value = null
-	emit("update-uom", item.item_code, newUom)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2944,8 +2936,6 @@ async function handleUpdateItem(updatedItem) {
 		originalUom,
 		selectedItem.value?._cart_line_id,
 	)
-	// Also emit for parent component compatibility
-	emit("edit-item", updatedItem)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
