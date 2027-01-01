@@ -95,6 +95,21 @@ describe("Toast placement", () => {
 		await nextTick();
 		expect(toastEl()).toBeNull();
 	});
+
+	it("caps a long error to 40% of the phone height and keeps the close button visible", async () => {
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showError("خطأ طويل ".repeat(80));
+		await nextTick();
+		const body = card().querySelector("[data-toast-message]");
+		expect(body).not.toBeNull();
+		expect(body.className).toContain("max-h-[40vh]");
+		expect(body.className).toContain("overflow-y-auto");
+		expect(body.className).toContain("sm:max-h-none");
+		expect(card().querySelector('[aria-label="إغلاق"]')).not.toBeNull();
+		swipe(card(), { x: 0, y: 0 }, { x: 0, y: -80 });
+		await nextTick();
+		expect(toastEl()).toBeNull();
+	});
 });
 
 describe("Toast gesture dismissal", () => {

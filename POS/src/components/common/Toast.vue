@@ -39,11 +39,12 @@
 						</p>
 						<p
 							v-if="toastNotification.message"
+							data-toast-message
 							:class="[
-								'text-sm',
+								'text-sm break-words',
 								isCompactSuccess
 									? 'line-clamp-2 sm:line-clamp-none sm:mt-1'
-									: 'mt-1',
+									: 'mt-1 max-h-[40vh] overflow-y-auto overscroll-contain touch-pan-y sm:max-h-none sm:overflow-visible',
 								toastStyles.messageColor,
 							]"
 						>
