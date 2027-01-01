@@ -150,15 +150,60 @@ describe("browser Back closes overlays", () => {
 		expect(bClose).toHaveBeenCalledOnce();
 	});
 
-	it("closes two stacked windows in turn", async () => {
+	it("does not close a new window opened while our own pop is in flight", async () => {
+		const a = overlay();
+		const bOpen = ref(false);
+		const bClose = vi.fn(() => { bOpen.value = false; });
+		const b = overlay(bOpen, bClose);
+		await settled();
+		a.open.value = false;
+		b.open.value = true;
+		await vi.waitFor(() => expect(history.pops).toBe(1));
+		await settled();
+		await settled();
+		expect(bClose).not.toHaveBeenCalled();
+		expect(b.open.value).toBe(true);
+		expect(history.index).toBe(2);
+		expect(window.history.state.__posOverlayBack).toMatchObject({ depth: 1 });
+		await back();
+		expect(bClose).toHaveBeenCalledOnce();
+		expect(window.location.pathname).toBe("/pos");
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+
+	it("reconciles multiple X closures in the same tick", async () => {
+		const a = overlay();
+		const b = overlay();
+		await settled();
+		a.open.value = false;
+		b.open.value = false;
+		await vi.waitFor(() => expect(history.pops).toBe(1));
+		await settled();
+		expect(history.go).toHaveBeenCalledTimes(1);
+		expect(history.go).toHaveBeenCalledWith(-2);
+		expect(a.open.value).toBe(false);
+		expect(b.open.value).toBe(false);
+		expect(history.index).toBe(1);
+		expect(window.location.pathname).toBe("/pos");
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+
+	it("closes two stacked windows in the same tick", async () => {
 		const a = overlay();
 		const b = overlay();
 		await settled();
 		b.open.value = false;
-		await vi.waitFor(() => expect(history.index).toBe(2));
 		a.open.value = false;
-		await vi.waitFor(() => expect(history.index).toBe(1));
-		expect(history.pops).toBe(2);
+		await vi.waitFor(() => expect(history.pops).toBe(2));
+		await settled();
+		expect(a.open.value).toBe(false);
+		expect(b.open.value).toBe(false);
+		expect(history.index).toBe(1);
+		expect(window.location.pathname).toBe("/pos");
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
 	});
 
 	it("preserves every router history state field", async () => {

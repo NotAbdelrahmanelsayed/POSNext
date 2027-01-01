@@ -38,26 +38,51 @@ function countClosedFromTop() {
 	return count;
 }
 
-function open(entry) {
-	stack.push(entry);
-	entry.closed = false;
+function pushEntry(entry) {
+	entry.pushed = true;
 	nativePush(
-		{ ...window.history.state, [STATE_KEY]: { load: LOAD_ID, id: entry.id, depth: stack.length } },
+		{ ...window.history.state, [STATE_KEY]: { load: LOAD_ID, id: entry.id, depth: stack.indexOf(entry) + 1 } },
 		"",
 		window.location.href,
 	);
+}
+
+function open(entry) {
+	entry.closed = false;
+	if (entry.pushed) return;
+	if (!stack.includes(entry)) stack.push(entry);
+	// One of our own traversals is still in flight; pushing now would leave the
+	// stack deeper than the entry we end up standing on.
+	if (ownMoves > 0) return;
+	pushEntry(entry);
+}
+
+function flushPending() {
+	for (const entry of stack) if (!entry.pushed) pushEntry(entry);
 }
 
 function closeByUi(id) {
 	const entry = stack.find((candidate) => candidate.id === id);
 	if (!entry || entry.closed) return;
 	entry.closed = true;
-	const index = stack.indexOf(entry);
-	if (stack.slice(index + 1).some((candidate) => !candidate.closed)) return;
+	settle();
+}
+
+// One place that decides whether the stack has to walk history back: only when
+// nothing we started is in flight and we stand on the top entry of the stack.
+function settle() {
+	if (ownMoves > 0) return;
+	let depth = currentDepth() ?? 0;
+	// Entries we already pushed above the one we stand on are dead; a deferred
+	// push has no history entry yet and is landed by flushPending below.
+	while (stack.length > depth && stack[stack.length - 1].pushed) {
+		stack.pop().pushed = false;
+	}
+	flushPending();
+	depth = currentDepth() ?? 0;
 	const count = countClosedFromTop();
-	if (!count) return;
-	// Standing on a normal page (a router push after the overlay): never go back.
-	if (currentDepth() !== stack.length) return;
+	if (!count || stack.length !== depth) return;
+	for (const entry of stack.slice(stack.length - count)) entry.pushed = false;
 	stack.splice(stack.length - count, count);
 	ownMoves += 1;
 	window.history.go(-count);
@@ -66,6 +91,8 @@ function closeByUi(id) {
 function onPopstate(event) {
 	if (ownMoves > 0) {
 		ownMoves -= 1;
+		// A window closed while the traversal was in flight left its entry dead.
+		if (ownMoves === 0) settle();
 		return;
 	}
 	const marker = mark(event.state);
@@ -74,6 +101,7 @@ function onPopstate(event) {
 		ownMoves += 1;
 		window.history.go(-marker.depth);
 		for (const entry of stack) if (!entry.closed) entry.close();
+		for (const entry of stack) entry.pushed = false;
 		stack.length = 0;
 		return;
 	}
@@ -94,7 +122,11 @@ function onPopstate(event) {
 		}
 	}
 	const lifted = [];
-	while (stack.length > landing) lifted.unshift(stack.pop());
+	while (stack.length > landing) {
+		const entry = stack.pop();
+		entry.pushed = false;
+		lifted.unshift(entry);
+	}
 	const refused = [];
 	for (const entry of lifted) {
 		if (entry.closed) continue;
@@ -102,12 +134,7 @@ function onPopstate(event) {
 		if (toValue(entry.openRef)) refused.push(entry);
 	}
 	for (const entry of refused) open(entry);
-	if (stack.length && stack[stack.length - 1].closed) {
-		const count = countClosedFromTop();
-		stack.splice(stack.length - count, count);
-		ownMoves += 1;
-		window.history.go(-count);
-	}
+	settle();
 }
 
 function startup() {
@@ -131,7 +158,7 @@ function ensureListener() {
 export function useBackToClose(openRef, closeFn, { dismissible = true, priority = 0 } = {}) {
 	void priority;
 	ensureListener();
-	const entry = { id: ++nextId, close: closeFn, dismissible, openRef, closed: false };
+	const entry = { id: ++nextId, close: closeFn, dismissible, openRef, closed: false, pushed: false };
 	const stop = watch(
 		() => toValue(openRef),
 		(isOpen) => {

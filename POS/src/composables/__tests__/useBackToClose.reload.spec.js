@@ -157,8 +157,8 @@ describe("closing overlays after a refresh", () => {
 });
 
 describe("a refresh that keeps the phone cart entry", () => {
-	// The cart pushes its own same-route entry without an overlay marker. A
-	// refresh leaves that entry (or several, after repeated reloads) current.
+	// The cart pushes its own same-route entry. A refresh leaves that entry (or
+	// several, after repeated reloads) current, marked by a document that is gone.
 	async function reloadOnCartEntries(depth) {
 		overlay(ref(false));
 		await settled();
@@ -180,7 +180,7 @@ describe("a refresh that keeps the phone cart entry", () => {
 });
 
 describe("a dialog above the phone cart", () => {
-	it("closes the cart, keeps the dialog open and stays on the POS", async () => {
+	async function openCart() {
 		overlay(ref(false)); // install the listener before the cart pushes its entry
 		await settled();
 		const sheet = mount(MobileCartSheet, {
@@ -191,13 +191,70 @@ describe("a dialog above the phone cart", () => {
 		wrappers.push(sheet);
 		sheet.vm.open();
 		await settled();
+		return sheet;
+	}
+	const cartRole = () => document.body.querySelector("[data-mobile-cart-sheet]").getAttribute("role");
+
+	it("closes only the dialog above the cart and stays on the POS", async () => {
+		await openCart();
 		const dialog = overlay();
 		await settled();
 
 		await back();
-		expect(document.body.querySelector("[data-mobile-cart-sheet]").getAttribute("role")).toBe(null);
+		expect(cartRole()).toBe("dialog");
 		expect(dialog.open.value).toBe(false);
 		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		expect(cartRole()).toBe(null);
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+
+	it.each(["dialog first", "cart first"])("closes the dialog and the cart in the same tick (%s)", async (order) => {
+		const sheet = await openCart();
+		const dialog = overlay();
+		await settled();
+
+		if (order === "dialog first") {
+			dialog.open.value = false;
+			sheet.vm.close();
+		} else {
+			sheet.vm.close();
+			dialog.open.value = false;
+		}
+		await vi.waitFor(() => expect(history.index).toBe(1));
+		await settled();
+
+		expect(cartRole()).toBe(null);
+		expect(dialog.open.value).toBe(false);
+		expect(window.location.pathname).toBe("/pos");
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+
+	it.each(["button", "back"])("closes the cart under a dialog, then the dialog by %s", async (how) => {
+		const sheet = await openCart();
+		const dialog = overlay();
+		await settled();
+
+		sheet.vm.close();
+		await settled();
+		expect(cartRole()).toBe(null);
+		expect(dialog.open.value).toBe(true);
+		expect(window.location.pathname).toBe("/pos");
+
+		if (how === "button") dialog.open.value = false;
+		else await back();
+		await vi.waitFor(() => expect(dialog.open.value).toBe(false));
+		await vi.waitFor(() => expect(history.index).toBe(1));
+		await settled();
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
 	});
 });
 
