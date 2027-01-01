@@ -417,3 +417,28 @@ describe("item selection dialog confirm with the phone keyboard open", () => {
 	});
 
 });
+
+describe("item selection dialog quantity input limits", () => {
+	it("lets a fractional unit take less than one and keeps a whole unit at one", async () => {
+		await open("simple", { stock_uom: "Meter", uom: "Meter", uom_whole_map: { Nos: 1, Meter: 0 } });
+		const input = wrapper.get('input[type="number"]');
+		expect(input.attributes("min")).toBe("0");
+		expect(input.attributes("step")).toBe("any");
+
+		wrapper.unmount();
+		await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
+		const whole = wrapper.get('input[type="number"]');
+		expect(whole.attributes("min")).toBe("1");
+		expect(whole.attributes("step")).toBe("1");
+	});
+
+	it("opens with the phone keyboard off after an earlier use", async () => {
+		const state = await open("simple");
+		state.nativeKeyboard = true;
+		await wrapper.setProps({ modelValue: false });
+		await wrapper.setProps({ modelValue: true });
+		await flushPromises();
+		expect(state.nativeKeyboard).toBe(false);
+		expect(wrapper.find('[data-key="5"]').exists()).toBe(true);
+	});
+});

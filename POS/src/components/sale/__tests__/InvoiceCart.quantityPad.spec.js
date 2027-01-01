@@ -199,3 +199,65 @@ describe("InvoiceCart quantity pad with the phone keyboard open", () => {
 		expect(wrapper.emitted("update-quantity")).toBeUndefined();
 	});
 });
+
+describe("InvoiceCart quantity pad typing", () => {
+	let wrapper;
+
+	afterEach(() => {
+		wrapper?.unmount();
+		wrapper = null;
+	});
+
+	async function openWithKeyboard() {
+		wrapper = mountCart();
+		await flushPromises();
+		wrapper.vm.$.setupState.openQuantityPad(metreLine);
+		await wrapper.vm.$nextTick();
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		return wrapper.get('[data-testid="quantity-pad-input"]');
+	}
+
+	async function type(input, text) {
+		input.element.value = text;
+		await input.trigger("input");
+		// Whatever the seller typed is what the field shows.
+		expect(wrapper.get('[data-testid="quantity-pad-input"]').element.value).toBe(text);
+	}
+
+	it("never rewrites a quantity being typed character by character", async () => {
+		const input = await openWithKeyboard();
+		for (const step of ["0", "0.", "0.2", "0.25"]) await type(input, step);
+		await type(input, "");
+		for (const step of ["1", "1.", "1.0", "1.05"]) await type(input, step);
+	});
+
+	it("shows an empty field after clearing instead of a zero", async () => {
+		const input = await openWithKeyboard();
+		await type(input, "2");
+		await type(input, "");
+		expect(wrapper.get('[data-testid="quantity-pad-input"]').element.value).toBe("");
+	});
+
+	it("accepts the Arabic form of a quarter and sends 0.25", async () => {
+		const input = await openWithKeyboard();
+		await type(input, "٠٫٢٥");
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity").at(-1)).toEqual([
+			"FABRIC-1",
+			0.25,
+			"Meter",
+			"line-metre",
+		]);
+	});
+
+	it("opens the pad for another item with the phone keyboard off", async () => {
+		await openWithKeyboard();
+		expect(wrapper.vm.$.setupState.quantityPadNative).toBe(true);
+		wrapper.vm.$.setupState.openQuantityPad(metreLine);
+		await wrapper.vm.$nextTick();
+		expect(wrapper.vm.$.setupState.quantityPadNative).toBe(false);
+		expect(
+			wrapper.get('[data-testid="quantity-pad-input"]').attributes("readonly")
+		).toBeDefined();
+	});
+});

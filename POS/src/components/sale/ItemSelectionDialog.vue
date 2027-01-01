@@ -202,7 +202,7 @@
 									ref="quantityInput"
 									v-model.number="quantity"
 									type="number"
-									min="1"
+									:min="allowsFraction ? 0 : 1"
 									:step="allowsFraction ? 'any' : '1'"
 									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
 									:readonly="keypadOn && !nativeKeyboard"
@@ -298,7 +298,7 @@
 									ref="quantityInput"
 									v-model.number="quantity"
 									type="number"
-									min="1"
+									:min="allowsFraction ? 0 : 1"
 									:step="allowsFraction ? 'any' : '1'"
 									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
 									:readonly="keypadOn && !nativeKeyboard"
@@ -363,7 +363,7 @@
 									ref="quantityInput"
 									v-model.number="quantity"
 									type="number"
-									min="1"
+									:min="allowsFraction ? 0 : 1"
 									:step="allowsFraction ? 'any' : '1'"
 									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
 									:readonly="keypadOn && !nativeKeyboard"
@@ -600,6 +600,14 @@ function confirmFromFooter() {
 // default. Tap handler focuses the input synchronously so Android opens it.
 const nativeKeyboard = ref(false);
 useKeyboardInset(nativeKeyboard);
+
+// Every open starts with the pad's own keys, never the phone keyboard.
+watch(
+	() => [props.modelValue, props.item?.item_code],
+	([open]) => {
+		if (open) nativeKeyboard.value = false;
+	},
+);
 
 function toggleNativeKeyboard() {
 	nativeKeyboard.value = !nativeKeyboard.value;

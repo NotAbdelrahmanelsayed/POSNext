@@ -1695,7 +1695,7 @@
 			<input
 				ref="quantityPadInput"
 				data-testid="quantity-pad-input"
-				:value="quantityPadValue"
+				:value="quantityPadDraft"
 				type="text"
 				:inputmode="quantityPadAllowsFraction ? 'decimal' : 'numeric'"
 				:readonly="!quantityPadNative"
@@ -1946,7 +1946,7 @@ const { showToast: toastVisible, hideToast } = useToast()
 import { createResource } from "frappe-ui"
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue"
 import { isDefaultCustomer } from "@/utils/defaultCustomer"
-import { uomMustBeWhole, parseQuantity } from "@/utils/quantity"
+import { uomMustBeWhole, normaliseQuantityText, parseQuantity } from "@/utils/quantity"
 import { useKeyboardInset } from "@/utils/keyboardInset"
 import { formatSerialNumbers } from "@/utils/imei"
 import { manualDiscountError } from "@/utils/manualDiscount"
@@ -2344,6 +2344,9 @@ function undoIdentity() {
 
 const quantityPadLineId = ref(null);
 const quantityPadValue = ref(1);
+// What the seller typed stays as typed: a parsed number would eat the "0." or
+// the second decimal the seller is in the middle of entering.
+const quantityPadDraft = ref("");
 const quantityPadItem = computed(() =>
 	props.items.find((row) => row._cart_line_id === quantityPadLineId.value) || null,
 );
@@ -2351,9 +2354,19 @@ const quantityPadItem = computed(() =>
 watch(
 	() => quantityPadItem.value?.quantity,
 	(quantity) => {
-		if (quantity !== undefined) quantityPadValue.value = quantity;
+		if (quantity === undefined) return;
+		quantityPadValue.value = quantity;
+		quantityPadDraft.value = normaliseQuantityText(quantity);
 	},
 );
+
+// A pad press moves the value from outside the field; mirror it into the draft
+// only when the text no longer says the same number.
+watch(quantityPadValue, (value) => {
+	if (!Number.isFinite(value)) return;
+	if (parseQuantity(quantityPadDraft.value, getPrecision().float) === value) return;
+	quantityPadDraft.value = normaliseQuantityText(value);
+});
 
 // The unit's own rule decides whether the pad offers fractions.
 const quantityPadAllowsFraction = computed(() => !uomMustBeWhole(quantityPadItem.value));
@@ -2382,7 +2395,10 @@ function toggleQuantityPadKeyboard() {
 }
 
 function onQuantityPadInput(event) {
-	quantityPadValue.value = parseQuantity(event.target.value, getPrecision().float);
+	quantityPadDraft.value = event.target.value;
+	const value = parseQuantity(event.target.value, getPrecision().float);
+	// Half-typed text ("0.", "") keeps the last value instead of becoming NaN.
+	if (Number.isFinite(value)) quantityPadValue.value = value;
 }
 
 function onQuantityPadBlur() {
@@ -2394,15 +2410,14 @@ function openQuantityPad(item) {
 	quantityPadNative.value = false;
 	quantityPadLineId.value = item._cart_line_id ?? null;
 	quantityPadValue.value = item.quantity;
+	quantityPadDraft.value = normaliseQuantityText(item.quantity);
 }
 
 function applyQuantityPad() {
 	const lineId = quantityPadLineId.value;
 	const allowsFraction = quantityPadAllowsFraction.value;
 	// With the phone's keyboard on, the text in that input is the value.
-	const typed = quantityPadNative.value
-		? quantityPadInput.value?.value ?? quantityPadValue.value
-		: quantityPadValue.value;
+	const typed = quantityPadNative.value ? quantityPadDraft.value : quantityPadValue.value;
 	const value = parseQuantity(typed, getPrecision().float);
 	quantityPadNative.value = false;
 	quantityPadLineId.value = null;
