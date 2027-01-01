@@ -2,10 +2,17 @@
 # See license.txt
 
 import unittest
+import json
+from unittest.mock import Mock, patch
 
 import frappe
 
-from pos_next.pos_next.doctype.pos_closing_shift.pos_closing_shift import _process_invoice
+from pos_next.pos_next.doctype.pos_closing_shift.pos_closing_shift import (
+	_get_cash_mode_of_payment,
+	_is_cash_drawer_mode,
+	_process_invoice,
+	submit_closing_shift,
+)
 
 
 def _invoice(name, grand_total, paid_amount, net_total=None, qty=1, is_return=0, payments=None):
@@ -40,6 +47,40 @@ def _empty_summary():
 
 
 class TestPOSClosingShift(unittest.TestCase):
+	def test_empty_profile_setting_does_not_claim_cash_drawer_identity(self):
+		with patch("pos_next.pos_next.doctype.pos_closing_shift.pos_closing_shift.frappe.get_value", return_value=None):
+			self.assertEqual(_get_cash_mode_of_payment("Profile"), "Cash")
+		for mode in ("نقدي", "Cash", "Vodafone Cash"):
+			self.assertIsNone(_is_cash_drawer_mode(mode, None))
+
+	def test_profile_cash_mode_sets_drawer_flag_only_for_selected_mode(self):
+		for configured in ("نقدي", "Cash"):
+			for mode in ("نقدي", "Cash", "Vodafone Cash"):
+				self.assertIs(_is_cash_drawer_mode(mode, configured), mode == configured)
+
+	def test_submit_preserves_unused_method_zero_row(self):
+		payload = {"doctype": "POS Closing Shift", "payment_reconciliation": [
+			{"mode_of_payment": "Wallet", "opening_amount": 0, "expected_amount": 0, "closing_amount": 0},
+		]}
+		stored = Mock()
+		stored.name = "CLOSE-1"
+		stored.flags = frappe._dict()
+		with patch("pos_next.pos_next.doctype.pos_closing_shift.pos_closing_shift.frappe.get_doc", return_value=stored) as get_doc:
+			self.assertEqual(submit_closing_shift(json.dumps(payload)), "CLOSE-1")
+			self.assertEqual(get_doc.call_args.args[0]["payment_reconciliation"][0]["closing_amount"], 0)
+
+	def test_zero_net_invoice_payments_still_mark_mode_as_active(self):
+		payments, taxes, activity_modes = [], [], set()
+		summary = _empty_summary()
+		for name, amount, is_return in (("SALE", 50, 0), ("REFUND", -50, 1)):
+			invoice = _invoice(
+				name, grand_total=amount, paid_amount=amount, is_return=is_return,
+				payments=[frappe._dict({"mode_of_payment": "Wallet", "amount": amount, "base_amount": amount})],
+			)
+			_process_invoice(invoice, "sales_invoice", "USD", "Cash", payments, taxes, summary, activity_modes)
+		self.assertEqual(payments[0].expected_amount, 0)
+		self.assertEqual(activity_modes, {"Wallet"})
+
 	def test_closing_total_reflects_collected_money(self):
 		"""Net Sales must equal money actually collected, not the full invoice value."""
 		summary = _empty_summary()
