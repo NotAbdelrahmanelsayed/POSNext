@@ -1015,6 +1015,7 @@
 "All Invoices","جميع الفواتير",""
 "Draft","معلّقة",""
 "Return","مرتجع",""
+"Return ({0})","مرتجع ({0})",""
 "Load More","تحميل المزيد",""
 "No more invoices","لا مزيد من الفواتير",""
 "Failed to load invoices","فشل في تحميل الفواتير",""

@@ -252,7 +252,7 @@
 								<div class="flex items-center gap-2">
 									<select
 										v-model="sortOrder"
-										class="text-xs font-medium border border-gray-300 rounded-lg px-2 py-1.5 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-orange-400"
+										class="text-xs font-medium border border-gray-300 rounded-lg ps-2 pe-8 py-1.5 min-h-[44px] sm:min-h-0 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-orange-400"
 									>
 										<option v-for="opt in sortOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
 									</select>
@@ -300,8 +300,8 @@
 														class="px-2 py-0.5 text-xs font-semibold rounded-full bg-red-100 text-red-700"
 													>{{ __('{0}d overdue', [daysOverdue(invoice)]) }}</span>
 												</div>
-												<div class="flex items-center gap-2 mt-1 text-xs text-gray-500">
-													<span class="font-mono">{{ invoice.name }}</span>
+												<div class="flex items-center gap-2 mt-1 text-xs text-gray-500 min-w-0">
+													<span class="font-mono text-[10px] sm:text-xs whitespace-nowrap" dir="ltr">{{ invoice.name }}</span>
 													<span v-if="invoice.return_against">{{ __('vs {0}', [invoice.return_against]) }}</span>
 												</div>
 											</div>
@@ -378,57 +378,55 @@
 										</div>
 
 										<!-- Row actions -->
-										<div class="flex items-center gap-2 pt-1">
+										<div class="grid grid-cols-2 gap-2 pt-1 sm:flex sm:flex-wrap sm:items-center">
 											<button
 												v-if="!invoice.is_return && invoice.outstanding_amount > 0"
 												type="button"
 												@click.stop="openSingleInvoicePayment(invoice)"
 												:disabled="isOffline()"
-												class="px-3 py-1.5 text-xs font-semibold bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+												class="px-2 sm:px-3 py-1.5 text-xs font-semibold bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex w-full min-w-0 min-h-[44px] items-center justify-center gap-1 whitespace-nowrap sm:w-auto"
 											>
-												<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+												<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
 												</svg>
-												{{ __('Pay') }}
+												<span class="truncate">{{ __('Pay') }}</span>
 											</button>
 											<button
 												v-if="canCreateReturn(invoice)"
 												type="button"
 												@click.stop="openReturnModal(invoice)"
 												:disabled="isOffline()"
-												class="px-3 py-1.5 text-xs font-semibold bg-orange-100 text-orange-700 rounded-lg hover:bg-orange-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-												:title="__('Create Return')"
+												class="px-2 sm:px-3 py-1.5 text-xs font-semibold bg-orange-100 text-orange-700 rounded-lg hover:bg-orange-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex w-full min-w-0 min-h-[44px] items-center justify-center gap-1 whitespace-nowrap sm:w-auto"
 											>
-												<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+												<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>
 												</svg>
-												{{ __('Return') }}
+												<span class="truncate">{{ __('Return') }}</span>
 											</button>
 											<button
 												type="button"
 												@click.stop="$emit('print-invoice', invoice)"
-												class="px-3 py-1.5 text-xs font-semibold bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors flex items-center gap-1"
+												class="px-2 sm:px-3 py-1.5 text-xs font-semibold bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors flex w-full min-w-0 min-h-[44px] items-center justify-center gap-1 whitespace-nowrap sm:w-auto"
 											>
-												<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+												<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
 												</svg>
-												{{ __('Print') }}
+												<span class="truncate">{{ __('Print') }}</span>
 											</button>
 											<button
 												type="button"
 												@click.stop="copyInvoiceAsImage(invoice)"
 												:disabled="isOffline() || copyingInvoice === invoice.name"
-												class="px-3 py-1.5 text-xs font-semibold bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-												:title="__('Copy as Image')"
+												class="px-2 sm:px-3 py-1.5 text-xs font-semibold bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex w-full min-w-0 min-h-[44px] items-center justify-center gap-1 whitespace-nowrap sm:w-auto"
 											>
-												<svg v-if="copyingInvoice === invoice.name" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+												<svg v-if="copyingInvoice === invoice.name" class="w-3.5 h-3.5 shrink-0 animate-spin" fill="none" viewBox="0 0 24 24">
 													<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
 													<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/>
 												</svg>
-												<svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+												<svg v-else class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
 												</svg>
-												{{ __('Copy Image') }}
+												<span class="truncate">{{ __('Copy Image') }}</span>
 											</button>
 										</div>
 									</div>
@@ -646,6 +644,7 @@ import { useToast } from "@/composables/useToast"
 import { useShift } from "@/composables/useShift"
 import {
 	DEFAULT_CURRENCY,
+	DEFAULT_LOCALE,
 	formatCurrency as formatCurrencyUtil,
 } from "@/utils/currency"
 import { isOffline } from "@/utils/offline/offlineState"
@@ -777,28 +776,42 @@ const lumpSumTitleSuffix = computed(() => {
 	return __("{0} invoices", [due.length])
 })
 
-const filterChips = computed(() => [
-	{ value: "all", label: __("All ({0})", [allInvoices.value.length]) },
-	{
-		value: "unpaid",
-		label: __("Unpaid ({0})", [
-			allInvoices.value.filter((i) => i.status === "Unpaid" && !i.is_return)
-				.length,
-		]),
-	},
-	{
-		value: "partly_paid",
-		label: __("Partly Paid ({0})", [
-			allInvoices.value.filter((i) => i.status === "Partly Paid").length,
-		]),
-	},
-	{
-		value: "overdue",
-		label: __("Overdue ({0})", [
-			allInvoices.value.filter((i) => i.status === "Overdue").length,
-		]),
-	},
-	{
+// A return invoice carries no paid/unpaid status in the backoffice, so without its
+// own chip the "All" count is bigger than the sum of the status chips.
+const returnInvoicesCount = computed(
+	() => allInvoices.value.filter((i) => i.is_return).length,
+)
+
+const filterChips = computed(() => {
+	const chips = [
+		{ value: "all", label: __("All ({0})", [allInvoices.value.length]) },
+		{
+			value: "unpaid",
+			label: __("Unpaid ({0})", [
+				allInvoices.value.filter((i) => i.status === "Unpaid" && !i.is_return)
+					.length,
+			]),
+		},
+		{
+			value: "partly_paid",
+			label: __("Partly Paid ({0})", [
+				allInvoices.value.filter((i) => i.status === "Partly Paid").length,
+			]),
+		},
+		{
+			value: "overdue",
+			label: __("Overdue ({0})", [
+				allInvoices.value.filter((i) => i.status === "Overdue").length,
+			]),
+		},
+	]
+	if (returnInvoicesCount.value > 0) {
+		chips.push({
+			value: "return",
+			label: __("Return ({0})", [returnInvoicesCount.value]),
+		})
+	}
+	chips.push({
 		value: "paid",
 		label: __("Paid ({0})", [
 			allInvoices.value.filter(
@@ -806,8 +819,9 @@ const filterChips = computed(() => [
 					i.status === "Paid" || (i.outstanding_amount <= 0 && !i.is_return),
 			).length,
 		]),
-	},
-])
+	})
+	return chips
+})
 
 const filteredInvoices = computed(() => {
 	const all = allInvoices.value
@@ -818,6 +832,8 @@ const filteredInvoices = computed(() => {
 			return all.filter((i) => i.status === "Partly Paid")
 		case "overdue":
 			return all.filter((i) => i.status === "Overdue")
+		case "return":
+			return all.filter((i) => i.is_return)
 		case "paid":
 			return all.filter(
 				(i) =>
@@ -1162,7 +1178,7 @@ function formatCurrency(amount) {
 
 function formatDate(dateStr) {
 	if (!dateStr) return ""
-	return new Date(dateStr).toLocaleDateString(undefined, {
+	return new Date(dateStr).toLocaleDateString(DEFAULT_LOCALE, {
 		year: "numeric",
 		month: "short",
 		day: "numeric",
