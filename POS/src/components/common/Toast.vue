@@ -89,14 +89,16 @@
 
 <script setup>
 import { toastSlot } from "@/composables/useToastSlot";
-import { computed } from "vue";
-import { useToast } from "@/composables/useToast";
+import { computed, onBeforeUnmount, onMounted } from "vue";
+import { startNoteListener, stopNoteListener, useToast } from "@/composables/useToast";
 import { useLocale } from "@/composables/useLocale";
 import { useSwipeAway } from "@/composables/useSwipeAway";
 import { isCompactPhoneToast, shouldHideToastTitle } from "@/utils/phoneToast";
 import { FeatherIcon } from "frappe-ui";
 
 const { toastNotification, showToast, hideToast, pauseToast, resumeToast } = useToast();
+onMounted(startNoteListener);
+onBeforeUnmount(stopNoteListener);
 const { isRTL } = useLocale();
 const {
 	style: swipeStyle,

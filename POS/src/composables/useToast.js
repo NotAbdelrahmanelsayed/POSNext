@@ -45,8 +45,9 @@ function attachPendingNote(toast) {
 
 function handleSaleMessageNote(event) {
 	const detail = event?.detail || {};
-	const invoice = detail.invoice == null ? "" : String(detail.invoice).trim();
-	const text = detail.text == null ? "" : String(detail.text).trim();
+	if (typeof detail.invoice !== "string" || typeof detail.text !== "string") return;
+	const invoice = detail.invoice.trim();
+	const text = detail.text.trim().slice(0, 200);
 	if (!invoice || !text) return;
 	if (showToast.value && currentToast.value?.invoice === invoice) {
 		currentToast.value.note = text;
@@ -58,12 +59,21 @@ function handleSaleMessageNote(event) {
 	pendingNotes.set(invoice, { text, timer });
 }
 
-function ensureNoteListener() {
-	if (noteListenerBound || typeof window === "undefined") return;
-	window.addEventListener("posnext:sale-message-note", handleSaleMessageNote);
-	noteListenerBound = true;
+// The message component owns the listener: mount adds it, unmount removes it.
+const NOTE_EVENT = "posnext:sale-message-note";
+let noteListenerRefs = 0;
+
+export function startNoteListener() {
+	if (typeof window === "undefined") return;
+	noteListenerRefs += 1;
+	if (noteListenerRefs === 1) window.addEventListener(NOTE_EVENT, handleSaleMessageNote);
 }
-let noteListenerBound = false;
+
+export function stopNoteListener() {
+	if (typeof window === "undefined") return;
+	noteListenerRefs = Math.max(0, noteListenerRefs - 1);
+	if (noteListenerRefs === 0) window.removeEventListener(NOTE_EVENT, handleSaleMessageNote);
+}
 
 function presentToast(toast) {
 	clearToastTimer();
@@ -97,10 +107,7 @@ function dismissCurrentToast() {
 }
 
 export function useToast() {
-	ensureNoteListener();
-
 	function showToastNotification(title, message, type = "success", options = {}) {
-		ensureNoteListener();
 		const action = options?.action || null;
 		const invoice = options?.invoice || null;
 		const toast = {
@@ -251,5 +258,3 @@ export function useToast() {
 		clearAllToasts,
 	};
 }
-
-ensureNoteListener();

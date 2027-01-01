@@ -249,4 +249,49 @@ describe("Toast lifetime and sale notes", () => {
 		await nextTick();
 		expect(card().textContent).toContain("حساب المطعم 12");
 	});
+
+	it("ignores note details whose invoice or text is not a plain string", async () => {
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		window.dispatchEvent(new CustomEvent("posnext:sale-message-note", { detail: { invoice: "SINV-O", text: { body: "ملاحظة" } } }));
+		useToast().showSuccess("تم إنشاء الفاتورة", { invoice: "SINV-O" });
+		await nextTick();
+		expect(card().textContent).not.toContain("[object Object]");
+		window.dispatchEvent(new CustomEvent("posnext:sale-message-note", { detail: { invoice: { id: "SINV-P" }, text: "ملاحظة" } }));
+		useToast().showSuccess("تم إنشاء الفاتورة", { invoice: "[object Object]" });
+		await nextTick();
+		expect(card().textContent).not.toContain("ملاحظة");
+	});
+
+	it("cuts a long note at 200 characters", async () => {
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		window.dispatchEvent(new CustomEvent("posnext:sale-message-note", { detail: { invoice: "SINV-L", text: "ن".repeat(260) } }));
+		useToast().showSuccess("تم إنشاء الفاتورة", { invoice: "SINV-L" });
+		await nextTick();
+		expect(card().textContent).toContain("ن".repeat(200));
+		expect(card().textContent).not.toContain("ن".repeat(201));
+	});
+
+	it("only listens for notes while a message is mounted", async () => {
+		window.dispatchEvent(new CustomEvent("posnext:sale-message-note", { detail: { invoice: "SINV-E", text: "ملاحظة قديمة" } }));
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تم إنشاء الفاتورة", { invoice: "SINV-E" });
+		await nextTick();
+		expect(card().textContent).not.toContain("ملاحظة قديمة");
+	});
+
+	it("adds one note listener for two mounts and removes it after the last unmount", async () => {
+		const add = vi.spyOn(window, "addEventListener");
+		const remove = vi.spyOn(window, "removeEventListener");
+		const event = "posnext:sale-message-note";
+		const first = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		const second = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		await nextTick();
+		expect(add.mock.calls.filter(([name]) => name === event)).toHaveLength(1);
+		first.unmount();
+		expect(remove.mock.calls.filter(([name]) => name === event)).toHaveLength(0);
+		second.unmount();
+		expect(remove.mock.calls.filter(([name]) => name === event)).toHaveLength(1);
+		add.mockRestore();
+		remove.mockRestore();
+	});
 });
