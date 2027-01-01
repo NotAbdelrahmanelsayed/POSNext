@@ -714,3 +714,65 @@ describe("item selection dialog after a cleared quantity field", () => {
 		});
 	}
 });
+
+describe("item selection dialog pad sessions", () => {
+	const metre = {
+		stock_uom: "Meter",
+		uom: "Meter",
+		uom_whole_map: { Nos: 1, Meter: 0 },
+	};
+
+	const half = () => wrapper.get('[data-fraction="0.5"]');
+
+	it("keeps a typed 2 when a half follows the phone keyboard", async () => {
+		const state = await open("simple", metre);
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		await wrapper.get('[data-testid="quantity-input"]').setValue("2");
+		await wrapper.get('[data-testid="quantity-input"]').trigger("blur");
+		await half().trigger("click");
+		expect(state.quantity).toBe(2.5);
+		await footerConfirm().trigger("click");
+		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 2.5 });
+	});
+
+	it("keeps a quick amount when a half follows", async () => {
+		const state = await open("simple", metre);
+		await quantityButton("5").trigger("click");
+		await half().trigger("click");
+		expect(state.quantity).toBe(5.5);
+	});
+
+	it("takes a half alone for an untouched quantity", async () => {
+		const state = await open("simple", metre);
+		await half().trigger("click");
+		expect(state.quantity).toBe(0.5);
+	});
+
+	it("keeps a plus result when a half follows", async () => {
+		const state = await open("simple", metre);
+		await quantityButton("+").trigger("click");
+		expect(state.quantity).toBe(2);
+		await half().trigger("click");
+		expect(state.quantity).toBe(2.5);
+	});
+
+	it("replaces a typed 2 with 3 after the keyboard closes", async () => {
+		const state = await open("simple", metre);
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		await wrapper.get('[data-testid="quantity-input"]').setValue("2");
+		await wrapper.get('[data-testid="quantity-input"]').trigger("blur");
+		await wrapper.get('[data-key="3"]').trigger("click");
+		expect(state.quantity).toBe(3);
+	});
+
+	it("starts a fresh session when the same item is opened again", async () => {
+		const state = await open("simple", metre);
+		await wrapper.get('[data-key="5"]').trigger("click");
+		expect(state.quantity).toBe(5);
+		await wrapper.setProps({ modelValue: false });
+		await wrapper.setProps({ modelValue: true });
+		await flushPromises();
+		await half().trigger("click");
+		expect(state.quantity).toBe(0.5);
+	});
+});

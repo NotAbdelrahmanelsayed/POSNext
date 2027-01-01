@@ -501,3 +501,79 @@ describe("InvoiceCart quantity pad sheet", () => {
 		expect(wrapper.findAll('[data-key="done"]')).toHaveLength(1);
 	});
 });
+
+describe("InvoiceCart quantity pad sessions", () => {
+	let wrapper;
+
+	afterEach(() => {
+		wrapper?.unmount();
+		wrapper = null;
+	});
+
+	async function openPad(line, items = [line], subtotal = (line.quantity || 0) * 100) {
+		wrapper = mountCart({ items, subtotal });
+		await flushPromises();
+		wrapper.vm.$.setupState.openQuantityPad(line);
+		await wrapper.vm.$nextTick();
+	}
+
+	it("keeps a typed 2 when a half follows the phone keyboard", async () => {
+		await openPad(metreLine);
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		await wrapper.get('[data-testid="quantity-pad-input"]').setValue("2");
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		await wrapper.get('[data-fraction="0.5"]').trigger("click");
+		expect(wrapper.get('[data-testid="number-pad-value"]').text()).toBe("2.5");
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity").at(-1)).toEqual([
+			"FABRIC-1",
+			2.5,
+			"Meter",
+			"line-metre",
+		]);
+	});
+
+	it("takes a half alone for an untouched quantity", async () => {
+		const line = { ...metreLine, quantity: 1, amount: 100 };
+		await openPad(line, [line], 100);
+		await wrapper.get('[data-fraction="0.5"]').trigger("click");
+		expect(wrapper.get('[data-testid="number-pad-value"]').text()).toBe("0.5");
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity").at(-1)).toEqual([
+			"FABRIC-1",
+			0.5,
+			"Meter",
+			"line-metre",
+		]);
+	});
+
+	it("replaces a typed 2 with 3 after the keyboard closes", async () => {
+		await openPad(metreLine);
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		await wrapper.get('[data-testid="quantity-pad-input"]').setValue("2");
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		await wrapper.get('[data-key="3"]').trigger("click");
+		expect(wrapper.get('[data-testid="number-pad-value"]').text()).toBe("3");
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity").at(-1)).toEqual([
+			"FABRIC-1",
+			3,
+			"Meter",
+			"line-metre",
+		]);
+	});
+
+	it("starts a new session for another item and for the same item", async () => {
+		const other = { ...metreLine, _cart_line_id: "line-other", quantity: 3, amount: 300 };
+		for (const reopen of [other, metreLine]) {
+			await openPad(metreLine, [metreLine, other], 500);
+			await wrapper.get('[data-key="5"]').trigger("click");
+			wrapper.vm.$.setupState.openQuantityPad(reopen);
+			await wrapper.vm.$nextTick();
+			await wrapper.get('[data-fraction="0.5"]').trigger("click");
+			expect(wrapper.get('[data-testid="number-pad-value"]').text()).toBe("0.5");
+			wrapper.unmount();
+			wrapper = null;
+		}
+	});
+});

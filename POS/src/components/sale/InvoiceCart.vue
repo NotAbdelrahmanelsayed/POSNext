@@ -1716,6 +1716,7 @@
 			</p>
 			<NumberPad
 				v-model="quantityPadValue"
+				:session="quantityPadSession"
 				:show-decimal="quantityPadAllowsFraction"
 				:show-fractions="quantityPadAllowsFraction"
 				show-keyboard
@@ -2351,6 +2352,9 @@ function undoIdentity() {
 }
 
 const quantityPadLineId = ref(null);
+// Bumped every time the pad opens, even for the same line: a new pad session
+// starts untouched, so a fraction there stands alone.
+const quantityPadSession = ref(0);
 const quantityPadValue = ref(1);
 const quantityPadWarning = ref("");
 // What the seller typed stays as typed: a parsed number would eat the "0." or
@@ -2447,6 +2451,7 @@ function openQuantityPad(item) {
 	if (item.is_resolved_barcode) return;
 	quantityPadNative.value = false;
 	quantityPadWarning.value = "";
+	quantityPadSession.value += 1;
 	quantityPadLineId.value = item._cart_line_id ?? null;
 	quantityPadValue.value = item.quantity;
 	quantityPadDraft.value = normaliseQuantityText(item.quantity);

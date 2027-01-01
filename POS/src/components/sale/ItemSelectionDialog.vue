@@ -229,7 +229,7 @@
 						>
 							{{ wholeNumberWarning }}
 						</p>
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :session="padSession" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -322,7 +322,7 @@
 						>
 							{{ wholeNumberWarning }}
 						</p>
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :session="padSession" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -388,7 +388,7 @@
 						>
 							{{ wholeNumberWarning }}
 						</p>
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :session="padSession" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -554,6 +554,9 @@ const allowsFraction = computed(
 	() => !uomMustBeWhole({ ...(props.item || {}), uom: currentUom.value }),
 );
 const quantity = ref(1);
+// Bumped on every open and every item change: a new pad session starts
+// untouched, so a fraction there stands alone.
+const padSession = ref(0);
 const selectedAttributes = ref({}); // For variant attribute selection
 const quantityInput = ref(null);
 
@@ -619,7 +622,10 @@ useKeyboardInset(nativeKeyboard);
 watch(
 	() => [props.modelValue, props.item?.item_code],
 	([open]) => {
-		if (open) nativeKeyboard.value = false;
+		if (open) {
+			nativeKeyboard.value = false;
+			padSession.value += 1;
+		}
 	},
 );
 

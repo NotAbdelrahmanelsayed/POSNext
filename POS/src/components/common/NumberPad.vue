@@ -58,6 +58,8 @@ const props = defineProps({
 	showFractions: { type: Boolean, default: false },
 	showKeyboard: { type: Boolean, default: false },
 	collapsed: { type: Boolean, default: false },
+	// Changes whenever the pad starts for a new item or a new dialog open.
+	session: { type: [String, Number], default: "" },
 });
 const emit = defineEmits(["update:modelValue", "done", "keyboard"]);
 const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -67,18 +69,47 @@ const fractions = [
 	{ label: "Three quarters", value: 0.75 },
 ];
 const text = ref(normaliseQuantityText(props.modelValue ?? ""));
+// fresh: the next digit replaces the shown number. untouched: nobody has
+// chosen a quantity in this pad session, so a fraction stands alone.
 let fresh = true;
+let untouched = true;
 let lastEmittedValue;
+let lastSession = props.session;
 
-watch(() => props.modelValue, (value) => {
-	const numeric = parseQuantity(value, getPrecision().float);
-	if (lastEmittedValue !== undefined && numeric === lastEmittedValue) {
-		lastEmittedValue = undefined;
-		return;
-	}
-	text.value = normaliseQuantityText(value ?? "");
-	fresh = true;
-});
+// One watcher for both, so a dialog that resets the quantity and starts a new
+// session in the same tick ends up fresh and untouched.
+watch(
+	() => [props.modelValue, props.session],
+	([value, session]) => {
+		if (session !== lastSession) {
+			lastSession = session;
+			text.value = normaliseQuantityText(value ?? "");
+			fresh = true;
+			untouched = true;
+			lastEmittedValue = undefined;
+			return;
+		}
+		const numeric = parseQuantity(value, getPrecision().float);
+		if (lastEmittedValue !== undefined && numeric === lastEmittedValue) {
+			lastEmittedValue = undefined;
+			return;
+		}
+		// A value chosen outside the keys (phone keyboard, quick amount, plus,
+		// minus) is the seller's own choice: a fraction keeps its whole part.
+		text.value = normaliseQuantityText(value ?? "");
+		fresh = true;
+		untouched = false;
+	},
+);
+
+// Opening the phone keyboard means the seller is choosing by hand, even if the
+// number they type happens to equal the one already shown.
+watch(
+	() => props.collapsed,
+	(collapsed) => {
+		if (collapsed) untouched = false;
+	},
+);
 
 function publish() {
 	const value = parseQuantity(text.value, getPrecision().float);
@@ -103,6 +134,7 @@ function confirm() {
 }
 
 function press(rawKey) {
+	untouched = false;
 	const key = normaliseQuantityText(rawKey);
 	const precision = getPrecision().float;
 	if (fresh) {
@@ -123,14 +155,16 @@ function press(rawKey) {
 }
 
 function chooseFraction(fraction) {
-	const value = applyFraction(text.value, fraction, getPrecision().float, fresh);
+	const value = applyFraction(text.value, fraction, getPrecision().float, untouched);
 	text.value = String(value);
 	fresh = false;
+	untouched = false;
 	lastEmittedValue = value;
 	emit("update:modelValue", value);
 }
 
 function backspace() {
+	untouched = false;
 	if (fresh) {
 		text.value = "";
 		fresh = false;
