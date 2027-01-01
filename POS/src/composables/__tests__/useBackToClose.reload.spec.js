@@ -125,3 +125,30 @@ describe("a refresh that keeps the phone cart entry", () => {
 		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
 	});
 });
+
+describe("a dialog above the phone cart", () => {
+	it("closes the cart, keeps the dialog open and stays on the POS", async () => {
+		overlay(ref(false)); // install the listener before the cart pushes its entry
+		await settled();
+		const sheet = mount(MobileCartSheet, {
+			props: { itemCount: 1, total: 10, currency: "USD", isDesktop: false },
+			attachTo: document.body,
+			global: { mocks: { __: (value) => value } },
+		});
+		wrappers.push(sheet);
+		sheet.vm.open();
+		await settled();
+		const dialog = overlay();
+		await settled();
+
+		await back();
+		expect(document.body.querySelector("[data-mobile-cart-sheet]").getAttribute("role")).toBe(null);
+		expect(dialog.open.value).toBe(true);
+		expect(window.location.pathname).toBe("/pos");
+
+		dialog.open.value = false;
+		await settled();
+		await settled();
+		expect(window.location.pathname).toBe("/pos");
+	});
+});

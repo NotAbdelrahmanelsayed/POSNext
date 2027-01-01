@@ -139,11 +139,17 @@ function handlePopState(event) {
 		leftovers = Number(marker.leftovers ?? marker.depth) || 0;
 	}
 	if (previousDepth || destinationDepth) {
-		// Synthetic entries copy vue-router's position. The router must not treat
-		// an overlay traversal as navigation or run its navigation guards.
-		event.stopImmediatePropagation();
+		// Back landed on the phone cart's same-route entry, not on this document's
+		// base: the cart itself must close, so let its own pop handler run and keep
+		// the windows above it open. Their entries are restored by the reconcile.
+		const onCartEntry = destinationDepth === 0 && previousDepth > 0 && !atBase;
+		if (!onCartEntry) {
+			// Synthetic entries copy vue-router's position. The router must not treat
+			// an overlay traversal as navigation or run its navigation guards.
+			event.stopImmediatePropagation();
+		}
 		try {
-			if (destinationDepth < previousDepth) {
+			if (destinationDepth < previousDepth && (destinationDepth > 0 || atBase)) {
 				const top = activeOverlays().at(-1);
 				if (top && toValue(top.dismissible)) top.close();
 			}
