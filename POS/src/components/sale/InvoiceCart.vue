@@ -1705,6 +1705,7 @@
 					: 'pointer-events-none absolute h-px w-px opacity-0'"
 				:aria-label="__('Quantity')"
 				@input="onQuantityPadInput"
+				@keydown.enter.prevent="applyQuantityPad"
 				@blur="onQuantityPadBlur"
 			/>
 			<p

@@ -10,6 +10,7 @@ const translate = vi.hoisted(() => {
 
 import InvoiceCart from "../InvoiceCart.vue";
 import { initPrecision } from "@/utils/currency";
+import { rememberUomRules } from "@/utils/quantity";
 
 vi.mock("frappe-ui", () => ({
 	FeatherIcon: { template: "<span />" },
@@ -139,6 +140,86 @@ describe("InvoiceCart quantity pad fractions", () => {
 
 		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(false);
 		expect(wrapper.find('[data-key="."]').exists()).toBe(false);
+	});
+});
+
+describe("InvoiceCart quantity pad when the server changes a unit rule", () => {
+	let wrapper;
+
+	afterEach(() => {
+		wrapper?.unmount();
+		wrapper = null;
+		// Leave the shared rule memory fractional for the other specs.
+		rememberUomRules({ Meter: 0 });
+	});
+
+	async function openPad() {
+		wrapper = mountCart();
+		await flushPromises();
+		wrapper.vm.$.setupState.openQuantityPad(metreLine);
+		await wrapper.vm.$nextTick();
+	}
+
+	it("hides the fraction keys and refuses the typed fraction when the unit turns whole", async () => {
+		rememberUomRules({ Meter: 0 });
+		await openPad();
+		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(true);
+
+		await wrapper.get('[data-key="2"]').trigger("click");
+		await wrapper.get('[data-fraction="0.5"]').trigger("click");
+		expect(wrapper.vm.$.setupState.quantityPadValue).toBe(2.5);
+
+		rememberUomRules({ Meter: 1 });
+		await wrapper.vm.$nextTick();
+		// The typed number stays as typed; only the keys go away.
+		expect(wrapper.vm.$.setupState.quantityPadValue).toBe(2.5);
+		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(false);
+		expect(wrapper.find('[data-key="."]').exists()).toBe(false);
+
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity")).toBeUndefined();
+		expect(wrapper.vm.$.setupState.quantityPadLineId).toBe("line-metre");
+		expect(wrapper.get('[data-testid="quantity-pad-warning"]').text()).toBe(
+			"This item is sold in whole numbers only",
+		);
+		expect(wrapper.props("items")[0].quantity).toBe(2);
+	});
+
+	it("brings the fraction keys back when the unit turns fractional", async () => {
+		rememberUomRules({ Meter: 1 });
+		await openPad();
+		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(false);
+		expect(wrapper.find('[data-key="."]').exists()).toBe(false);
+
+		rememberUomRules({ Meter: 0 });
+		await wrapper.vm.$nextTick();
+		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(true);
+		expect(wrapper.find('[data-key="."]').exists()).toBe(true);
+
+		await wrapper.get('[data-key="2"]').trigger("click");
+		await wrapper.get('[data-fraction="0.5"]').trigger("click");
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity").at(-1)).toEqual([
+			"FABRIC-1",
+			2.5,
+			"Meter",
+			"line-metre",
+		]);
+	});
+
+	it("confirms the typed fraction with the phone keyboard's Enter key once whole", async () => {
+		rememberUomRules({ Meter: 1 });
+		await openPad();
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		const input = wrapper.get('[data-testid="quantity-pad-input"]');
+		input.element.value = "2.5";
+		await input.trigger("input");
+		await input.trigger("keydown", { key: "Enter" });
+
+		expect(wrapper.emitted("update-quantity")).toBeUndefined();
+		expect(wrapper.get('[data-testid="quantity-pad-warning"]').text()).toBe(
+			"This item is sold in whole numbers only",
+		);
 	});
 });
 

@@ -1,5 +1,7 @@
 // Quantity text helpers shared by the phone quantity pad and the quantity field.
 
+import { reactive } from "vue";
+
 /** Convert Arabic-Indic digits and both decimal signs into plain ASCII. */
 export function normaliseQuantityText(raw) {
 	return String(raw ?? "")
@@ -51,8 +53,10 @@ export function applyFraction(current, fraction, precision = 3, untouched = fals
 // Unit rules learned from server item data during this page session only. A
 // rule must never outlive the page: the manager may make a unit whole-number
 // only, and a stale "fractions allowed" rule would make the server refuse the
-// sale.
-const rememberedUomRules = {};
+// sale. Reactive, and with no prototype, so an open pad or cart notices a newer
+// rule (and so a unit with no rule yet is tracked: "Meter2" cannot be mistaken
+// for Object.prototype).
+const rememberedUomRules = reactive(Object.create(null));
 
 /**
  * Remember a server UOM map for the rest of this page session. A newer map for
@@ -75,7 +79,9 @@ export function rememberUomRules(map) {
 export function uomMustBeWhole(item) {
 	const uom = item?.uom || item?.stock_uom;
 	if (!uom) return false;
-	if (Object.prototype.hasOwnProperty.call(rememberedUomRules, uom)) {
+	// `in` is tracked by Vue for both an existing key and its absence, so a rule
+	// that arrives later invalidates every computed reading of this unit.
+	if (uom in rememberedUomRules) {
 		return Number(rememberedUomRules[uom]) === 1;
 	}
 	const own = item?.uom_whole_map;

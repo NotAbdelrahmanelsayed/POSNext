@@ -89,6 +89,66 @@ describe("unit rules learned by the item selection dialog", () => {
 		expect(wrapper.vm.$.setupState.allowsFraction).toBe(false);
 	}, 20000);
 
+	async function freshPadDialog(learnMap) {
+		vi.resetModules();
+		const quantity = await import("@/utils/quantity");
+		if (learnMap) quantity.rememberUomRules(learnMap);
+		const { default: ItemSelectionDialog } = await import("../ItemSelectionDialog.vue");
+		wrapper = mount(ItemSelectionDialog, {
+			props: {
+				modelValue: false,
+				item: { ...metreItem, uom: "Meter" },
+				mode: "simple",
+				currency: "EGP",
+			},
+			global: { mocks: { __: translate } },
+		});
+		await wrapper.setProps({ modelValue: true });
+		await flushPromises();
+		await wrapper.vm.$nextTick();
+		return quantity;
+	}
+
+	it("drops the fraction keys and refuses the typed fraction once the rule turns whole", async () => {
+		const quantity = await freshPadDialog({ Meter: 0 });
+		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(true);
+
+		await wrapper.get('[data-key="2"]').trigger("click");
+		await wrapper.get('[data-fraction="0.5"]').trigger("click");
+		expect(wrapper.vm.$.setupState.quantity).toBe(2.5);
+
+		quantity.rememberUomRules({ Meter: 1 });
+		await wrapper.vm.$nextTick();
+		// The typed fraction stays on screen, only the keys go away.
+		expect(wrapper.vm.$.setupState.quantity).toBe(2.5);
+		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(false);
+		expect(wrapper.find('[data-key="."]').exists()).toBe(false);
+
+		window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+		await flushPromises();
+		expect(wrapper.emitted("option-selected")).toBeUndefined();
+		expect(wrapper.vm.$.setupState.quantity).toBe(2.5);
+		expect(wrapper.get('[data-testid="whole-number-warning"]').text()).toBe(
+			"This item is sold in whole numbers only",
+		);
+	}, 20000);
+
+	it("brings the fraction keys back when the rule turns fractional", async () => {
+		const quantity = await freshPadDialog({ Meter: 1 });
+		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(false);
+		expect(wrapper.find('[data-key="."]').exists()).toBe(false);
+
+		quantity.rememberUomRules({ Meter: 0 });
+		await wrapper.vm.$nextTick();
+		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(true);
+		expect(wrapper.find('[data-key="."]').exists()).toBe(true);
+
+		await wrapper.get('[data-key="2"]').trigger("click");
+		await wrapper.get('[data-fraction="0.5"]').trigger("click");
+		expect(wrapper.vm.$.setupState.quantity).toBe(2.5);
+		expect(wrapper.find('[data-testid="whole-number-warning"]').exists()).toBe(false);
+	}, 20000);
+
 	it("does not change a learned rule with variants from the cache", async () => {
 		const { state, quantity } = await freshDialog({ Meter: 1 });
 		expect(state.allowsFraction).toBe(false);

@@ -106,6 +106,41 @@ describe("UOM whole-number rules", () => {
 		expect(whole({ uom: "Meter" })).toBe(true);
 	});
 
+	it("updates a computed that read an old rule when a newer one arrives", async () => {
+		const { rememberUomRules: remember, uomMustBeWhole: whole } = await import("../quantity");
+		const { computed, nextTick } = await import("vue");
+		remember({ Meter: 0 });
+		const allows = computed(() => !whole({ uom: "Meter" }));
+		expect(allows.value).toBe(true);
+
+		remember({ Meter: 1 });
+		await nextTick();
+		expect(allows.value).toBe(false);
+	});
+
+	it("updates a computed that read a unit with no rule yet", async () => {
+		const { rememberUomRules: remember, uomMustBeWhole: whole } = await import("../quantity");
+		const { computed, nextTick } = await import("vue");
+		const allows = computed(() => !whole({ uom: "Meter" }));
+		expect(allows.value).toBe(false);
+
+		remember({ Meter: 0 });
+		await nextTick();
+		expect(allows.value).toBe(true);
+
+		remember({ Meter: 1 });
+		await nextTick();
+		expect(allows.value).toBe(false);
+	});
+
+	it("never mistakes a unit name for a prototype member", async () => {
+		const { rememberUomRules: remember, uomMustBeWhole: whole } = await import("../quantity");
+		expect(whole({ uom: "toString" })).toBe(true);
+		expect(whole({ uom: "constructor" })).toBe(true);
+		remember({ toString: 0 });
+		expect(whole({ uom: "toString" })).toBe(false);
+	});
+
 	it("forgets every rule when the page reloads", async () => {
 		const { rememberUomRules: remember } = await import("../quantity");
 		remember({ Meter: 0 });
