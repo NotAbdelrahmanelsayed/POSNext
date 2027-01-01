@@ -1,0 +1,103 @@
+/** @vitest-environment jsdom */
+import { mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, nextTick, ref } from "vue";
+import { useBackToClose, __resetBackToCloseForTests } from "../useBackToClose";
+import { fakeBackHistory } from "./backHistory";
+import MobileCartSheet from "@/components/sale/MobileCartSheet.vue";
+
+let history;
+let wrappers;
+function overlay(open = ref(true), close = () => { open.value = false; }, options) {
+	const wrapper = mount(defineComponent({
+		setup() { useBackToClose(open, close, options); return () => null; },
+	}));
+	wrappers.push(wrapper);
+	return { open, close, wrapper };
+}
+async function settled() { await nextTick(); }
+async function back() {
+	const pops = history.pops;
+	window.history.back();
+	await vi.waitFor(() => expect(history.pops).toBeGreaterThan(pops));
+	await settled();
+}
+// A refresh keeps the current entry, so its overlay marker belongs to a document
+// that no longer exists. Leave `count` such entries behind and boot a new one.
+async function reloadWith(count) {
+	for (let index = 0; index < count; index++) overlay();
+	await settled();
+	__resetBackToCloseForTests();
+}
+beforeEach(() => { history = fakeBackHistory(); wrappers = []; });
+afterEach(async () => {
+	for (const wrapper of wrappers) wrapper.unmount();
+	await settled();
+	__resetBackToCloseForTests();
+	history.restore();
+});
+
+describe("closing overlays after a refresh", () => {
+	it.each([1, 2])("keeps the POS open when the phone cart closes by X with %i leftover entries", async (count) => {
+		await reloadWith(count);
+		overlay(ref(false)); // the fresh document installs and adopts the leftovers
+		await settled();
+		const sheet = mount(MobileCartSheet, {
+			props: { itemCount: 1, total: 10, currency: "USD", isDesktop: false },
+			attachTo: document.body,
+			global: { mocks: { __: (value) => value } },
+		});
+		wrappers.push(sheet);
+		sheet.vm.open();
+		await settled();
+		expect(window.location.pathname).toBe("/pos");
+
+		document.body.querySelector("[data-mobile-cart-sheet] header button").click();
+		await vi.waitFor(() => expect(history.pops).toBe(1));
+		await settled();
+		expect(window.location.pathname).toBe("/pos");
+
+		sheet.vm.open();
+		await settled();
+		expect(document.body.querySelector("[data-mobile-cart-sheet]").getAttribute("role")).toBe("dialog");
+	});
+
+	it.each([1, 2])("keeps the POS open when the cart closes by the back gesture with %i leftover entries", async (count) => {
+		await reloadWith(count);
+		overlay(ref(false));
+		await settled();
+		const sheet = mount(MobileCartSheet, {
+			props: { itemCount: 1, total: 10, currency: "USD", isDesktop: false },
+			attachTo: document.body,
+			global: { mocks: { __: (value) => value } },
+		});
+		wrappers.push(sheet);
+		sheet.vm.open();
+		await settled();
+
+		await back();
+		expect(window.location.pathname).toBe("/pos");
+		expect(document.body.querySelector("[data-mobile-cart-sheet]").getAttribute("role")).toBe(null);
+
+		sheet.vm.open();
+		await settled();
+		expect(document.body.querySelector("[data-mobile-cart-sheet]").getAttribute("role")).toBe("dialog");
+	});
+
+	it.each([1, 2])("keeps the POS open when a dialog closes by its button with %i leftover entries", async (count) => {
+		await reloadWith(count);
+		overlay(ref(false));
+		await settled();
+		const dialog = overlay();
+		await settled();
+		const pops = history.pops;
+
+		dialog.open.value = false;
+		await vi.waitFor(() => expect(history.pops).toBeGreaterThan(pops));
+		await settled();
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+});
