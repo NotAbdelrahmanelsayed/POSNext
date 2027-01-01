@@ -705,6 +705,12 @@ def get_item_variants(template_item, pos_profile):
 			)
 			stock_map = {s["item_code"]: s["actual_qty"] for s in stocks}
 
+		# Whole-number rule per UOM, fetched once for every variant UOM
+		uom_whole_flags = _uom_whole_flags(
+			[uom["uom"] for rows in uom_map.values() for uom in rows]
+			+ [variant.get("stock_uom") for variant in variants]
+		)
+
 		# Enrich each variant with attributes, price, stock, and UOMs
 		for variant in variants:
 			# Get variant attributes from preloaded map
@@ -727,7 +733,9 @@ def get_item_variants(template_item, pos_profile):
 			# Add UOMs (exclude stock UOM to avoid duplicates)
 			all_uoms = uom_map.get(variant["item_code"], [])
 			variant["item_uoms"] = [uom for uom in all_uoms if uom["uom"] != variant["stock_uom"]]
-			variant["uom_whole_map"] = _item_uom_whole_map(all_uoms, variant["stock_uom"])
+			variant["uom_whole_map"] = _item_uom_whole_map(
+				all_uoms, variant["stock_uom"], uom_whole_flags
+			)
 
 			# Add UOM-specific prices
 			variant["uom_prices"] = uom_prices_map.get(variant["item_code"], {})
