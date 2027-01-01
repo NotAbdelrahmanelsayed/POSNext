@@ -6,9 +6,9 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 describe("Round 1 UI regressions", () => {
 	it("keeps undo feedback and cart contents inside safe layout areas", () => {
 		const cart = read("../InvoiceCart.vue");
-		expect(cart).toContain("top-[calc(env(safe-area-inset-top)+136px)]");
-		expect(cart).toContain("pointer-events-none fixed");
-		expect(cart).toContain("min-w-0 flex-col h-full overflow-x-hidden");
+		expect(cart).toContain('role="status" aria-live="polite"');
+		expect(cart).toContain("pointer-events-auto min-h-11");
+		expect(cart).toContain("flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white");
 		expect(cart).toContain("break-words text-[13px]");
 		expect(cart).toContain("<bdi dir=\"ltr\">");
 		expect(cart).toContain('v-if="Number(taxAmount) !== 0"');
@@ -27,7 +27,8 @@ describe("Round 1 UI regressions", () => {
 	});
 
 	it("has unique Arabic keys for the reported English leaks", () => {
-		const rows = read("../../../../../pos_next/translations/ar.csv")
+		const csv = read("../../../../../pos_next/translations/ar.csv");
+		const rows = csv
 			.trimEnd()
 			.split(/\r?\n/)
 			.map((line) => line.match(/^"((?:[^"]|"")*)"/ )?.[1].replaceAll('""', '"'))
@@ -42,5 +43,25 @@ describe("Round 1 UI regressions", () => {
 			"Nos",
 			"Card",
 		]) expect(keys.has(key)).toBe(true);
+
+		const translations = new Map(
+			csv.trimEnd().split(/\r?\n/).flatMap((line) => {
+				const fields = line.match(/^"((?:[^"]|"")*)","((?:[^"]|"")*)"/);
+				return fields ? [fields.slice(1, 3).map((field) => field.replaceAll('""', '"'))] : [];
+			}),
+		);
+		expect(translations.get("Remaining:")).toBe("المتبقي:");
+		expect(translations.get("Count denominations (optional)")).toBe("عدّ الفئات النقدية (اختياري)");
+		const payment = read("../PaymentDialog.vue");
+		const closing = read("../../ShiftClosingDialog.vue");
+		expect(payment).toContain('{{ __("Remaining:") }}');
+		expect(closing.match(/__\("Count denominations \(optional\)"\)/g)).toHaveLength(2);
+	});
+
+	it("keeps the item name flexible beside the discount button", () => {
+		const cart = read("../InvoiceCart.vue");
+		expect(cart).toContain("gap-1.5 flex-1 min-w-0 flex-nowrap");
+		expect(cart).toContain("min-w-0 flex-1 basis-0 break-words");
+		expect(cart).toContain("min-h-11 min-w-11 shrink-0");
 	});
 });

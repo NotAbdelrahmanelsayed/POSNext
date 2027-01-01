@@ -4,6 +4,7 @@ import { pickAutoAddItem } from "@/utils/searchAutoAdd";
 import { shouldAutoFocusSearch } from "@/utils/phoneLayout";
 import { isBarcodeLike } from "@/utils/barcodeLike";
 import { isSerialInCart } from "@/utils/imei";
+import { playScanFeedback, unlockScanAudio } from "@/utils/scanFeedback";
 
 /**
  * Composable for search input, barcode scanning, and auto-add logic.
@@ -84,8 +85,10 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// Snapshot the barcode NOW from the DOM input, before anything overwrites it
 			const barcode = searchInputRef.value?.value?.trim() || itemStore.searchTerm?.trim();
 			if (!barcode) return;
+			if (isBarcodeLike(barcode)) unlockScanAudio();
 
 			if (isSerialInCart(getCartItems?.(), barcode)) {
+				playScanFeedback(false);
 				showWarning(__("This device is already in the cart"));
 				clearSearchAndResetInput();
 				focusSearchInput();
@@ -98,6 +101,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// Name search prefers the first in-stock hit (exact barcode keeps priority).
 			const firstResult = pickAutoAddItem(itemStore.filteredItems, barcode);
 			if (!scannerEnabled.value && firstResult && itemStore.searchTerm) {
+				if (isBarcodeLike(barcode)) playScanFeedback(true);
 				onItemFound(firstResult, autoAddEnabled.value, barcode);
 				clearSearchAndResetInput();
 				focusSearchInput();
@@ -130,6 +134,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 	 */
 	function handleSearchInput(event) {
 		const value = event.target.value;
+		if (isBarcodeLike(value)) unlockScanAudio();
 
 		// Guard: ignore stale empty events after search was already cleared
 		if (!value && !itemStore.searchTerm) {
@@ -175,6 +180,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 	 */
 	function processBarcodeScan(barcode, forceAutoAdd, { barcodeLike = true } = {}) {
 		if (isSerialInCart(getCartItems?.(), barcode)) {
+			playScanFeedback(false);
 			showWarning(__("This device is already in the cart"));
 			clearSearchAndResetInput();
 			focusSearchInput();
@@ -187,6 +193,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			try {
 				const item = await itemStore.searchByBarcode(barcode);
 				if (item) {
+					playScanFeedback(true);
 					if (!barcodeLike) {
 						itemStore.clearSearch();
 						if (searchInputRef.value) searchInputRef.value.value = "";
@@ -206,6 +213,7 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			}
 
 			// Barcode not found — show clear "not found" message.
+			playScanFeedback(false);
 			// Note: we cannot fall back to filteredItems here because
 			// clearSearch() was called before the API request, so
 			// filteredItems would contain ALL cached items (not search results).

@@ -145,6 +145,88 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		wrapper.unmount()
 	})
 
+	it("opens the quantity pad from a phone cart row and preserves fractional input", async () => {
+		const { wrapper } = await mountCart([line()], { isPhoneLayout: true })
+		await wrapper.get('[aria-label="Quantity"]').trigger("click")
+		expect(wrapper.get('[data-testid="number-pad"]').exists()).toBe(true)
+		await wrapper.get('[data-key="0"]').trigger("click")
+		await wrapper.get('[data-key="."]').trigger("click")
+		await wrapper.get('[data-key="5"]').trigger("click")
+		await wrapper.get('[data-key="done"]').trigger("click")
+		expect(wrapper.emitted("update-quantity")).toContainEqual(["ITEM-1", 0.5, "Nos"])
+		wrapper.unmount()
+	})
+
+	it("keeps the open quantity pad in sync with cart controls, clearing, decimals, and line changes", async () => {
+		const { wrapper, cart } = await mountCart(
+			[line(), line({ item_code: "ITEM-2", item_name: "Item Two", quantity: 6, amount: 600 })],
+			{ isPhoneLayout: true },
+		)
+
+		const rows = wrapper.findAll('[aria-label="Quantity"]')
+		await rows[0].trigger("click")
+		const pad = () => wrapper.get('[data-testid="number-pad"]')
+		await pad().get('[data-key="4"]').trigger("click")
+		await wrapper.get('[aria-label="Increase quantity"]').trigger("click")
+		await flushPromises()
+		expect(cart.invoiceItems[0].quantity).toBe(3)
+		await pad().get('[data-key="2"]').trigger("click")
+		await pad().get('[data-key="done"]').trigger("click")
+		expect(cart.invoiceItems[0].quantity).toBe(2)
+
+		await wrapper.get('[aria-label="Quantity"]').trigger("click")
+		await wrapper.get('[aria-label="Decrease quantity"]').trigger("click")
+		await flushPromises()
+		expect(cart.invoiceItems[0].quantity).toBe(1)
+		await pad().get('[data-key="backspace"]').trigger("click")
+		await pad().get('[data-key="backspace"]').trigger("click")
+		await pad().get('[data-key="0"]').trigger("click")
+		await pad().get('[data-key="."]').trigger("click")
+		await pad().get('[data-key="5"]').trigger("click")
+		await pad().get('[data-key="done"]').trigger("click")
+		expect(cart.invoiceItems[0].quantity).toBe(0.5)
+
+		await wrapper.findAll('[aria-label="Quantity"]')[1].trigger("click")
+		await pad().get('[data-key="3"]').trigger("click")
+		await pad().get('[data-key="done"]').trigger("click")
+		expect(cart.invoiceItems.find((item) => item.item_code === "ITEM-2").quantity).toBe(3)
+		wrapper.unmount()
+	})
+
+	it("edits the selected quantity when one item has two units", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ quantity: 2 }),
+			line({ uom: "Box", quantity: 5, rate: 600, price_list_rate: 600, amount: 3000 }),
+		], { isPhoneLayout: true })
+
+		const quantityInputs = wrapper.findAll('[aria-label="Quantity"]')
+		await quantityInputs[1].trigger("click")
+		await wrapper.get('[data-key="7"]').trigger("click")
+		await wrapper.get('[data-key="done"]').trigger("click")
+
+		expect(cart.invoiceItems.map(({ uom, quantity }) => ({ uom, quantity }))).toEqual([
+			{ uom: "Nos", quantity: 2 },
+			{ uom: "Box", quantity: 7 },
+		])
+		wrapper.unmount()
+	})
+
+	it("drops unfinished phone quantity entry when the cart sheet closes", async () => {
+		const { root, wrapper, sheet } = await mountCart([line()], {}, true)
+		sheet.vm.open()
+		await flushPromises()
+		await wrapper.get('[aria-label="Quantity"]').trigger("click")
+		await wrapper.get('[data-key="9"]').trigger("click")
+		expect(wrapper.get('[data-testid="number-pad-value"]').text()).toBe("9")
+
+		sheet.vm.close()
+		await flushPromises()
+		sheet.vm.open()
+		await flushPromises()
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(false)
+		root.unmount()
+	})
+
 	it("restores a removed normal line through the cart store and recomputes from the restored line", async () => {
 		const { wrapper, cart } = await mountCart([line({ discount_percentage: 10 })], { subtotal: 180, grandTotal: 180 })
 		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")

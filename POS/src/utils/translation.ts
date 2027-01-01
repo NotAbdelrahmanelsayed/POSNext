@@ -56,6 +56,10 @@ let _versionDebounce: ReturnType<typeof setTimeout> | null = null
 
 /** Default locale when none is configured */
 const FALLBACK_LOCALE = "en"
+const ARABIC_FALLBACK_MESSAGES: Record<string, string> = {
+  "Remaining:": "المتبقي:",
+  "Count denominations (optional)": "عدّ الفئات النقدية (اختياري)",
+}
 
 /** Options for locale loading behavior */
 type LoadOptions = {
@@ -104,7 +108,11 @@ export default function translationPlugin(app: App) {
 export function translate(msg: string, replace?: Record<string, string>, ctx?: string | null): string {
   const messages = window.translatedMessages || {}
   const key = ctx ? `${msg}:${ctx}` : msg
-  let translated = messages[key] || messages[msg] || msg
+  let translated =
+    messages[key] ||
+    messages[msg] ||
+    (getLocale().startsWith("ar") ? ARABIC_FALLBACK_MESSAGES[msg] : undefined) ||
+    msg
 
   if (replace) {
     translated = translated.replace(/{(\d+)}/g, (_, n) => replace[n] ?? _)
