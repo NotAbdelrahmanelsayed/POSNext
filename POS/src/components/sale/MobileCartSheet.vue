@@ -39,6 +39,7 @@ import ToastSlot from "@/components/common/ToastSlot.vue";
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { formatCurrency } from '@/utils/currency';
 import { acquireBodyScrollLock, releaseBodyScrollLock } from './bodyScrollLock';
+import { useBackToClose } from "@/composables/useBackToClose";
 
 const props = defineProps({
 	isDesktop: { type: Boolean, default: false },
@@ -53,10 +54,8 @@ const isOpen = ref(false);
 watch(isOpen, (open) => emit("open-change", open), { flush: "sync" });
 const formattedTotal = computed(() => formatCurrency(props.total, props.currency));
 const ownerToken = `mobileCartSheet:${Math.random().toString(36).slice(2)}`;
-let activeToken = null;
-let ownsHistoryEntry = false;
 let ownsScrollLock = false;
-const retiringTokens = new Set();
+
 function acquireScrollLock() {
 	if (ownsScrollLock) return;
 	acquireBodyScrollLock(ownerToken);
@@ -69,17 +68,8 @@ function releaseScrollLock() {
 	ownsScrollLock = false;
 }
 
-function retireHistoryEntry() {
-	if (!ownsHistoryEntry || !activeToken) return;
-	const token = activeToken;
-	activeToken = null;
-	if (window.history.state?.mobileCartSheet === token) {
-		retiringTokens.add(token);
-		window.history.back();
-	} else {
-		window.removeEventListener('popstate', onPopstate);
-	}
-	ownsHistoryEntry = false;
+function onKeydown(event) {
+	if (event.key === 'Escape') close();
 }
 
 function close() {
@@ -87,59 +77,24 @@ function close() {
 	isOpen.value = false;
 	releaseScrollLock();
 	window.removeEventListener('keydown', onKeydown);
-	retireHistoryEntry();
-}
-
-function onKeydown(event) {
-	if (event.key === 'Escape') close();
-}
-
-function onPopstate(event) {
-	const currentToken = window.history.state?.mobileCartSheet;
-	const retiredToken = event.state?.mobileCartSheet;
-	if (retiredToken && retiringTokens.has(retiredToken)) {
-		retiringTokens.delete(retiredToken);
-		if (activeToken) return;
-	}
-	if (retiringTokens.size && activeToken && currentToken === activeToken) {
-		retiringTokens.delete(retiringTokens.values().next().value);
-		return;
-	}
-	if (retiringTokens.size && !event.state?.mobileCartSheet) {
-		retiringTokens.delete(retiringTokens.values().next().value);
-		if (activeToken) return;
-	}
-	// The browser already retired our entry by navigating back.
-	ownsHistoryEntry = false;
-	activeToken = null;
-	close();
-	window.removeEventListener('popstate', onPopstate);
 }
 
 function open() {
 	if (isOpen.value || props.isDesktop) return;
-	const previousState = window.history.state;
-	activeToken = `${ownerToken}:${Math.random().toString(36).slice(2)}`;
 	acquireScrollLock();
 	isOpen.value = true;
-	window.history.pushState({ ...(previousState || {}), mobileCartSheet: activeToken }, '');
-	ownsHistoryEntry = true;
 	window.addEventListener('keydown', onKeydown);
-	window.addEventListener('popstate', onPopstate);
 }
 
+useBackToClose(isOpen, close);
+
 watch(() => props.isDesktop, (isDesktop) => {
-	if (isDesktop && isOpen.value) close();
+	if (isDesktop) close();
 });
 
 onBeforeUnmount(() => {
-	if (isOpen.value) {
-		releaseScrollLock();
-		window.removeEventListener('keydown', onKeydown);
-		retireHistoryEntry();
-	} else {
-		window.removeEventListener('popstate', onPopstate);
-	}
+	releaseScrollLock();
+	window.removeEventListener('keydown', onKeydown);
 });
 defineExpose({ open, close });
 </script>
