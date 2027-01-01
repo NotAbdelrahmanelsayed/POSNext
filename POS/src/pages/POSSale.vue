@@ -1198,7 +1198,7 @@ import { useBootstrapStore } from "@/stores/bootstrap";
 import { useSerialNumberStore } from "@/stores/serialNumber";
 import { logger } from "@/utils/logger";
 import { isSerialInCart, resolveExactSerialMatch } from "@/utils/imei";
-import { shouldValidateItemStock } from "@/utils/stockValidator";
+import { shouldApplyStockLimit } from "@/utils/stockValidator";
 import {
 	buildQuickCashPayment,
 	canStartQuickCash,
@@ -2169,7 +2169,7 @@ function handleItemSelected(item, autoAdd = false, searchText = "") {
 	if (
 		!item.has_variants &&
 		settingsStore.shouldEnforceStockValidation() &&
-		shouldValidateItemStock(item)
+		shouldApplyStockLimit(item)
 	) {
 		const actualQty = item.actual_qty ?? item.stock_qty ?? 0;
 		if (actualQty <= 0) {
@@ -2807,7 +2807,7 @@ async function handleOptionSelected(option) {
 
 			// Early out-of-stock guard for variants
 			// Full qty validation happens in cartStore.addItem()
-			if (settingsStore.shouldEnforceStockValidation() && shouldValidateItemStock(variant)) {
+			if (settingsStore.shouldEnforceStockValidation() && shouldApplyStockLimit(variant)) {
 				const actualQty = variant.actual_qty ?? 0;
 				if (actualQty <= 0) {
 					uiStore.showError(
