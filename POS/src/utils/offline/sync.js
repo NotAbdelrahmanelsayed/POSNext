@@ -371,6 +371,7 @@ export const syncOfflineInvoices = async () => {
 	}
 
 	return await syncMutex.withLock(async () => {
+		const runSync = async () => {
 		const pendingInvoices = await getOfflineInvoices();
 
 		if (!pendingInvoices.length) {
@@ -429,6 +430,15 @@ export const syncOfflineInvoices = async () => {
 		});
 
 		return result;
+		};
+
+		// Web Locks are shared by same-origin tabs and survive overlapping startup,
+		// reconnect, and manual sync triggers. Keep the existing mutex for callers
+		// within this tab and retain compatibility where Web Locks are unavailable.
+		if (typeof navigator !== "undefined" && navigator.locks?.request) {
+			return navigator.locks.request("pos-next-offline-invoice-sync", runSync);
+		}
+		return runSync();
 	}, log.debug.bind(log));
 };
 

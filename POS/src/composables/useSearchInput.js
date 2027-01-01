@@ -92,12 +92,12 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 				return;
 			}
 
-			// If search results are visible, add the first one directly. Guarded
-			// to non-scanner mode: in scanner mode filteredItems can fall back to
-			// the wrong cached item, so always do a barcode lookup there.
-			// Name search prefers the first in-stock hit (exact barcode keeps priority).
+			const barcodeLike = isBarcodeLike(barcode);
+
+			// Barcode-shaped input always goes through exact barcode resolution
+			// before filtered name results can claim it.
 			const firstResult = pickAutoAddItem(itemStore.filteredItems, barcode);
-			if (!scannerEnabled.value && firstResult && itemStore.searchTerm) {
+			if (!barcodeLike && !scannerEnabled.value && firstResult && itemStore.searchTerm) {
 				onItemFound(firstResult, autoAddEnabled.value, barcode);
 				clearSearchAndResetInput();
 				focusSearchInput();
@@ -108,7 +108,6 @@ export function useSearchInput({ itemStore, onItemFound, showWarning, isAnyDialo
 			// For barcode-like input, clear immediately so the next rapid scan starts clean.
 			// For non-barcode text (e.g. Arabic item name), keep the text and filtered list
 			// unless an exact barcode/IMEI hit is actually found.
-			const barcodeLike = isBarcodeLike(barcode);
 			if (barcodeLike) {
 				itemStore.clearSearch();
 				if (searchInputRef.value) searchInputRef.value.value = "";
