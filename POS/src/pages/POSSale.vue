@@ -2610,7 +2610,8 @@ async function handlePaymentCompleted(paymentData, fromQuickCash = false) {
 						__(
 							"Invoice {0} saved offline and sent to printer — will sync when online",
 							[shortInvoiceNo(offlineReceiptName)]
-						)
+						),
+						{ invoice: offlineReceiptName }
 					);
 				} catch (error) {
 					log.error("Offline auto-print error:", error);
@@ -2659,6 +2660,7 @@ async function handlePaymentCompleted(paymentData, fromQuickCash = false) {
 					__("Invoice saved offline. Will sync when online"),
 					!uiStore.isDesktop
 						? {
+								invoice: offlineReceiptName,
 								action: {
 									label: __("Print"),
 									onClick: () => handlePrintInvoice({ name: offlineReceiptName }),
@@ -2729,7 +2731,9 @@ async function handlePaymentCompleted(paymentData, fromQuickCash = false) {
 				if (shiftStore.autoPrintEnabled || posSettingsStore.silentPrint) {
 					try {
 						await handlePrintInvoice({ name: invoiceName });
-						showSuccess(__("Invoice {0} created and sent to printer", [shortInvoiceNo(invoiceName)]));
+						showSuccess(__("Invoice {0} created and sent to printer", [shortInvoiceNo(invoiceName)]), {
+							invoice: invoiceName,
+						});
 					} catch (error) {
 						log.error("Auto-print error:", error);
 						showWarning(__("Invoice {0} created but print failed", [shortInvoiceNo(invoiceName)]));
@@ -2747,6 +2751,7 @@ async function handlePaymentCompleted(paymentData, fromQuickCash = false) {
 						__("Invoice {0} created successfully", [shortInvoiceNo(invoiceName)]),
 						!uiStore.isDesktop
 							? {
+									invoice: invoiceName,
 									action: {
 										label: __("Print"),
 										onClick: () => handlePrintInvoice({ name: invoiceName }),
