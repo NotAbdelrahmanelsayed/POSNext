@@ -33,6 +33,14 @@ function toastEl() {
 	return document.body.querySelector(".fixed");
 }
 
+function clickWithDetail(detail) {
+	return new MouseEvent("click", { bubbles: true, cancelable: true, detail });
+}
+
+function actionButtonFor(label) {
+	return [...document.body.querySelectorAll("button")].find((button) => button.textContent.includes(label));
+}
+
 function card() {
 	return toastEl()?.firstElementChild;
 }
@@ -254,6 +262,96 @@ describe("Toast gesture dismissal", () => {
 		card().querySelector('[aria-label="إغلاق"]').dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
 		await nextTick();
 		expect(toastEl()).toBeNull();
+	});
+
+	it("ignores the lift of a press whose message was replaced before the click", async () => {
+		const first = vi.fn();
+		const second = vi.fn();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("م1", { action: { label: "أول", onClick: first } });
+		await nextTick();
+		actionButtonFor("أول").dispatchEvent(pointerEvent("pointerdown", { x: 10, y: 10 }));
+		useToast().showSuccess("م2", { action: { label: "ثاني", onClick: second } });
+		await nextTick();
+		const replacement = actionButtonFor("ثاني");
+		replacement.dispatchEvent(pointerEvent("pointerup", { x: 12, y: 11 }));
+		replacement.dispatchEvent(clickWithDetail(1));
+		await nextTick();
+		expect(first).not.toHaveBeenCalled();
+		expect(second).not.toHaveBeenCalled();
+		expect(card().textContent).toContain("م2");
+	});
+
+	it("runs the new action once from the keyboard after a swipe started on the pressed action", async () => {
+		const first = vi.fn();
+		const second = vi.fn();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("م1", { action: { label: "أول", onClick: first } });
+		await nextTick();
+		const pressed = actionButtonFor("أول");
+		pressed.dispatchEvent(pointerEvent("pointerdown", { x: 10, y: 10 }));
+		pressed.dispatchEvent(pointerEvent("pointermove", { x: 10, y: -70 }));
+		pressed.dispatchEvent(pointerEvent("pointerup", { x: 10, y: -70 }));
+		await nextTick();
+		expect(toastEl()).toBeNull();
+		useToast().showSuccess("م2", { action: { label: "ثاني", onClick: second } });
+		await nextTick();
+		actionButtonFor("ثاني").dispatchEvent(clickWithDetail(0));
+		await nextTick();
+		expect(first).not.toHaveBeenCalled();
+		expect(second).toHaveBeenCalledOnce();
+	});
+
+	it("runs the new action once from a fresh press after a swipe ended the old one", async () => {
+		const first = vi.fn();
+		const second = vi.fn();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("م1", { action: { label: "أول", onClick: first } });
+		await nextTick();
+		const pressed = actionButtonFor("أول");
+		pressed.dispatchEvent(pointerEvent("pointerdown", { x: 10, y: 10 }));
+		pressed.dispatchEvent(pointerEvent("pointermove", { x: -80, y: 10 }));
+		pressed.dispatchEvent(pointerEvent("pointerup", { x: -80, y: 10 }));
+		await nextTick();
+		expect(toastEl()).toBeNull();
+		useToast().showSuccess("م2", { action: { label: "ثاني", onClick: second } });
+		await nextTick();
+		const replacement = actionButtonFor("ثاني");
+		replacement.dispatchEvent(pointerEvent("pointerdown", { x: 6, y: 6 }));
+		replacement.dispatchEvent(pointerEvent("pointerup", { x: 6, y: 6 }));
+		replacement.dispatchEvent(clickWithDetail(1));
+		await nextTick();
+		expect(first).not.toHaveBeenCalled();
+		expect(second).toHaveBeenCalledOnce();
+	});
+
+	it("runs the action once for a finger click after its own press", async () => {
+		const onClick = vi.fn();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("م1", { action: { label: "أول", onClick } });
+		await nextTick();
+		const action = actionButtonFor("أول");
+		action.dispatchEvent(pointerEvent("pointerdown", { x: 10, y: 10 }));
+		action.dispatchEvent(pointerEvent("pointerup", { x: 10, y: 10 }));
+		action.dispatchEvent(clickWithDetail(1));
+		await nextTick();
+		expect(onClick).toHaveBeenCalledOnce();
+	});
+
+	it("needs a new press after a cancelled one", async () => {
+		const onClick = vi.fn();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("م1", { action: { label: "أول", onClick } });
+		await nextTick();
+		const action = actionButtonFor("أول");
+		action.dispatchEvent(pointerEvent("pointerdown", { x: 10, y: 10 }));
+		action.dispatchEvent(pointerEvent("pointercancel", { x: 10, y: 10 }));
+		action.dispatchEvent(clickWithDetail(1));
+		await nextTick();
+		expect(onClick).not.toHaveBeenCalled();
+		actionButtonFor("أول").dispatchEvent(clickWithDetail(0));
+		await nextTick();
+		expect(onClick).toHaveBeenCalledOnce();
 	});
 
 	it("does not swallow a click on an outside button after a swipe", async () => {

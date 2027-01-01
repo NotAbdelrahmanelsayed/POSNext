@@ -132,6 +132,8 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		return event
 	}
 
+	const clickWithDetail = (detail) => new MouseEvent("click", { bubbles: true, cancelable: true, detail })
+
 	it("closes the undo message from its button without restoring the item", async () => {
 		const { wrapper, cart } = await mountCart([line()])
 		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")
@@ -250,6 +252,117 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		undoButton().element.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }))
 		await flushPromises()
 		expect(cart.invoiceItems.map((row) => row.item_code)).toEqual(["B"])
+		wrapper.unmount()
+	})
+
+	it("does not restore the replacement item when the pressed undo click arrives late", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ item_code: "A", item_name: "A" }),
+			line({ item_code: "B", item_name: "B" }),
+		])
+		await wrapper.get('[aria-label="Remove A"]').trigger("click")
+		await flushPromises()
+		const undoButton = () => wrapper.get('[aria-label="تراجع"]')
+
+		// The finger goes down on A's undo, then the message is replaced by B.
+		undoButton().element.dispatchEvent(pointer("pointerdown", { x: 10, y: 10 }))
+		await wrapper.get('[aria-label="Remove B"]').trigger("click")
+		await flushPromises()
+		expect(cart.invoiceItems).toHaveLength(0)
+
+		// It lifts with a small shift and no pointermove: the click must do nothing.
+		undoButton().element.dispatchEvent(pointer("pointerup", { x: 12, y: 11 }))
+		undoButton().element.dispatchEvent(clickWithDetail(1))
+		await flushPromises()
+		expect(cart.invoiceItems).toHaveLength(0)
+		wrapper.unmount()
+	})
+
+	it("restores the new item once from the keyboard after a swipe started on the pressed undo", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ item_code: "A", item_name: "A" }),
+			line({ item_code: "B", item_name: "B" }),
+		])
+		await wrapper.get('[aria-label="Remove A"]').trigger("click")
+		await flushPromises()
+		const undoButton = () => wrapper.get('[aria-label="تراجع"]')
+
+		vi.advanceTimersByTime(1)
+		undoButton().element.dispatchEvent(pointer("pointerdown", { x: 0, y: 0 }))
+		undoButton().element.dispatchEvent(pointer("pointermove", { x: -90, y: 0 }))
+		undoButton().element.dispatchEvent(pointer("pointerup", { x: -90, y: 0 }))
+		await flushPromises()
+		expect(wrapper.find('[role="status"]').exists()).toBe(false)
+		expect(cart.invoiceItems.map((row) => row.item_code)).toEqual(["B"])
+
+		await wrapper.get('[aria-label="Remove B"]').trigger("click")
+		await flushPromises()
+		expect(cart.invoiceItems).toHaveLength(0)
+
+		undoButton().element.dispatchEvent(clickWithDetail(0))
+		await flushPromises()
+		expect(cart.invoiceItems.map((row) => row.item_code)).toEqual(["B"])
+		wrapper.unmount()
+	})
+
+	it("restores the new item once from a fresh press after a swipe ended the old one", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ item_code: "A", item_name: "A" }),
+			line({ item_code: "B", item_name: "B" }),
+		])
+		await wrapper.get('[aria-label="Remove A"]').trigger("click")
+		await flushPromises()
+		const undoButton = () => wrapper.get('[aria-label="تراجع"]')
+
+		vi.advanceTimersByTime(1)
+		undoButton().element.dispatchEvent(pointer("pointerdown", { x: 0, y: 0 }))
+		undoButton().element.dispatchEvent(pointer("pointermove", { x: -90, y: 0 }))
+		undoButton().element.dispatchEvent(pointer("pointerup", { x: -90, y: 0 }))
+		await flushPromises()
+		expect(wrapper.find('[role="status"]').exists()).toBe(false)
+
+		await wrapper.get('[aria-label="Remove B"]').trigger("click")
+		await flushPromises()
+		expect(cart.invoiceItems).toHaveLength(0)
+
+		const replacement = undoButton().element
+		replacement.dispatchEvent(pointer("pointerdown", { x: 6, y: 6 }))
+		replacement.dispatchEvent(pointer("pointerup", { x: 6, y: 6 }))
+		replacement.dispatchEvent(clickWithDetail(1))
+		await flushPromises()
+		expect(cart.invoiceItems.map((row) => row.item_code)).toEqual(["B"])
+		wrapper.unmount()
+	})
+
+	it("restores the deleted item once for a normal press and click", async () => {
+		const { wrapper, cart } = await mountCart([line({ item_code: "A", item_name: "A" })])
+		await wrapper.get('[aria-label="Remove A"]').trigger("click")
+		await flushPromises()
+		const undoButton = () => wrapper.get('[aria-label="تراجع"]')
+
+		undoButton().element.dispatchEvent(pointer("pointerdown", { x: 10, y: 10 }))
+		undoButton().element.dispatchEvent(pointer("pointerup", { x: 10, y: 10 }))
+		undoButton().element.dispatchEvent(clickWithDetail(1))
+		await flushPromises()
+		expect(cart.invoiceItems.map((row) => row.item_code)).toEqual(["A"])
+		wrapper.unmount()
+	})
+
+	it("needs a new undo press after a cancelled one", async () => {
+		const { wrapper, cart } = await mountCart([line({ item_code: "A", item_name: "A" })])
+		await wrapper.get('[aria-label="Remove A"]').trigger("click")
+		await flushPromises()
+		const undoButton = () => wrapper.get('[aria-label="تراجع"]')
+
+		undoButton().element.dispatchEvent(pointer("pointerdown", { x: 10, y: 10 }))
+		undoButton().element.dispatchEvent(pointer("pointercancel", { x: 10, y: 10 }))
+		undoButton().element.dispatchEvent(clickWithDetail(1))
+		await flushPromises()
+		expect(cart.invoiceItems).toHaveLength(0)
+
+		undoButton().element.dispatchEvent(clickWithDetail(0))
+		await flushPromises()
+		expect(cart.invoiceItems.map((row) => row.item_code)).toEqual(["A"])
 		wrapper.unmount()
 	})
 

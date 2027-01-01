@@ -1905,6 +1905,7 @@ import {
 import { toastSlot } from "@/composables/useToastSlot"
 import { useToast } from "@/composables/useToast"
 import { useSwipeAway } from "@/composables/useSwipeAway"
+import { createPressGuard } from "@/composables/usePressGuard"
 import { useFormatters } from "@/composables/useFormatters"
 import { useCartSort } from "@/composables/useCartSort"
 import {
@@ -2007,8 +2008,8 @@ function handleUndoPointerUp(event) {
 		Math.hypot((event.clientX ?? start.x) - start.x, (event.clientY ?? start.y) - start.y) > 6;
 	undoOnPointerUp(event);
 	undoPressStart = null;
-	// A gesture that ends as a swipe no longer owns a click.
-	if (swiped) undoPressId = null;
+	// A gesture that ends as a swipe still keeps its id, but owns no click.
+	if (swiped) undoPress.markSwiped();
 }
 
 function removeWithUndo(item) {
@@ -2025,13 +2026,9 @@ function removeWithUndo(item) {
 }
 
 function undoRemoval(event) {
-	// A click with no pointer detail comes from the keyboard or a screen reader.
-	const fromAssistive = event?.detail === 0;
-	if (undoPressId !== null) {
-		const pressedId = undoPressId;
-		undoPressId = null;
-		if (!fromAssistive && pressedId !== undoId.value) return;
-	}
+	// A keyboard or screen-reader click acts on what is shown now; a finger or
+	// mouse click only counts for the deletion whose button was pressed.
+	if (!undoPress.allowsClick(event, undoId.value)) return;
 	if (!undoItem.value) return;
 	if (props.checkoutOpen || undoIdentitySnapshot.value !== undoIdentity()) {
 		clearUndo();
@@ -2299,15 +2296,15 @@ const quickDiscountType = ref("percentage");
 const quickDiscountValue = ref(0);
 const undoItem = ref(null);
 const undoId = ref(null);
-let undoPressId = null;
+const undoPress = createPressGuard();
 let undoSequence = 0;
 const quickDiscountError = ref("");
 let undoTimer = null;
 function rememberUndoPress() {
-	undoPressId = undoId.value;
+	undoPress.press(undoId.value);
 }
 function cancelUndoPress(event) {
-	undoPressId = null;
+	undoPress.markSwiped();
 	undoPressStart = null;
 	undoOnPointerCancel(event);
 }

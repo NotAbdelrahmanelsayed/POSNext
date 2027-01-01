@@ -94,6 +94,7 @@ import { computed, onBeforeUnmount, onMounted } from "vue";
 import { startNoteListener, stopNoteListener, useToast } from "@/composables/useToast";
 import { useLocale } from "@/composables/useLocale";
 import { useSwipeAway } from "@/composables/useSwipeAway";
+import { createPressGuard } from "@/composables/usePressGuard";
 import { isCompactPhoneToast, shouldHideToastTitle } from "@/utils/phoneToast";
 import { FeatherIcon } from "frappe-ui";
 
@@ -164,7 +165,10 @@ const toastStyles = computed(() => {
 const isCompactSuccess = computed(() => isCompactPhoneToast(toastNotification.value, true));
 const hideTitleOnPhone = computed(() => shouldHideToastTitle(toastNotification.value, true));
 
-let pressedMessageId = null;
+// A press belongs to the message that was on screen at pointerdown. The press
+// is remembered across a swipe, a dismissal and a replacement, because its
+// click can arrive after the screen already changed.
+const actionPress = createPressGuard();
 let pressStart = null;
 
 function currentMessageId() {
@@ -172,7 +176,7 @@ function currentMessageId() {
 }
 
 function handlePointerDown(event) {
-	pressedMessageId = currentMessageId();
+	actionPress.press(currentMessageId());
 	pressStart = { x: event.clientX ?? 0, y: event.clientY ?? 0, id: event.pointerId ?? 1 };
 	swipePointerDown(event);
 }
@@ -185,26 +189,18 @@ function handlePointerUp(event) {
 		Math.hypot((event.clientX ?? start.x) - start.x, (event.clientY ?? start.y) - start.y) > 6;
 	onPointerUp(event);
 	pressStart = null;
-	// A gesture that ends as a swipe no longer owns a click.
-	if (swiped) pressedMessageId = null;
-}
-
-// A press belongs to the message that was on screen at pointerdown. A click
-// without a pointerdown (keyboard, screen reader) acts on the current message.
-function pressMatches() {
-	return pressedMessageId === null || pressedMessageId === currentMessageId();
+	// A gesture that ends as a swipe still keeps its id, but owns no click.
+	if (swiped) actionPress.markSwiped();
 }
 
 function handlePointerCancel(event) {
-	pressedMessageId = null;
+	actionPress.markSwiped();
 	pressStart = null;
 	swipePointerCancel(event);
 }
 
 function handleActionClick(event) {
-	const allowed = event?.detail === 0 || pressMatches();
-	pressedMessageId = null;
-	if (!allowed) return;
+	if (!actionPress.allowsClick(event, currentMessageId())) return;
 	const action = toastNotification.value?.action;
 	if (!action) return;
 	// Take the action out before running it so a fast second tap finds nothing.
@@ -216,9 +212,7 @@ function handleActionClick(event) {
 }
 
 function handleCloseClick(event) {
-	const allowed = event?.detail === 0 || pressMatches();
-	pressedMessageId = null;
-	if (!allowed) return;
+	if (!actionPress.allowsClick(event, currentMessageId())) return;
 	hideToast();
 }
 </script>
