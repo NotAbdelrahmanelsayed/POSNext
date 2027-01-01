@@ -6,17 +6,19 @@
 import { call } from "frappe-ui";
 
 /**
- * Determine whether an item requires stock validation.
- * Centralises the skip-logic so every call site uses the same rules.
+ * Determine whether the enabled stock limit applies to an item line.
+ * Centralises the setting and line exemptions for every call site.
  *
  * @param {Object} item - Item object (from search API or cart)
- * @returns {boolean} true when stock should be enforced for this item
+ * @returns {boolean} true when the stock limit applies to this item line
  */
-export function shouldValidateItemStock(item) {
-	if (!item) return false;
+export function shouldApplyStockLimit(item, enabled = true) {
+	if (!enabled || !item) return false;
 
 	// Non-stock items are never validated
 	if (item.is_stock_item === 0 || item.is_stock_item === false) return false;
+	// Return lines add inventory back and must not be blocked by current stock.
+	if (item.is_return || item.is_return_item) return false;
 
 	// Item-level allow_negative_stock bypasses validation
 	if (item.allow_negative_stock === 1 || item.allow_negative_stock === true) return false;

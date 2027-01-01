@@ -470,13 +470,17 @@ describe("cart line identity", () => {
 		page.unmount()
 	})
 
-	it.each([0, 1])("allows a zero-stock warehouse when allow_negative_stock is %s", async (allowNegative) => {
+	it.each([
+		{ name: "normal stock item", item: { is_stock_item: 1 }, disabled: true },
+		{ name: "non-stock item", item: { is_stock_item: 0 }, disabled: false },
+		{ name: "return line", item: { is_stock_item: 1, is_return: 1 }, disabled: false },
+	])("applies zero-stock warehouse validation to $name", async ({ item, disabled }) => {
 		setActivePinia(createPinia())
 		const settings = usePOSSettingsStore()
-		settings.settings = { enabled: 1, allow_negative_stock: allowNegative }
+		settings.settings = { enabled: 1, allow_negative_stock: 0 }
 		call.mockResolvedValueOnce({ actual_qty: 0 })
 		const wrapper = mount(EditItemDialog, {
-			props: { modelValue: true, item: line({ quantity: 1, is_stock_item: 1, warehouse: "A" }), warehouses: [{ name: "A" }, { name: "B" }] },
+			props: { modelValue: true, item: line({ quantity: 1, ...item, warehouse: "A" }), warehouses: [{ name: "A" }, { name: "B" }] },
 			global: {
 				mocks: { __: globalThis.__ },
 				stubs: {
@@ -489,8 +493,25 @@ describe("cart line identity", () => {
 		await warehouseSelect.find("button").trigger("click")
 		await wrapper.find('[role="option"]:nth-child(2)').trigger("click")
 		await flushPromises()
-		expect(wrapper.get('button[variant="solid"]').element.disabled).toBe(allowNegative === 0)
+		expect(wrapper.get('button[variant="solid"]').element.disabled).toBe(disabled)
 		wrapper.unmount()
+	})
+
+	it.each([
+		{ stock: 4, expected: 4 },
+		{ stock: null, expected: undefined },
+	])("refreshes moved line stock with negative stock allowed (B=$stock)", async ({ stock, expected }) => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 1 }
+		cart.addItem(line({ quantity: 1, actual_qty: 8, stock_qty: 8, is_stock_item: 1, warehouse: "A" }), 1)
+		const moving = cart.invoiceItems[0]
+		call.mockResolvedValueOnce(stock === null ? {} : { actual_qty: stock })
+		await expect(cart.updateItemDetails("ITEM-1", { warehouse: "B" }, "Nos", moving._cart_line_id)).resolves.toBe(true)
+		expect(call).toHaveBeenCalledWith("frappe.client.get_value", expect.objectContaining({ filters: { item_code: "ITEM-1", warehouse: "B" } }))
+		expect(moving.actual_qty).toBe(expected)
+		expect(moving.stock_qty).toBe(expected)
 	})
 
 	it("keeps phone edit, quantity changes, and removal on the selected repeated line", async () => {

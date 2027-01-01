@@ -523,7 +523,7 @@
 import { useToast } from "@/composables/useToast";
 import { usePOSSettingsStore } from "@/stores/posSettings";
 import { useSerialNumberStore } from "@/stores/serialNumber";
-import { getItemStock } from "@/utils/stockValidator";
+import { getItemStock, shouldApplyStockLimit } from "@/utils/stockValidator";
 import {
 	formatCurrency as formatCurrencyUtil,
 	getCurrencySymbol,
@@ -903,12 +903,20 @@ async function handleWarehouseChange() {
 	try {
 		// Check stock availability in the new warehouse
 		const availableStock = await getItemStock(localItem.value.item_code, localWarehouse.value);
+		const appliesStockLimit = shouldApplyStockLimit(
+			localItem.value,
+			settingsStore.shouldEnforceStockValidation(),
+		);
+		if (!appliesStockLimit) {
+			hasStock.value = true;
+			return;
+		}
 		if (availableStock === null) {
 			hasStock.value = true; // Unknown stock is left for the server to validate.
 			return;
 		}
 
-		if (availableStock === 0 && settingsStore.shouldEnforceStockValidation()) {
+		if (availableStock === 0) {
 			hasStock.value = false;
 			showError(
 				__('"{0}" is not available in warehouse "{1}". Please select another warehouse.', [
@@ -916,7 +924,7 @@ async function handleWarehouseChange() {
 					localWarehouse.value,
 				])
 			);
-		} else if (availableStock < localQuantity.value && settingsStore.shouldEnforceStockValidation()) {
+		} else if (availableStock < localQuantity.value) {
 			hasStock.value = false;
 			showWarning(
 				__('Only {0} units of "{1}" available in "{2}". Current quantity: {3}', [

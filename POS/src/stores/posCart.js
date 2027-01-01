@@ -3,7 +3,7 @@ import { usePOSOffersStore } from "@/stores/posOffers";
 import { usePOSSettingsStore } from "@/stores/posSettings";
 import { usePOSShiftStore } from "@/stores/posShift";
 import { parseError } from "@/utils/errorHandler";
-import { shouldValidateItemStock, checkStockAvailability, getItemStock } from "@/utils/stockValidator";
+import { shouldApplyStockLimit, checkStockAvailability, getItemStock } from "@/utils/stockValidator";
 import { isDefaultCustomer } from "@/utils/defaultCustomer";
 import { offlineState } from "@/utils/offline/offlineState";
 import { useToast } from "@/composables/useToast";
@@ -186,8 +186,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	function addItem(item, qty = 1, _autoAdd = false, currentProfile = null) {
 		if (
 			currentProfile &&
-			settingsStore.shouldEnforceStockValidation() &&
-			shouldValidateItemStock(item)
+			shouldApplyStockLimit(item, settingsStore.shouldEnforceStockValidation())
 		) {
 			// Account for quantity already in the cart for this item
 			const itemUom = item.uom || item.stock_uom;
@@ -228,8 +227,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		// Only validate when quantity is increasing
 		if (
 			newQty > item.quantity &&
-			settingsStore.shouldEnforceStockValidation() &&
-			shouldValidateItemStock(item) &&
+			shouldApplyStockLimit(item, settingsStore.shouldEnforceStockValidation()) &&
 			(item.actual_qty !== undefined || item.stock_qty !== undefined)
 		) {
 			const warehouse = item.warehouse;
@@ -1366,8 +1364,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			if (
 				cartItem.quantity * newConversionFactor >
 					cartItem.quantity * (Number(cartItem.conversion_factor) || 1) &&
-				settingsStore.shouldEnforceStockValidation() &&
-				shouldValidateItemStock(cartItem)
+				shouldApplyStockLimit(cartItem, settingsStore.shouldEnforceStockValidation())
 			) {
 				const warehouse = cartItem.warehouse;
 				const proposedTotal = invoiceItems.value
@@ -1417,10 +1414,13 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			const warehouseChanged = (requestedWarehouse || "") !== (cartItem.warehouse || "");
 			const raisesStockQuantity = requestedQuantity * (Number(requestedConversionFactor) || 1) >
 				cartItem.quantity * (Number(cartItem.conversion_factor) || 1);
+			let destinationStock;
+			if (warehouseChanged) {
+				destinationStock = await getItemStock(itemCode, requestedWarehouse);
+			}
 			if (
 				(warehouseChanged || raisesStockQuantity) &&
-				settingsStore.shouldEnforceStockValidation() &&
-				shouldValidateItemStock(cartItem)
+				shouldApplyStockLimit(cartItem, settingsStore.shouldEnforceStockValidation())
 			) {
 				const totalRequested = getTotalStockQuantity(
 					cartItem,
@@ -1429,7 +1429,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 					requestedWarehouse,
 				);
 				const available = warehouseChanged
-					? await getItemStock(itemCode, requestedWarehouse)
+					? destinationStock
 					: cartItem.actual_qty ?? cartItem.stock_qty;
 				// If destination stock is unavailable locally, let the server decide.
 				if (available !== null && available !== undefined) {
@@ -1439,11 +1439,11 @@ export const usePOSCartStore = defineStore("posCart", () => {
 						requestedWarehouse,
 					);
 					if (!check.available) throw new Error(check.error);
-					if (warehouseChanged) cartItem.actual_qty = available;
-				} else if (warehouseChanged) {
-					cartItem.actual_qty = undefined;
-					cartItem.stock_qty = undefined;
 				}
+			}
+			if (warehouseChanged) {
+				cartItem.actual_qty = destinationStock ?? undefined;
+				cartItem.stock_qty = destinationStock ?? undefined;
 			}
 
 			// Handle UOM change with potential merge
