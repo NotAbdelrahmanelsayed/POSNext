@@ -11,7 +11,10 @@ let chain = 0;
 let depth = 0;
 let pending = null;
 let scheduled = false;
-let stale = false;
+// Entries below this document's base entry that a refresh left behind, and
+// whether the current entry is that base.
+let leftovers = 0;
+let atBase = true;
 let nativePush;
 let nativeReplace;
 
@@ -58,14 +61,18 @@ function scheduleReconcile() {
 	});
 }
 
-function navigationChanged() {
+function navigationChanged(state = window.history.state) {
 	// Start counting above the new page. Unmounting old windows must never
 	// consume entries below it; windows that remain visible get fresh entries.
 	const visible = activeOverlays();
+	const marker = state?.[STATE_KEY];
+	const sameRoute = routeKey() === route;
 	route = routeKey();
 	chain++;
 	depth = 0;
-	stale = Boolean(window.history.state?.[STATE_KEY]);
+	leftovers = Number(marker?.leftovers ?? marker?.depth) || 0;
+	// A same-route push (the phone cart) lands above this document's base.
+	atBase = !sameRoute;
 	for (const entry of visible) {
 		entry.route = route;
 		entry.chain = chain;
@@ -103,17 +110,24 @@ function handlePopState(event) {
 	}
 
 	const marker = event.state?.[STATE_KEY];
-	if (depth === 0 && ((marker && !destinationDepth) || stale)) {
-		// Entries surviving a refresh have no live windows. Skip the remaining
-		// copies AND their base page, so Back actually leaves this page once.
+	if (atBase && depth === 0 && leftovers > 0) {
+		// Entries surviving a refresh have no live windows. Skip them AND their
+		// base page, so Back actually leaves this page once.
 		event.stopImmediatePropagation();
-		stale = false;
-		window.history.go(-((marker?.depth || 0) + 1));
+		const skip = leftovers;
+		leftovers = 0;
+		atBase = false;
+		window.history.go(-skip);
 		return;
 	}
 
 	const previousDepth = depth;
 	depth = destinationDepth;
+	if (destinationDepth === 0 && marker?.owner === owner) {
+		// Back onto the base this document adopted from the refreshed entry.
+		atBase = true;
+		leftovers = Number(marker.leftovers ?? marker.depth) || 0;
+	}
 	if (previousDepth || destinationDepth) {
 		// Synthetic entries copy vue-router's position. The router must not treat
 		// an overlay traversal as navigation or run its navigation guards.
@@ -134,7 +148,6 @@ function ensureListener() {
 	installed = true;
 	owner = `${Date.now()}-${Math.random()}`;
 	route = routeKey();
-	stale = Boolean(window.history.state?.[STATE_KEY]);
 	nativePush = window.history.pushState.bind(window.history);
 	nativeReplace = window.history.replaceState.bind(window.history);
 	// Observe router writes as well as popstate: pushState emits no popstate.
@@ -155,6 +168,14 @@ function ensureListener() {
 			pending.navigation = { state: window.history.state, url: window.location.href };
 		}
 	};
+	const marker = window.history.state?.[STATE_KEY];
+	leftovers = Number(marker?.leftovers ?? marker?.depth) || 0;
+	atBase = true;
+	if (marker) {
+		// A refresh keeps whatever entry an overlay left behind. Adopt it as this
+		// document's base and remember the entries below it that predate us.
+		nativeReplace({ ...window.history.state, [STATE_KEY]: { owner, chain, depth: 0, leftovers } }, "", window.location.href);
+	}
 	window.addEventListener("popstate", handlePopState, true);
 }
 
@@ -196,6 +217,7 @@ export function __resetBackToCloseForTests() {
 	installed = false;
 	depth = 0;
 	pending = null;
-	stale = false;
+	leftovers = 0;
+	atBase = true;
 	chain = 0;
 }
