@@ -204,6 +204,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 
 			// Reuse the standard fetch function
 			const items = await fetchItemsFromGroups(profile, groupObjects);
+			items.forEach((item) => rememberUomRules(item?.uom_whole_map));
 
 			if (items.length > 0) {
 				await offlineWorker.cacheItems(items);
@@ -485,6 +486,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 			const list = items?.message || items || [];
 			const updatedItem = list.find((item) => item.item_code === itemCode);
 			if (!updatedItem) return null;
+			rememberUomRules(updatedItem?.uom_whole_map);
 
 			upsertItemInList(allItems, allItemsVersion, registeredAllItems, updatedItem);
 			upsertItemInList(
@@ -1540,6 +1542,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 						const list = response?.message || response || [];
 
 						if (list.length > 0) {
+							list.forEach((item) => rememberUomRules(item?.uom_whole_map));
 							await offlineWorker.cacheItems(list, workerBatchSize);
 							if (myGeneration !== syncGeneration) return;
 							for (const item of list) {
@@ -1618,6 +1621,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 							}
 
 							if (list.length > 0) {
+								list.forEach((item) => rememberUomRules(item?.uom_whole_map));
 								await offlineWorker.cacheItems(list, workerBatchSize);
 								if (myGeneration !== syncGeneration) return;
 								for (const item of list) {

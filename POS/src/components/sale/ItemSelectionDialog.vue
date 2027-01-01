@@ -518,7 +518,7 @@ import NumberPad from "../common/NumberPad.vue";
 import { offlineState } from "@/utils/offline/offlineState";
 import { getCachedVariants, cacheItems } from "@/utils/offline/items";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
-import { limitQuantityText, parseQuantity, uomMustBeWhole } from "@/utils/quantity";
+import { limitQuantityText, parseQuantity, rememberUomRules, uomMustBeWhole } from "@/utils/quantity";
 import { useKeyboardInset } from "@/utils/keyboardInset";
 import { getPrecision } from "@/utils/currency";
 
@@ -896,6 +896,8 @@ const variantsResource = createResource({
 	auto: false,
 	async onSuccess(data) {
 		const variants = data?.message || data || [];
+		// Fresh server data teaches the whole-number rule; cached data must not.
+		variants.forEach((variant) => rememberUomRules(variant?.uom_whole_map));
 		options.value = mapVariantsToOptions(variants);
 		loading.value = false;
 
