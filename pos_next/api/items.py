@@ -47,6 +47,34 @@ def _item_price_validity_conditions(ItemPrice, transaction_date=None):
 	)
 
 
+def _uom_whole_flags(names):
+	"""Map UOM name -> UOM.must_be_whole_number (1/0).
+
+	The quantity pad on phones reads this to decide whether a line may take a
+	fraction. Unknown UOMs fall back to 0 (fractions allowed): the server still
+	rejects a fraction on a whole-number UOM.
+	"""
+	names = {name for name in names if name}
+	if not names:
+		return {}
+	rows = frappe.get_all(
+		"UOM",
+		filters={"name": ["in", list(names)]},
+		fields=["name", "must_be_whole_number"],
+	)
+	return {row.name: 1 if row.must_be_whole_number else 0 for row in rows}
+
+
+def _item_uom_whole_map(uoms, stock_uom=None, flags=None):
+	"""Whole-number rule for every UOM an item can be sold in, stock UOM included."""
+	names = {row.get("uom") for row in uoms or [] if row.get("uom")}
+	if stock_uom:
+		names.add(stock_uom)
+	if flags is None:
+		flags = _uom_whole_flags(names)
+	return {name: flags.get(name, 0) for name in names}
+
+
 def _fetch_uom_prices_map(item_codes, price_list, transaction_date=None, selling=None):
 	"""Batch-fetch UOM prices valid on transaction_date (latest valid_from wins per UOM)."""
 	if not item_codes or not price_list:
@@ -378,6 +406,7 @@ def get_item_detail(item, doc=None, warehouse=None, price_list=None, company=Non
 		uoms.append({"uom": stock_uom, "conversion_factor": 1.0})
 
 	res["item_uoms"] = uoms
+	res["uom_whole_map"] = _item_uom_whole_map(uoms, stock_uom)
 
 	return res
 
@@ -698,6 +727,7 @@ def get_item_variants(template_item, pos_profile):
 			# Add UOMs (exclude stock UOM to avoid duplicates)
 			all_uoms = uom_map.get(variant["item_code"], [])
 			variant["item_uoms"] = [uom for uom in all_uoms if uom["uom"] != variant["stock_uom"]]
+			variant["uom_whole_map"] = _item_uom_whole_map(all_uoms, variant["stock_uom"])
 
 			# Add UOM-specific prices
 			variant["uom_prices"] = uom_prices_map.get(variant["item_code"], {})
@@ -1358,6 +1388,11 @@ def get_items(
 				if row.uom:
 					conversion_map[row.parent][row.uom] = row.conversion_factor
 
+		# Whole-number rule per UOM, for the phone quantity pad
+		uom_whole_flags = _uom_whole_flags(
+			[row.uom for row in conversions] + [item.get("stock_uom") for item in items]
+		)
+
 		# UOM-specific prices - only rows valid for today (latest valid_from per UOM)
 		uom_prices_map = _fetch_uom_prices_map(
 			item_codes,
@@ -1585,6 +1620,9 @@ def get_items(
 			# Item UOMs (exclude stock UOM to avoid duplicates)
 			all_uoms = uom_map.get(item["item_code"], []) or []
 			item["item_uoms"] = [u for u in all_uoms if u.get("uom") != stock_uom]
+			item["uom_whole_map"] = _item_uom_whole_map(
+				all_uoms, item.get("stock_uom"), uom_whole_flags
+			)
 
 			# UOM-specific prices map for frontend selector
 			item["uom_prices"] = uom_prices_map.get(item["item_code"], {})
@@ -1717,6 +1755,11 @@ def get_items_bulk(
 				if row.uom:
 					conversion_map[row.parent][row.uom] = row.conversion_factor
 
+		# Whole-number rule per UOM, for the phone quantity pad
+		uom_whole_flags = _uom_whole_flags(
+			[row.uom for row in conversions] + [item.get("stock_uom") for item in items]
+		)
+
 		# Prices (valid on today's date only)
 		price_list = pos_profile_doc.selling_price_list
 		uom_prices_map = _fetch_uom_prices_map(
@@ -1821,6 +1864,9 @@ def get_items_bulk(
 			# UOMs
 			all_uoms = uom_map.get(item_code, []) or []
 			item["item_uoms"] = [u for u in all_uoms if u.get("uom") != stock_uom]
+			item["uom_whole_map"] = _item_uom_whole_map(
+				all_uoms, item.get("stock_uom"), uom_whole_flags
+			)
 			item["uom_prices"] = prices
 
 			# Variant attributes
