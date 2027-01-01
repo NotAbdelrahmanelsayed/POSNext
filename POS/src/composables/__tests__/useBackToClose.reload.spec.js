@@ -201,6 +201,50 @@ describe("a dialog above the phone cart", () => {
 	});
 });
 
+describe("closing the phone cart without a reload", () => {
+	it("stays on the POS when the cart closes by X", async () => {
+		overlay(ref(false)); // install the listener before the cart pushes its entry
+		await settled();
+		const sheet = mount(MobileCartSheet, {
+			props: { itemCount: 1, total: 10, currency: "USD", isDesktop: false },
+			attachTo: document.body,
+			global: { mocks: { __: (value) => value } },
+		});
+		wrappers.push(sheet);
+		sheet.vm.open();
+		await settled();
+		const pops = history.pops;
+
+		document.body.querySelector("[data-mobile-cart-sheet] header button").click();
+		await vi.waitFor(() => expect(history.pops).toBeGreaterThan(pops));
+		await settled();
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+});
+
+describe("Forward onto a stale entry", () => {
+	it("returns to the POS instead of reopening a dead overlay", async () => {
+		overlay();
+		await settled();
+		__resetBackToCloseForTests();
+		await boot();
+		expect(window.location.pathname).toBe("/pos");
+
+		const pops = history.pops;
+		window.history.go(1);
+		await vi.waitFor(() => expect(history.pops).toBeGreaterThan(pops));
+		await settled();
+		await settled();
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+});
+
 describe("two reloads in a row", () => {
 	async function reloadOnCart(depth) {
 		overlay(ref(false));

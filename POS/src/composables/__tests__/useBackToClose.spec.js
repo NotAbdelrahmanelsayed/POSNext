@@ -247,6 +247,31 @@ describe("browser Back closes overlays", () => {
 	});
 
 
+	it("closes both overlays with two Backs", async () => {
+		const bottom = overlay();
+		const top = overlay();
+		await settled();
+		await back();
+		expect(top.open.value).toBe(false);
+		expect(bottom.open.value).toBe(true);
+		expect(window.location.pathname).toBe("/pos");
+		await back();
+		expect(bottom.open.value).toBe(false);
+		expect(window.location.pathname).toBe("/pos");
+	});
+
+	it("closes the top by X then the bottom by Back", async () => {
+		const bottom = overlay();
+		const top = overlay();
+		await settled();
+		top.open.value = false;
+		await vi.waitFor(() => expect(history.index).toBe(2));
+		expect(bottom.open.value).toBe(true);
+		await back();
+		expect(bottom.open.value).toBe(false);
+		expect(window.location.pathname).toBe("/pos");
+	});
+
 	it("closes the top window and leaves the cart fallback open", async () => {
 		const cart = overlay();
 		const dialog = overlay();
