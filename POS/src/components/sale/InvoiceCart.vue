@@ -1212,9 +1212,9 @@
 						<div class="flex-1 min-w-0 flex flex-col justify-center">
 							<!-- Header: Item Name, Badges & Desktop Delete / Phone Line Total -->
 							<div class="cart-line-header flex items-start justify-between gap-1.5 sm:gap-0.5 mb-1 sm:mb-0.5">
-								<div class="flex items-start sm:items-center gap-1.5 flex-1 min-w-0 flex-wrap sm:flex-nowrap">
+								<div class="flex items-start sm:items-center gap-1.5 flex-1 min-w-0 flex-nowrap">
 									<h4
-										class="min-w-0 break-words text-[13px] sm:text-sm font-extrabold text-gray-900 line-clamp-2 leading-tight"
+										class="min-w-0 flex-1 basis-0 break-words text-[13px] sm:text-sm font-extrabold text-gray-900 line-clamp-2 leading-tight"
 									>
 										{{ item.item_name }}
 									</h4>
