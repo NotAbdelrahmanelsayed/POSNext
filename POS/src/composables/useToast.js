@@ -50,11 +50,13 @@ function handleSaleMessageNote(event) {
 	const text = detail.text.trim().slice(0, 200);
 	if (!invoice || !text) return;
 	if (showToast.value && currentToast.value?.invoice === invoice) {
+		event.preventDefault();
 		currentToast.value.note = text;
 		return;
 	}
 	const existing = pendingNotes.get(invoice);
 	if (existing) clearTimeout(existing.timer);
+	event.preventDefault();
 	const timer = setTimeout(() => pendingNotes.delete(invoice), NOTE_TTL);
 	pendingNotes.set(invoice, { text, timer });
 }
@@ -69,10 +71,19 @@ export function startNoteListener() {
 	if (noteListenerRefs === 1) window.addEventListener(NOTE_EVENT, handleSaleMessageNote);
 }
 
+// Forget every note still waiting for a sale message that may never come.
+function clearPendingNotes() {
+	for (const pending of pendingNotes.values()) clearTimeout(pending.timer);
+	pendingNotes.clear();
+}
+
 export function stopNoteListener() {
 	if (typeof window === "undefined") return;
 	noteListenerRefs = Math.max(0, noteListenerRefs - 1);
-	if (noteListenerRefs === 0) window.removeEventListener(NOTE_EVENT, handleSaleMessageNote);
+	if (noteListenerRefs === 0) {
+		window.removeEventListener(NOTE_EVENT, handleSaleMessageNote);
+		clearPendingNotes();
+	}
 }
 
 function presentToast(toast) {

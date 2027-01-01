@@ -167,6 +167,18 @@ describe("Toast gesture dismissal", () => {
 		expect(toastEl()).toBeNull();
 	});
 
+	it("runs the action only once on a fast double tap", async () => {
+		const onClick = vi.fn();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تمت الإضافة", { action: { label: "طباعة", onClick } });
+		await nextTick();
+		const action = [...document.body.querySelectorAll("button")].find((button) => button.textContent.includes("طباعة"));
+		action.click();
+		action.click();
+		await nextTick();
+		expect(onClick).toHaveBeenCalledOnce();
+	});
+
 	it("does not press the action when the drag starts on it", async () => {
 		const onClick = vi.fn();
 		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
@@ -308,5 +320,27 @@ describe("Toast lifetime and sale notes", () => {
 		expect(remove.mock.calls.filter(([name]) => name === event)).toHaveLength(1);
 		add.mockRestore();
 		remove.mockRestore();
+	});
+
+	it("drops waiting notes when the last message unmounts", async () => {
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		window.dispatchEvent(new CustomEvent("posnext:sale-message-note", { detail: { invoice: "SINV-W", text: "ملاحظة معلقة" } }));
+		wrapper.unmount();
+		wrapper = null;
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تم إنشاء الفاتورة", { invoice: "SINV-W" });
+		await nextTick();
+		expect(card().textContent).not.toContain("ملاحظة معلقة");
+	});
+
+	it("cancels the note event only when it accepts the note", async () => {
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		const note = (invoice, text) => new CustomEvent("posnext:sale-message-note", { cancelable: true, detail: { invoice, text } });
+		useToast().showSuccess("تم إنشاء الفاتورة", { invoice: "SINV-S" });
+		await nextTick();
+		expect(window.dispatchEvent(note("SINV-S", "ملاحظة الآن"))).toBe(false);
+		expect(window.dispatchEvent(note("SINV-T", "ملاحظة معلقة"))).toBe(false);
+		expect(window.dispatchEvent(note("SINV-U", "   "))).toBe(true);
+		expect(window.dispatchEvent(note("", "ملاحظة"))).toBe(true);
 	});
 });

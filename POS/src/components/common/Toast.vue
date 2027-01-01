@@ -165,10 +165,13 @@ const isCompactSuccess = computed(() => isCompactPhoneToast(toastNotification.va
 const hideTitleOnPhone = computed(() => shouldHideToastTitle(toastNotification.value, true));
 
 function handleActionClick() {
-	const onClick = toastNotification.value?.action?.onClick;
+	const action = toastNotification.value?.action;
+	if (!action) return;
+	// Take the action out before running it so a fast second tap finds nothing.
+	toastNotification.value.action = null;
 	hideToast();
-	if (typeof onClick === "function") {
-		onClick();
+	if (typeof action.onClick === "function") {
+		action.onClick();
 	}
 }
 </script>
