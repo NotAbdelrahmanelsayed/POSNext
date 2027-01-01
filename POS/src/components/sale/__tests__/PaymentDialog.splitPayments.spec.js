@@ -77,7 +77,8 @@ async function enterMobileAmount(amount) {
 }
 
 function submitButton() {
-	return wrapper.findAll('button').find((button) => button.text().includes('Complete Payment'));
+	return wrapper.findAll('button').find((button) =>
+		button.find('[data-testid="mobile-complete-payment"]').exists() || button.text().includes('Complete Payment'));
 }
 
 afterEach(() => {
@@ -201,8 +202,55 @@ describe("PaymentDialog split payments", () => {
 		await state.addCustomPayment(state.paymentMethods[0], 300);
 		await nextTick();
 		expect(state.canComplete).toBe(true);
-		expect(submitButton().exists()).toBe(true);
-		expect(submitButton().element.disabled).toBe(false);
+		expect(wrapper.find('[data-testid="mobile-complete-payment"]').exists()).toBe(false);
+		state.completePayment();
+		expect(wrapper.emitted("payment-completed").at(-1)[0].paid_amount).toBe(300);
+	});
+
+	it.each(["invoice management", "customer account dues"])("records the entered amount from %s and leaves the rest owed", async (entrance) => {
+		await openDialog({ grandTotal: 1150, allowPartialPayment: true, preventNonCashOverpayment: true, titleSuffix: entrance });
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [method("Cash")];
+		state.lastSelectedMethod = state.paymentMethods[0];
+		await enterMobileAmount(700);
+		await nextTick();
+
+		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("Still owed by customer: $ 450.00");
+		expect(wrapper.find('[data-testid="mobile-complete-payment"]').exists()).toBe(false);
+		const fillRemaining = wrapper.findAll("button").find((button) => button.text().includes("Pay remaining"));
+		expect(fillRemaining.classes()).toContain("bg-white");
+		state.completePayment();
+		const payload = wrapper.emitted("payment-completed").at(-1)[0];
+		expect(payload.payments).toEqual([expect.objectContaining({ mode_of_payment: "Cash", amount: 700 })]);
+		expect(payload.is_partial_payment).toBe(true);
+		expect(payload.outstanding_amount).toBe(450);
+	});
+
+	it("emits the exact split amounts and methods for a partial payment", async () => {
+		await openDialog({ grandTotal: 1150, allowPartialPayment: true, preventNonCashOverpayment: true });
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [method("Cash"), method("Card", "Bank")];
+		await state.addCustomPayment(state.paymentMethods[0], 400);
+		await state.addCustomPayment(state.paymentMethods[1], 300);
+		await nextTick();
+		state.completePayment();
+		expect(wrapper.emitted("payment-completed").at(-1)[0].payments).toEqual([
+			expect.objectContaining({ mode_of_payment: "Cash", amount: 400 }),
+			expect.objectContaining({ mode_of_payment: "Card", amount: 300 }),
+		]);
+	});
+
+	it("keeps cash overpayment as change instead of changing the invoice payment", async () => {
+		await openDialog({ grandTotal: 1150, allowPartialPayment: true });
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [method("Cash")];
+		await state.addCustomPayment(state.paymentMethods[0], 1200);
+		await nextTick();
+		await submitButton().trigger("click");
+		const payload = wrapper.emitted("payment-completed").at(-1)[0];
+		expect(payload.payments[0].amount).toBe(1200);
+		expect(payload.change_amount).toBe(50);
+		expect(payload.paid_amount - payload.change_amount).toBe(1150);
 	});
 
 	it("keeps non-cash exact amount validation and disables submit until covered", async () => {

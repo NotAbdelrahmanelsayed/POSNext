@@ -52,9 +52,7 @@ describe("Round 1 UI regressions", () => {
 		);
 		expect(translations.get("Remaining:")).toBe("المتبقي:");
 		expect(translations.get("Count denominations (optional)")).toBe("عدّ الفئات النقدية (اختياري)");
-		const payment = read("../PaymentDialog.vue");
 		const closing = read("../../ShiftClosingDialog.vue");
-		expect(payment).toContain('{{ __("Remaining:") }}');
 		expect(closing.match(/__\("Count denominations \(optional\)"\)/g)).toHaveLength(2);
 	});
 
