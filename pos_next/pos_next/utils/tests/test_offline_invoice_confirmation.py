@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from pos_next.api import invoices
-from pos_next.api.offline_identity import identity_hash, sale_facts, verify_offline_identity
+from pos_next.api.offline_identity import _number, identity_hash, sale_facts, verify_offline_identity
 
 
 class AttrDict(dict):
@@ -124,6 +124,9 @@ class TestOfflineIdentity(unittest.TestCase):
 
 	def test_shared_arabic_fraction_fixture(self):
 		fixture = json.loads(Path(__file__).with_name("offline_identity_fixture.json").read_text())
+		for case in fixture["numbers"]:
+			with self.subTest(value=case["value"]):
+				self.assertEqual(_number(case["value"]), case["text"])
 		self.assertEqual(sale_facts(fixture["sale"]), json.loads(fixture["text"])[1])
 		self.assertEqual(fixture["offline_id"], f'{fixture["nonce"]}-{identity_hash(fixture["text"])}')
 		verify_offline_identity(fixture["offline_id"], fixture["text"], fixture["sale"])

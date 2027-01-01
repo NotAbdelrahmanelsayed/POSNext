@@ -3,13 +3,22 @@
 import json
 import re
 from hashlib import sha256
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 
 ID_PATTERN = re.compile(r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}-[0-9a-f]{20}$")
 
 
 def _number(value):
-	return format(Decimal(str(value or 0)).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP), ".6f")
+	try:
+		number = float(value.strip() or 0) if isinstance(value, str) else float(value or 0)
+		if not (-float("inf") < number < float("inf")):
+			raise ValueError("Invalid offline sale number")
+		with localcontext() as context:
+			context.prec = 400  # A finite binary64 value needs at most 309 whole digits.
+			rounded = Decimal(repr(number)).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
+	except (TypeError, ValueError, OverflowError) as error:
+		raise ValueError("Invalid offline sale number") from error
+	return format(rounded, ".6f").rstrip("0").rstrip(".") if rounded else "0"
 
 
 def _value(value):

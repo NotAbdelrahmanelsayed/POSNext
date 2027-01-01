@@ -1,8 +1,34 @@
 import { describe, expect, it, vi } from "vitest";
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
 import fixture from "../../../../../pos_next/pos_next/utils/tests/offline_identity_fixture.json";
-import { createSaleIdentity, identityHash, saleFacts, verifySaleIdentity } from "../identity";
+import { createSaleIdentity, identityHash, normalizeSaleNumber, saleFacts, verifySaleIdentity } from "../identity";
 
 describe("offline sale identity", () => {
+	it("normalizes the shared decimal edge cases", () => {
+		for (const { value, text } of fixture.numbers) expect(normalizeSaleNumber(value)).toBe(text);
+	});
+
+	it("matches Python for 5,000 seeded numbers and 300 seeded invoices", () => {
+		let seed = 0x6019ef57;
+		const next = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
+		const randomNumber = () => (next() & 1 ? -1 : 1) * (next() / 0xffffffff) * 10 ** (next() % 30 - 10);
+		const numbers = Array.from({ length: 5000 }, randomNumber);
+		const sales = Array.from({ length: 300 }, (_, index) => ({
+			pos_profile: "PROFILE", posa_pos_opening_shift: "SHIFT", customer: `CUSTOMER-${index}`,
+			items: [{ item_code: `ITEM-${index}`, uom: "Unit", qty: randomNumber(), rate: randomNumber(),
+				discount_percentage: randomNumber(), discount_amount: String(randomNumber()) }],
+			payments: [{ mode_of_payment: "Cash", amount: randomNumber() }],
+			grand_total: randomNumber(), discount_amount: randomNumber(),
+		}));
+		const actual = JSON.parse(execFileSync("python3", [
+			resolve("src/utils/offline/__tests__/identity_parity.py"),
+			resolve("../pos_next/api/offline_identity.py"),
+		], { input: JSON.stringify({ numbers, sales, nonce: fixture.nonce }) }).toString());
+		expect(actual.numbers).toEqual(numbers.map(normalizeSaleNumber));
+		expect(actual.identities).toEqual(sales.map((sale) => createSaleIdentity(sale, fixture.nonce)));
+	}, 20000);
+
 	it("matches the server fixture with Arabic and 0.1 + 0.2 without crypto.subtle", () => {
 		vi.stubGlobal("crypto", { randomUUID: () => fixture.nonce });
 		try {

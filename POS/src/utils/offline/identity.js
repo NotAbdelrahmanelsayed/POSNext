@@ -1,10 +1,32 @@
 import { generateUUID } from "./uuid";
 
-const number = (value) => {
+export const normalizeSaleNumber = (value) => {
 	const n = Number(value || 0);
 	if (!Number.isFinite(n)) throw new Error("Invalid offline sale number");
-	return (Math.round(Math.abs(n) * 1e6) * Math.sign(n) / 1e6).toFixed(6);
+	const [, sign, whole, fraction = "", exponent = "0"] = String(n).match(/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i);
+	const scale = fraction.length - Number(exponent) - 6;
+	let digits = whole + fraction;
+	if (scale > 0) {
+		const padded = digits.padStart(scale + 1, "0");
+		const cut = padded.length - scale;
+		digits = padded.slice(0, cut);
+		if (padded[cut] >= "5") {
+			const rounded = digits.split("");
+			let index = rounded.length - 1;
+			while (index >= 0 && rounded[index] === "9") rounded[index--] = "0";
+			if (index < 0) rounded.unshift("1");
+			else rounded[index] = String(Number(rounded[index]) + 1);
+			digits = rounded.join("");
+		}
+	} else if (scale < 0) {
+		digits += "0".repeat(-scale);
+	}
+	digits = digits.replace(/^0+(?=\d)/, "");
+	const padded = digits.padStart(7, "0");
+	const result = `${padded.slice(0, -6)}.${padded.slice(-6)}`.replace(/\.?0+$/, "");
+	return sign && digits !== "0" ? `-${result}` : result;
 };
+const number = normalizeSaleNumber;
 const value = (v) => String(v ?? "");
 const serials = (v) => Array.isArray(v) ? v.join("\n") : value(v);
 
