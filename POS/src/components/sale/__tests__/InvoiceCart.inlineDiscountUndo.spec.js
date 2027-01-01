@@ -9,6 +9,8 @@ vi.hoisted(() => {
 })
 vi.mock("frappe-ui", () => ({
 	FeatherIcon: { template: "<i />" },
+	Button: { template: '<button v-bind="$attrs"><slot /></button>' },
+	Dialog: { template: "<div><slot /></div>" },
 	createResource: () => ({ submit: vi.fn(), reload: vi.fn(), fetch: vi.fn(), data: null }),
 	call: vi.fn(async () => ({})),
 }))
@@ -26,12 +28,16 @@ vi.mock("@/utils/offline/workerClient", () => ({
 }))
 
 import MobileCartSheet from "../MobileCartSheet.vue"
+import EditItemDialog from "../EditItemDialog.vue"
 import ToastSlot from "@/components/common/ToastSlot.vue"
 import { useToast } from "@/composables/useToast"
+import { call } from "frappe-ui"
 
 const { default: InvoiceCart } = await import("../InvoiceCart.vue")
+const { default: POSSale } = await import("@/pages/POSSale.vue")
 const { usePOSCartStore } = await import("@/stores/posCart")
 const { usePOSSettingsStore } = await import("@/stores/posSettings")
+const { usePOSUIStore } = await import("@/stores/posUI")
 
 const line = (overrides = {}) => ({
 	item_code: "ITEM-1",
@@ -65,13 +71,13 @@ async function mountCart(items = [line()], props = {}, inSheet = false) {
 	if (inSheet) {
 		const open = ref(false)
 		const root = mount({
-			render: () => h("main", [h(ToastSlot), h(MobileCartSheet, { onOpenChange: (value) => { open.value = value } }, { default: () => h(InvoiceCart, { cartVisible: open.value, items: cart.invoiceItems, currency: "USD", isPhoneLayout: true, onRemoveItem: (code, uom) => cart.removeItem(code, uom) }) })]),
+				render: () => h("main", [h(ToastSlot), h(MobileCartSheet, { onOpenChange: (value) => { open.value = value } }, { default: () => h(InvoiceCart, { cartVisible: open.value, items: cart.invoiceItems, currency: "USD", isPhoneLayout: true, onRemoveItem: (code, uom, lineId) => cart.removeItem(code, uom, lineId), onUpdateQuantity: (code, qty, uom, lineId) => cart.updateItemQuantity(code, qty, uom, lineId) }) })]),
 		}, { attachTo: document.body, global: { mocks: { __: globalThis.__ }, stubs: { EditItemDialog: true } } })
 		return { root, wrapper: root.findComponent(InvoiceCart), sheet: root.findComponent(MobileCartSheet), cart }
 	}
 	const wrapper = mount(InvoiceCart, {
 		props: { items: cart.invoiceItems, subtotal: 200, grandTotal: 200, posProfile: "Test POS", currency: "USD", ...props },
-		attrs: { onRemoveItem: (code, uom) => cart.removeItem(code, uom), onUpdateQuantity: (code, qty, uom) => cart.updateItemQuantity(code, qty, uom) },
+		attrs: { onRemoveItem: (code, uom, lineId) => cart.removeItem(code, uom, lineId), onUpdateQuantity: (code, qty, uom, lineId) => cart.updateItemQuantity(code, qty, uom, lineId) },
 		global: { mocks: { __: globalThis.__ }, stubs: { EditItemDialog: true, Teleport: true } },
 	})
 	// The parent binds store state reactively, including replacement on removal.
@@ -192,19 +198,19 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		const { wrapper, cart, settings } = await mountCart([line()])
 		const updateDetails = vi.spyOn(cart, "updateItemDetails")
 		await wrapper.get('[aria-label="Increase quantity"]').trigger("click")
-		expect(wrapper.emitted("update-quantity")).toEqual([["ITEM-1", 3, "Nos"]])
+		expect(wrapper.emitted("update-quantity")[0].slice(0, 3)).toEqual(["ITEM-1", 3, "Nos"])
 		expect(cart.invoiceItems[0].quantity).toBe(3)
 		await wrapper.get('[aria-label="تعديل الخصم"]').trigger("click")
 		await wrapper.get('[aria-label="قيمة الخصم"]').setValue("15")
 		await wrapper.get('[aria-label="قيمة الخصم"]').trigger("keydown.enter")
-		expect(updateDetails).toHaveBeenLastCalledWith("ITEM-1", { discount_percentage: 15, discount_amount: 0 }, "Nos")
+		expect(updateDetails).toHaveBeenLastCalledWith("ITEM-1", { discount_percentage: 15, discount_amount: 0 }, "Nos", cart.invoiceItems[0]._cart_line_id)
 		expect(cart.invoiceItems[0]).toMatchObject({ discount_mode: "percentage", discount_percentage: 15, amount: 255 })
 
 		await wrapper.get('[aria-label="تعديل الخصم"]').trigger("click")
 		await wrapper.get('[aria-label="نوع الخصم"]').setValue("amount")
 		await wrapper.get('[aria-label="قيمة الخصم"]').setValue("12.5")
 		await wrapper.get('[aria-label="قيمة الخصم"]').trigger("keydown.enter")
-		expect(updateDetails).toHaveBeenLastCalledWith("ITEM-1", { discount_percentage: 0, discount_amount: 12.5 }, "Nos")
+		expect(updateDetails).toHaveBeenLastCalledWith("ITEM-1", { discount_percentage: 0, discount_amount: 12.5 }, "Nos", cart.invoiceItems[0]._cart_line_id)
 		expect(cart.invoiceItems[0]).toMatchObject({ discount_mode: "amount", discount_amount: 12.5, amount: 287.5 })
 
 		settings.settings = { allow_user_to_edit_item_discount: 0 }
@@ -232,7 +238,7 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		await wrapper.get('[data-key="."]').trigger("click")
 		await wrapper.get('[data-key="5"]').trigger("click")
 		await wrapper.get('[data-key="done"]').trigger("click")
-		expect(wrapper.emitted("update-quantity")).toContainEqual(["ITEM-1", 0.5, "Nos"])
+		expect(wrapper.emitted("update-quantity")[0].slice(0, 3)).toEqual(["ITEM-1", 0.5, "Nos"])
 		wrapper.unmount()
 	})
 
@@ -484,5 +490,292 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		wrapper.unmount()
 		expect(clearTimeoutSpy).toHaveBeenCalled()
 		clearTimeoutSpy.mockRestore()
+	})
+})
+
+describe("cart line identity", () => {
+	it("allows quantity increases when destination stock is unknown but blocks known zero", async () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 0 }
+		cart.addItem(line({ quantity: 1, actual_qty: 8, stock_qty: 8, is_stock_item: 1, warehouse: "A" }), 1)
+		const item = cart.invoiceItems[0]
+		call.mockResolvedValueOnce({})
+		expect(await cart.updateItemDetails("ITEM-1", { warehouse: "B" }, "Nos", item._cart_line_id)).toBe(true)
+		expect(item.actual_qty).toBeUndefined()
+		cart.updateItemQuantity("ITEM-1", 2, "Nos", item._cart_line_id)
+		expect(item.quantity).toBe(2)
+
+		setActivePinia(createPinia())
+		const zeroCart = usePOSCartStore()
+		const zeroSettings = usePOSSettingsStore()
+		zeroSettings.settings = { enabled: 1, allow_negative_stock: 0 }
+		zeroCart.addItem(line({ quantity: 1, actual_qty: 0, stock_qty: 0, is_stock_item: 1, warehouse: "B" }), 1)
+		const zeroItem = zeroCart.invoiceItems[0]
+		zeroCart.updateItemQuantity("ITEM-1", 2, "Nos", zeroItem._cart_line_id)
+		expect(zeroItem.quantity).toBe(1)
+	})
+
+	it("Alt+Q edits the second repeated line by line identity", async () => {
+		const { cart } = await mountCart([
+			line({ quantity: 1, rate: 100, price_list_rate: 100 }),
+			line({ quantity: 1, rate: 10, price_list_rate: 10 }),
+		])
+		const [first, second] = cart.invoiceItems
+		first.rate = first.price_list_rate = 100
+		second.rate = second.price_list_rate = 10
+		const ui = usePOSUIStore()
+		ui.isLoading = true
+		const page = mount(POSSale, {
+			global: {
+				mocks: { __: globalThis.__ },
+				stubs: {
+					"*": true,
+					ShiftOpeningDialog: true,
+					ShiftClosingDialog: true,
+					POSHeader: true,
+					InstallAppBadge: true,
+				},
+			},
+		})
+		window.dispatchEvent(new KeyboardEvent("keydown", { key: "q", code: "KeyQ", altKey: true, bubbles: true }))
+		await flushPromises()
+		const selected = cart.pendingItem
+		expect(selected._cart_line_id).toBe(second._cart_line_id)
+		await cart.updateItemDetails("ITEM-1", { rate: 12, price_list_rate: 12 }, "Nos", selected._cart_line_id)
+		expect(second.rate).toBe(12)
+		expect(first.rate).toBe(100)
+		page.unmount()
+	})
+
+	it.each([
+		{ name: "normal stock item", item: { is_stock_item: 1 }, disabled: true },
+		{ name: "non-stock item", item: { is_stock_item: 0 }, disabled: false },
+		{ name: "return line", item: { is_stock_item: 1, is_return: 1 }, disabled: false },
+	])("applies zero-stock warehouse validation to $name", async ({ item, disabled }) => {
+		setActivePinia(createPinia())
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 0 }
+		call.mockResolvedValueOnce({ actual_qty: 0 })
+		const wrapper = mount(EditItemDialog, {
+			props: { modelValue: true, item: line({ quantity: 1, ...item, warehouse: "A" }), warehouses: [{ name: "A" }, { name: "B" }] },
+			global: {
+				mocks: { __: globalThis.__ },
+				stubs: {
+					Teleport: true,
+					Button: { template: '<button v-bind="$attrs"><slot /></button>' },
+				},
+			},
+		})
+		const warehouseSelect = wrapper.findAllComponents({ name: "SelectInput" })[1]
+		await warehouseSelect.find("button").trigger("click")
+		await wrapper.find('[role="option"]:nth-child(2)').trigger("click")
+		await flushPromises()
+		expect(wrapper.get('button[variant="solid"]').element.disabled).toBe(disabled)
+		wrapper.unmount()
+	})
+
+	it.each([
+		{ stock: 4, expected: 4 },
+		{ stock: null, expected: undefined },
+	])("refreshes moved line stock with negative stock allowed (B=$stock)", async ({ stock, expected }) => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 1 }
+		cart.addItem(line({ quantity: 1, actual_qty: 8, stock_qty: 8, is_stock_item: 1, warehouse: "A" }), 1)
+		const moving = cart.invoiceItems[0]
+		call.mockResolvedValueOnce(stock === null ? {} : { actual_qty: stock })
+		await expect(cart.updateItemDetails("ITEM-1", { warehouse: "B" }, "Nos", moving._cart_line_id)).resolves.toBe(true)
+		expect(call).toHaveBeenCalledWith("frappe.client.get_value", expect.objectContaining({ filters: { item_code: "ITEM-1", warehouse: "B" } }))
+		expect(moving.actual_qty).toBe(expected)
+		expect(moving.stock_qty).toBe(expected)
+	})
+
+	it("keeps phone edit, quantity changes, and removal on the selected repeated line", async () => {
+		const { root, wrapper, sheet, cart } = await mountCart([
+			line({ quantity: 1, rate: 100, price_list_rate: 100 }),
+			line({ quantity: 1, rate: 10, price_list_rate: 10 }),
+		], {}, true)
+		sheet.vm.open()
+		await flushPromises()
+		const [first, second] = cart.invoiceItems
+		await wrapper.findAll('[aria-label="Increase quantity"]')[1].trigger("click")
+		expect(first.quantity).toBe(1)
+		expect(second.quantity).toBe(2)
+		await wrapper.findAll('[class*="hover:border-blue-300"]').at(-1).trigger("click")
+		const dialog = wrapper.findComponent({ name: "EditItemDialog" })
+		dialog.vm.$emit("update-item", { ...second, quantity: 3 })
+		await flushPromises()
+		expect(first.quantity).toBe(1)
+		expect(second.quantity).toBe(3)
+		await wrapper.get(`[data-cart-line-id="${second._cart_line_id}"] [aria-label="Remove Item One"]`).trigger("click")
+		expect(cart.invoiceItems).toHaveLength(1)
+		expect(cart.invoiceItems[0].rate).toBe(10)
+		root.unmount()
+	})
+
+	it("checks moved lines against destination stock and destination cart totals", async () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 0 }
+		cart.addItem(line({ quantity: 1, actual_qty: 10, warehouse: "A" }), 1)
+		cart.addItem(line({ quantity: 2, actual_qty: 10, warehouse: "B", rate: 10 }), 2)
+		const [moving] = cart.invoiceItems
+		call.mockResolvedValueOnce({ actual_qty: 10 })
+		expect(await cart.updateItemDetails("ITEM-1", { warehouse: "B", quantity: 2 }, "Nos", moving._cart_line_id)).toBe(true)
+		expect(moving.warehouse).toBe("B")
+		setActivePinia(createPinia())
+		const limitedCart = usePOSCartStore()
+		const limitedSettings = usePOSSettingsStore()
+		limitedSettings.settings = { enabled: 1, allow_negative_stock: 0 }
+		limitedCart.addItem(line({ quantity: 1, actual_qty: 10, warehouse: "A" }), 1)
+		limitedCart.addItem(line({ quantity: 2, actual_qty: 10, warehouse: "B", rate: 10 }), 2)
+		const limitedMoving = limitedCart.invoiceItems[0]
+		call.mockResolvedValueOnce({ actual_qty: 3 })
+		expect(await limitedCart.updateItemDetails("ITEM-1", { warehouse: "B", quantity: 2 }, "Nos", limitedMoving._cart_line_id)).toBe(false)
+		expect(limitedMoving.warehouse).toBe("A")
+		expect(limitedCart.invoiceItems[1].quantity).toBe(2)
+
+		setActivePinia(createPinia())
+		const warehouseOnlyCart = usePOSCartStore()
+		const warehouseOnlySettings = usePOSSettingsStore()
+		warehouseOnlySettings.settings = { enabled: 1, allow_negative_stock: 0 }
+		warehouseOnlyCart.addItem(line({ quantity: 1, actual_qty: 10, warehouse: "A" }), 1)
+		warehouseOnlyCart.addItem(line({ quantity: 2, actual_qty: 10, warehouse: "B", rate: 10 }), 2)
+		const warehouseOnlyMoving = warehouseOnlyCart.invoiceItems[0]
+		call.mockResolvedValueOnce({ actual_qty: 3 })
+		expect(await warehouseOnlyCart.updateItemDetails("ITEM-1", { warehouse: "B" }, "Nos", warehouseOnlyMoving._cart_line_id)).toBe(true)
+		expect(warehouseOnlyMoving.warehouse).toBe("B")
+	})
+
+	it("keeps repeated item lines independently editable, quantity-updatable, and removable", async () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		cart.addItem(line({ quantity: 1, rate: 100, price_list_rate: 100 }), 1)
+		cart.addItem(line({ quantity: 1, rate: 10, price_list_rate: 10 }), 1)
+		expect(cart.invoiceItems).toHaveLength(2)
+		const [first, second] = cart.invoiceItems
+		expect(first._cart_line_id).toBeTruthy()
+		expect(second._cart_line_id).not.toBe(first._cart_line_id)
+		expect(cart.formatItemsForSubmission(cart.invoiceItems).every((item) => !("_cart_line_id" in item))).toBe(true)
+		await cart.updateItemDetails("ITEM-1", { quantity: 2 }, "Nos", second._cart_line_id)
+		expect(first.quantity).toBe(1)
+		expect(second.quantity).toBe(2)
+		cart.updateItemQuantity("ITEM-1", 3, "Nos", second._cart_line_id)
+		expect(first.quantity).toBe(1)
+		expect(second.quantity).toBe(3)
+		cart.removeItem("ITEM-1", "Nos", second._cart_line_id)
+		expect(cart.invoiceItems).toHaveLength(1)
+		expect(cart.invoiceItems[0].rate).toBe(100)
+		cart.removeItem("ITEM-1", "Nos", cart.invoiceItems[0]._cart_line_id)
+		expect(cart.invoiceItems).toHaveLength(0)
+	})
+
+	it("renders repeated cart rows with their individual line ids as keys", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ rate: 100, price_list_rate: 100 }),
+			line({ rate: 10, price_list_rate: 10 }),
+		])
+		const ids = cart.invoiceItems.map((item) => item._cart_line_id)
+		const keys = wrapper.findAll("*").map((node) => node.element.__vnode?.key).filter((key) => ids.includes(key))
+		expect(new Set(keys)).toEqual(new Set(ids))
+	})
+
+	it("does not emit a second parent edit after updating the selected line", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ rate: 100, price_list_rate: 100 }),
+			line({ rate: 10, price_list_rate: 10 }),
+		])
+		const second = cart.invoiceItems[1]
+		await wrapper.findAll('[class*="hover:border-blue-300"]').at(-1).trigger("click")
+		const dialog = wrapper.findComponent({ name: "EditItemDialog" })
+		dialog.vm.$emit("update-item", { ...second, quantity: 3 })
+		await flushPromises()
+		expect(wrapper.emitted("edit-item")).toBeUndefined()
+		expect(cart.invoiceItems[0].quantity).toBe(2)
+		expect(cart.invoiceItems[1].quantity).toBe(3)
+	})
+
+	it("assigns identities to older restored lines before targeting them", () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		cart.invoiceItems = [line({ rate: 100 }), line({ rate: 10 })]
+		const second = cart.invoiceItems[1]
+		cart.updateItemQuantity("ITEM-1", 4, "Nos", "legacy-line-id")
+		// An old row has no saved identity, so it remains addressable by its current row identity after normalization.
+		const assignedId = cart.invoiceItems[1]._cart_line_id
+		expect(assignedId).toBeTruthy()
+		cart.updateItemQuantity("ITEM-1", 4, "Nos", assignedId)
+		expect(cart.invoiceItems[0].quantity).toBe(2)
+		expect(second.quantity).toBe(4)
+	})
+
+	it("keeps batch and serial lines distinct", () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		cart.addItem(line({ has_batch_no: 1, batch_no: "BATCH-A" }), 1)
+		cart.addItem(line({ has_batch_no: 1, batch_no: "BATCH-B" }), 1)
+		cart.addItem(line({ has_serial_no: 1, serial_no: "SERIAL-A" }), 1)
+		cart.addItem(line({ has_serial_no: 1, serial_no: "SERIAL-B" }), 1)
+		expect(cart.invoiceItems.map((item) => item.batch_no || item.serial_no)).toEqual([
+			"BATCH-A", "BATCH-B", "SERIAL-A", "SERIAL-B",
+		])
+	})
+
+	it("does not merge a serialized line during a unit change", async () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		cart.addItem(line({ has_serial_no: 1, serial_no: "SERIAL-A", item_uoms: [{ uom: "Box", conversion_factor: 1 }] }), 1)
+		cart.addItem(line({ rate: 10, price_list_rate: 10, uom: "Box", item_uoms: [{ uom: "Nos", conversion_factor: 1 }] }), 1)
+		const serialized = cart.invoiceItems[0]
+		await cart.changeItemUOM("ITEM-1", "Box", "Nos", serialized._cart_line_id)
+		expect(cart.invoiceItems).toHaveLength(2)
+		expect(serialized.serial_no).toBe("SERIAL-A")
+		expect(serialized.uom).toBe("Box")
+	})
+
+	it("checks stock units before a unit change and honors negative-stock settings", async () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 0 }
+		cart.addItem(line({ quantity: 1, actual_qty: 2, item_uoms: [{ uom: "Box", conversion_factor: 3 }] }), 1)
+		const item = cart.invoiceItems[0]
+		await cart.changeItemUOM("ITEM-1", "Box", "Nos", item._cart_line_id)
+		expect(item.uom).toBe("Nos")
+		settings.settings = { enabled: 1, allow_negative_stock: 1 }
+		await cart.changeItemUOM("ITEM-1", "Box", "Nos", item._cart_line_id)
+		expect(item.uom).toBe("Box")
+	})
+
+	it("checks stock units when the item edit dialog changes UOM", async () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 0 }
+		cart.addItem(line({ quantity: 1, actual_qty: 2, item_uoms: [{ uom: "Box", conversion_factor: 3 }] }), 1)
+		const item = cart.invoiceItems[0]
+		const updated = await cart.updateItemDetails("ITEM-1", { uom: "Box" }, "Nos", item._cart_line_id)
+		expect(updated).toBe(false)
+		expect(item.uom).toBe("Nos")
+	})
+
+	it("validates total stock units across same-item rows and permits reductions", () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 0 }
+		cart.addItem(line({ quantity: 1, actual_qty: 3 }), 1)
+		cart.addItem(line({ quantity: 1, actual_qty: 3, rate: 10, price_list_rate: 10 }), 1)
+		const [first, second] = cart.invoiceItems
+		cart.updateItemQuantity("ITEM-1", 2, "Nos", first._cart_line_id)
+		expect(first.quantity).toBe(2)
+		cart.updateItemQuantity("ITEM-1", 3, "Nos", first._cart_line_id)
+		expect(first.quantity).toBe(2)
+		cart.updateItemQuantity("ITEM-1", 0.5, "Nos", second._cart_line_id)
+		expect(second.quantity).toBe(0.5)
 	})
 })

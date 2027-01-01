@@ -1815,3 +1815,7 @@ Points applied: {0}. Please pay remaining {1} with {2},تم خصم النقاط:
 "Search by item code, name, item group or scan barcode","البحث برمز الصنف أو اسمه أو مجموعته أو مسح الباركود",""
 "Non-cash payment cannot exceed the outstanding balance","لا يمكن أن يتجاوز الدفع غير النقدي الرصيد المستحق",""
 "تعذّر إتمام الدفع السريع، استخدم دفع آخر","تعذّر إتمام الدفع السريع، استخدم دفع آخر",""
+"Record {0} only","تسجيل {0} فقط",""
+"Still owed by customer: {0}","يتبقى {0} على العميل",""
+"Pay remaining","سداد المتبقي",""
+"Amount still owed by customer","المتبقي على العميل",""

@@ -1175,12 +1175,8 @@
 			<div v-else class="flex flex-col gap-0.5 sm:gap-1">
 				<div
 					v-for="(item, index) in sortedItems"
-					:key="
-						item.item_code +
-						'-' +
-						(item.uom || '') +
-						(item.is_free_item ? '-free' : '')
-					"
+					:key="item._cart_line_id"
+					:data-cart-line-id="item._cart_line_id"
 					@click="item.is_free_item ? null : openEditDialog(item)"
 					:class="[
 						'border min-w-0 p-1 sm:p-2 transition-all duration-200',
@@ -1285,7 +1281,7 @@
 										@click.stop="toggleQuickDiscount(item)"
 										class="min-h-11 min-w-11 shrink-0 rounded-md border border-gray-200 px-2 text-sm text-blue-700 hover:bg-blue-50 touch-manipulation"
 										:aria-label="__('تعديل الخصم')"
-										:aria-expanded="quickDiscountKey === `${item.item_code}-${item.uom}`"
+										:aria-expanded="quickDiscountKey === (item._cart_line_id || `${item.item_code}-${item.uom}`)"
 									>{{ __('خصم') }}</button>
 								</div>
 								<!-- Phone-only Line Total on Row 1 -->
@@ -1484,7 +1480,7 @@
 									>
 										<button
 											type="button"
-											@click="toggleUomDropdown(item.item_code, item.uom)"
+											@click="toggleUomDropdown(item._cart_line_id || item.item_code, item.uom)"
 											:disabled="
 												item.is_resolved_barcode ||
 												!item.item_uoms ||
@@ -1513,7 +1509,7 @@
 										<svg
 											:class="[
 												'absolute end-1.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 pointer-events-none transition-transform',
-												openUomDropdown === `${item.item_code}-${item.uom}`
+												openUomDropdown === `${item._cart_line_id || item.item_code}-${item.uom}`
 													? 'rotate-180'
 													: '',
 												item.is_resolved_barcode
@@ -1536,7 +1532,7 @@
 										<div
 											v-if="
 												openUomDropdown ===
-													`${item.item_code}-${item.uom}` &&
+													`${item._cart_line_id || item.item_code}-${item.uom}` &&
 												item.item_uoms &&
 												item.item_uoms.length > 0
 											"
@@ -1640,7 +1636,7 @@
 								</div>
 							</div>
 
-							<div v-if="quickDiscountKey === `${item.item_code}-${item.uom}`" class="mt-1 flex flex-wrap items-center gap-2" @click.stop>
+							<div v-if="quickDiscountKey === (item._cart_line_id || `${item.item_code}-${item.uom}`)" class="mt-1 flex flex-wrap items-center gap-2" @click.stop>
 								<div class="flex w-full min-w-0 flex-col gap-1">
 									<div class="flex min-w-0 items-center gap-2">
 										<select v-model="quickDiscountType" class="min-h-11 w-20 shrink-0 rounded-md border border-gray-300 bg-white px-2 text-sm" :aria-label="__('نوع الخصم')"><option value="percentage">%</option><option value="amount">{{ __('مبلغ') }}</option></select>
@@ -2006,7 +2002,7 @@ function removeWithUndo(item) {
 		undoRemaining = UNDO_DURATION;
 		scheduleUndoHide();
 	}
-	emit("remove-item", item.item_code, item.uom);
+	emit("remove-item", item.item_code, item.uom, item._cart_line_id);
 }
 
 function undoRemoval() {
@@ -2032,12 +2028,12 @@ function undoRemoval() {
 		if (item.discount_mode === "amount") restore.discount_percentage = 0;
 	}
 	if (Object.keys(restore).length) {
-		cartStore.updateItemDetails(item.item_code, restore, item.uom);
+		cartStore.updateItemDetails(item.item_code, restore, item.uom, item._cart_line_id);
 	}
 }
 
 function toggleQuickDiscount(item) {
-	const key = `${item.item_code}-${item.uom}`;
+	const key = item._cart_line_id || `${item.item_code}-${item.uom}`;
 	quickDiscountKey.value = quickDiscountKey.value === key ? null : key;
 	quickDiscountType.value =
 		item.discount_mode === "amount" ||
@@ -2073,7 +2069,7 @@ async function applyQuickDiscount(item) {
 		return;
 	}
 	quickDiscountError.value = "";
-	const saved = await cartStore.updateItemDetails(item.item_code, updated, item.uom);
+	const saved = await cartStore.updateItemDetails(item.item_code, updated, item.uom, item._cart_line_id);
 	if (saved) quickDiscountKey.value = null;
 }
 
@@ -2182,8 +2178,6 @@ const emit = defineEmits([
 	"show-coupons", // () - Show available coupons
 	"show-offers", // () - Show available offers dialog
 	"remove-offer", // (offerId) - Remove applied offer
-	"update-uom", // (itemCode, newUom) - Change item's unit of measure
-	"edit-item", // (item) - Open item edit dialog
 	"view-shift", // () - View current shift details
 	"show-drafts", // () - Show draft/held orders
 	"show-history", // () - Show invoice history
@@ -2857,7 +2851,7 @@ function incrementQuantity(item) {
 
 	const step = getSmartStep(item.quantity)
 	const newQty = Math.round((item.quantity + step) * 10000) / 10000
-	emit("update-quantity", item.item_code, newQty, item.uom)
+	emit("update-quantity", item.item_code, newQty, item.uom, item._cart_line_id)
 }
 
 /**
@@ -2877,7 +2871,7 @@ function decrementQuantity(item) {
 		// If quantity would be 0 or negative, remove the item
 		removeWithUndo(item)
 	} else {
-		emit("update-quantity", item.item_code, newQty, item.uom)
+		emit("update-quantity", item.item_code, newQty, item.uom, item._cart_line_id)
 	}
 }
 
@@ -2902,7 +2896,7 @@ function updateQuantity(item, value) {
 	if (qty <= 0) return removeWithUndo(item)
 
 	// For positive numbers, update quantity immediately (no rounding here while typing)
-	emit("update-quantity", item.item_code, qty, item.uom)
+	emit("update-quantity", item.item_code, qty, item.uom, item._cart_line_id)
 }
 
 /**
@@ -2922,7 +2916,7 @@ function handleQuantityBlur(item) {
 		// Round to 4 decimal places for consistency
 		const roundedQty = Math.round(item.quantity * 10000) / 10000
 		if (roundedQty !== item.quantity) {
-			emit("update-quantity", item.item_code, roundedQty, item.uom)
+			emit("update-quantity", item.item_code, roundedQty, item.uom, item._cart_line_id)
 		}
 	}
 }
@@ -2943,7 +2937,7 @@ function hasMultipleUoms(item) {
 
 /**
  * Toggle UOM dropdown visibility for an item.
- * Uses unique key combining item_code + uom to handle same item with different UOMs.
+ * Uses the row identity to preserve selection when repeated items are present.
  */
 function toggleUomDropdown(itemCode, uom) {
 	const key = `${itemCode}-${uom}`
@@ -2961,9 +2955,8 @@ async function selectUom(item, newUom) {
 	}
 
 	const currentUom = item.uom || item.stock_uom
-	await cartStore.changeItemUOM(item.item_code, newUom, currentUom)
+	await cartStore.changeItemUOM(item.item_code, newUom, currentUom, item._cart_line_id)
 	openUomDropdown.value = null
-	emit("update-uom", item.item_code, newUom)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2996,9 +2989,8 @@ async function handleUpdateItem(updatedItem) {
 		updatedItem.item_code,
 		updatedItem,
 		originalUom,
+		selectedItem.value?._cart_line_id,
 	)
-	// Also emit for parent component compatibility
-	emit("edit-item", updatedItem)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

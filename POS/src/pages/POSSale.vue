@@ -443,7 +443,7 @@
 								:warehouses="profileWarehouses"
 								@update-quantity="cartStore.updateItemQuantity"
 								@remove-item="
-									(itemCode, uom) => cartStore.removeItem(itemCode, uom)
+									(itemCode, uom, lineId) => cartStore.removeItem(itemCode, uom, lineId)
 								"
 								@select-customer="handleCustomerSelected"
 								@create-customer="handleCreateCustomer"
@@ -462,8 +462,6 @@
 											offersDialogRef.value
 										)
 								"
-								@update-uom="cartStore.changeItemUOM"
-								@edit-item="handleEditItem"
 								@view-shift="uiStore.showOpenShiftDialog = true"
 								@show-drafts="openDraftDialog"
 								@show-history="openHistoryDialog"
@@ -1190,6 +1188,7 @@ import { useItemSearchStore } from "@/stores/itemSearch";
 import { useStockStore } from "@/stores/stock";
 // Pinia Stores
 import { usePOSCartStore } from "@/stores/posCart";
+import { getLastEditableCartItem } from "@/utils/cartShortcuts";
 import { usePOSDraftsStore } from "@/stores/posDrafts";
 import { usePOSSettingsStore } from "@/stores/posSettings";
 import { usePOSShiftStore } from "@/stores/posShift";
@@ -1477,8 +1476,8 @@ onMounted(async () => {
 				itemsSelectorRef.value?.clearSearchAndResetInput();
 			}
 		} else if (isAltQ && cartStore.invoiceItems.length > 0) {
-			const lastItem = cartStore.invoiceItems[cartStore.invoiceItems.length - 1];
-			if (lastItem && !lastItem.is_free_item) {
+			const lastItem = getLastEditableCartItem(cartStore.invoiceItems);
+			if (lastItem) {
 				event.preventDefault();
 				cartStore.setPendingItem(lastItem, lastItem.quantity, "cart-edit");
 				uiStore.showItemSelectionDialog = true;
@@ -2232,10 +2231,6 @@ function handleItemSelected(item, autoAdd = false, searchText = "") {
 	}
 }
 
-async function handleEditItem(updatedItem) {
-	await cartStore.updateItemDetails(updatedItem.item_code, updatedItem);
-}
-
 function handleAdditionalDiscountUpdate(discountAmount) {
 	// Update the additional discount value in the cart store
 	cartStore.additionalDiscount = discountAmount;
@@ -2900,7 +2895,7 @@ async function handleOptionSelected(option) {
 			const item = cartStore.pendingItem;
 			const itemName = item?.item_name;
 			try {
-				cartStore.updateItemQuantity(item.item_code, qty, item.uom);
+				cartStore.updateItemQuantity(item.item_code, qty, item.uom, item._cart_line_id);
 				uiStore.showItemSelectionDialog = false;
 				cartStore.clearPendingItem();
 				showSuccess(__("{0} quantity updated", [itemName]));

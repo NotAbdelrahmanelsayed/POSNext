@@ -9,6 +9,16 @@ import { useToast } from "@/composables/useToast";
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
+let draftLineSequence = 0;
+function ensureDraftLineIds(items) {
+	return items.map((item) => {
+		if (item._cart_line_id) return item;
+		draftLineSequence += 1;
+		const id = globalThis.crypto?.randomUUID?.() || `cart-line-${Date.now()}-${draftLineSequence}`;
+		return { ...item, _cart_line_id: id };
+	});
+}
+
 export const usePOSDraftsStore = defineStore("posDrafts", () => {
 	// Use custom toast
 	const { showSuccess, showError, showWarning } = useToast();
@@ -51,7 +61,7 @@ export const usePOSDraftsStore = defineStore("posDrafts", () => {
 			const draftData = {
 				pos_profile: posProfile,
 				customer: customer,
-				items: invoiceItems,
+				items: ensureDraftLineIds(invoiceItems),
 				applied_offers: appliedOffers, // Save applied offers
 			};
 
@@ -77,7 +87,7 @@ export const usePOSDraftsStore = defineStore("posDrafts", () => {
 	async function loadDraft(draft) {
 		try {
 			const draftData = {
-				items: draft.items || [],
+				items: ensureDraftLineIds(draft.items || []),
 				customer: draft.customer,
 				applied_offers: draft.applied_offers || [], // Restore applied offers
 			};

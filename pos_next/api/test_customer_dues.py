@@ -164,6 +164,34 @@ class TestPayCustomerDue(unittest.TestCase):
 		self.assertEqual(len(result["allocations"]), 1)
 		self.assertEqual(result["allocations"][0]["invoice"], "INV-0002")
 
+	@patch("pos_next.api.customer_dues.get_customer_balance", return_value={})
+	@patch("pos_next.api.customer_dues.create_payment_entry", side_effect=["PE-0001", "PE-0002"])
+	@patch("pos_next.api.customer_dues.frappe.get_all")
+	@patch("pos_next.api.customer_dues.frappe.db.savepoint")
+	@patch("pos_next.api.customer_dues.frappe.has_permission", return_value=True)
+	def test_partial_payment_allocates_fifo_across_multiple_invoices(
+		self, _perm, _savepoint, mock_get_all, mock_create_pe, _balance,
+	):
+		mock_get_all.return_value = [
+			{"name": "INV-OLDER", "posting_date": "2026-01-01", "creation": "2026-01-01 10:00:00", "outstanding_amount": 500},
+			{"name": "INV-NEWER", "posting_date": "2026-01-02", "creation": "2026-01-02 10:00:00", "outstanding_amount": 650},
+		]
+
+		result = customer_dues.pay_customer_due(
+			customer="CUST-A",
+			payments=[{"mode_of_payment": "Cash", "amount": 700}],
+		)
+
+		self.assertEqual(mock_create_pe.call_count, 2)
+		self.assertEqual(
+			[(call.kwargs["invoice_name"], call.kwargs["amount"]) for call in mock_create_pe.call_args_list],
+			[("INV-OLDER", 500), ("INV-NEWER", 200)],
+		)
+		self.assertEqual(result["allocations"], [
+			{"invoice": "INV-OLDER", "mode_of_payment": "Cash", "amount": 500},
+			{"invoice": "INV-NEWER", "mode_of_payment": "Cash", "amount": 200},
+		])
+
 	@patch("pos_next.api.customer_dues.frappe.throw", side_effect=RuntimeError("no outstanding"))
 	@patch("pos_next.api.customer_dues.frappe.get_all", return_value=[])
 	@patch("pos_next.api.customer_dues.frappe.has_permission", return_value=True)
