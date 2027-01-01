@@ -1,7 +1,10 @@
 <template>
 	<Dialog v-model="isOpen" :options="{ title: dialogTitle, size: 'md' }">
 		<template #body-content>
-			<div class="pos-item-selection-dialog" :class="keypadOn ? 'flex min-h-0 flex-1 flex-col py-1' : 'py-4'">
+			<div
+				class="pos-item-selection-dialog"
+				:class="keypadOn || bodyScrolls ? 'flex min-h-0 flex-1 flex-col py-1' : 'py-4'"
+			>
 				<div v-if="item" :class="keypadOn ? 'mb-2' : 'mb-4'">
 					<div class="flex items-center gap-3" :class="keypadOn ? 'mb-2' : 'mb-3'">
 						<div
@@ -40,7 +43,7 @@
 				</div>
 
 				<!-- Loading State -->
-				<div v-if="loading" class="flex items-center justify-center py-8">
+				<div v-if="loading" class="flex items-center justify-center py-8" :class="bodyScrollClasses">
 					<div
 						class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"
 					></div>
@@ -51,6 +54,7 @@
 				<div
 					v-else-if="mode === 'variant' && options.length > 0"
 					class="flex flex-col gap-4"
+					:class="bodyScrollClasses"
 				>
 					<!-- Display item image and info - show variant image when selected, otherwise template image -->
 					<div class="flex items-center justify-center mb-4">
@@ -387,7 +391,7 @@
 				</div>
 
 				<!-- No Options -->
-				<div v-else class="text-center py-8">
+				<div v-else class="text-center py-8" :class="bodyScrollClasses">
 					<div
 						class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-orange-100 mb-3"
 					>
@@ -519,6 +523,14 @@ const quantity = ref(1);
 const selectedAttributes = ref({}); // For variant attribute selection
 const quantityInput = ref(null);
 const keypadOn = ref(false);
+
+// Phone sheet: the dialog already fills the viewport (100dvh), so every body
+// that is not the pad-driven quantity body has to scroll between the title and
+// the footer. Otherwise a short phone clips the lower variant choices.
+const bodyScrolls = computed(() => !keypadOn.value && !canAutoFocus());
+const bodyScrollClasses = computed(() =>
+	bodyScrolls.value ? "min-h-0 flex-1 overflow-y-auto overscroll-contain" : ""
+);
 
 function onKeypadDone() {
 	validateQuantity();

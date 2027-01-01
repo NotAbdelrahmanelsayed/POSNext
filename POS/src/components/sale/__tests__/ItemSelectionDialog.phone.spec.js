@@ -40,9 +40,9 @@ beforeEach(() => {
 	vi.stubGlobal("__", translate);
 });
 
-async function open(mode) {
+async function open(mode, itemOverrides = {}) {
 	wrapper = mount(ItemSelectionDialog, {
-		props: { modelValue: false, item, mode, currency: "EGP" },
+		props: { modelValue: false, item: { ...item, ...itemOverrides }, mode, currency: "EGP" },
 		global: { mocks: { __: translate } },
 	});
 	await wrapper.setProps({ modelValue: true });
@@ -52,6 +52,31 @@ async function open(mode) {
 
 function footerConfirm() {
 	return wrapper.findAll("button").find((button) => button.text().includes("Add to Cart"));
+}
+
+const variantOption = (attributes, code) => ({
+	type: "variant",
+	item_code: code,
+	label: `variant ${code}`,
+	description: code,
+	attributes,
+	rate: 10,
+	stock: 5,
+	data: {},
+});
+
+// Four attributes, two values each: far too tall for a 360x640 sheet.
+const fourAttributeVariants = [
+	variantOption({ Size: "S", Color: "Red", Type: "Paper", Weight: "100" }, "V-1"),
+	variantOption({ Size: "L", Color: "Blue", Type: "Paper", Weight: "200" }, "V-2"),
+];
+
+async function openVariantWithChoices() {
+	const state = await open("variant");
+	state.loading = false;
+	state.options = fourAttributeVariants;
+	await flushPromises();
+	return state;
 }
 
 describe("item selection dialog on a phone with the pad on", () => {
@@ -129,5 +154,67 @@ describe("item selection dialog on a phone with the pad on", () => {
 		expect(dialogSource).not.toMatch(/\d+vh\b/);
 		expect(dialogSource).toContain("min-h-0 flex-1 overflow-y-auto");
 		expect(dialogSource).toContain("flex: 1 1 auto");
+	});
+
+	it("scrolls the variant choices between the title and the footer", async () => {
+		await openVariantWithChoices();
+		const scrollers = wrapper.findAll(".overflow-y-auto");
+		expect(scrollers).toHaveLength(1);
+		const scroller = scrollers[0];
+		expect(scroller.classes()).toEqual(
+			expect.arrayContaining(["min-h-0", "flex-1", "overscroll-contain"])
+		);
+		const choices = scroller.findAll("button").map((button) => button.text());
+		expect(choices).toHaveLength(7);
+		expect(choices).toEqual(
+			expect.arrayContaining(["S", "L", "Red", "Blue", "Paper", "100", "200"])
+		);
+		expect(scroller.element.contains(footerConfirm().element)).toBe(false);
+		expect(scroller.html()).not.toContain("Choose a variant of this item:");
+	});
+
+	it("keeps the unit list as the only scroller when the pad is on", async () => {
+		await open("uom", {
+			item_uoms: [
+				{ uom: "Kg", conversion_factor: 1 },
+				{ uom: "Box", conversion_factor: 12 },
+				{ uom: "Pack", conversion_factor: 6 },
+			],
+		});
+		const scrollers = wrapper.findAll(".overflow-y-auto");
+		expect(scrollers).toHaveLength(1);
+		expect(scrollers[0].find('[data-testid="number-pad"]').exists()).toBe(false);
+		expect(wrapper.get(".pos-item-selection-dialog").classes()).toEqual(
+			expect.arrayContaining(["flex", "min-h-0", "flex-1", "flex-col"])
+		);
+	});
+
+	it("leaves the simple quantity sheet without a scroll container", async () => {
+		await open("simple");
+		expect(wrapper.findAll(".overflow-y-auto")).toHaveLength(0);
+		expect(wrapper.get(".pos-item-selection-dialog").classes()).toEqual(
+			expect.arrayContaining(["flex", "min-h-0", "flex-1", "flex-col"])
+		);
+	});
+
+	it("gives the loading and empty bodies a reachable scroller", async () => {
+		await open("variant");
+		const loading = wrapper.get(".animate-spin").element.closest(".overflow-y-auto");
+		expect(loading).not.toBeNull();
+		const state = wrapper.vm.$.setupState;
+		state.loading = false;
+		await flushPromises();
+		const empty = wrapper.findAll(".overflow-y-auto");
+		expect(empty).toHaveLength(1);
+		expect(empty[0].text()).toContain("No Variants Available");
+	});
+
+	it("leaves the desktop variant body unscrolled", async () => {
+		canAutoFocus.mockReturnValue(true);
+		await openVariantWithChoices();
+		expect(wrapper.findAll(".overflow-y-auto")).toHaveLength(0);
+		const root = wrapper.get(".pos-item-selection-dialog");
+		expect(root.classes()).toContain("py-4");
+		expect(root.classes()).not.toContain("flex-1");
 	});
 });
