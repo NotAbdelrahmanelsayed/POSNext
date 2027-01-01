@@ -205,6 +205,101 @@ describe("reopening the cart while its own close is in flight", () => {
 	});
 });
 
+describe("a dialog closed before the cart's own move lands", () => {
+	async function openCart() {
+		overlay(ref(false)); // install the listener before the cart pushes its entry
+		await settled();
+		const sheet = mount(MobileCartSheet, {
+			props: { itemCount: 1, total: 10, currency: "USD", isDesktop: false },
+			attachTo: document.body,
+			global: { mocks: { __: (value) => value } },
+		});
+		wrappers.push(sheet);
+		sheet.vm.open();
+		await settled();
+		return sheet;
+	}
+	const cartRole = () => document.body.querySelector("[data-mobile-cart-sheet]").getAttribute("role");
+	const depth = () => window.history.state?.__posOverlayBack?.depth ?? 0;
+
+	it("drops a dialog that was closed before the move landed", async () => {
+		const sheet = await openCart();
+		const goCalls = history.go.mock.calls.length;
+		const pushCalls = window.history.pushState.mock.calls.length;
+		const entryCount = history.entries.length;
+
+		sheet.vm.close();
+		const dialog = overlay();
+		dialog.open.value = false;
+		await vi.waitFor(() => expect(history.index).toBe(1));
+		await settled();
+
+		expect(history.go.mock.calls.length).toBe(goCalls + 1);
+		expect(window.history.pushState.mock.calls.length).toBe(pushCalls);
+		expect(history.entries).toHaveLength(entryCount);
+		expect(cartRole()).toBe(null);
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+
+	it("pushes only the dialog still open in the gap", async () => {
+		const sheet = await openCart();
+		const goCalls = history.go.mock.calls.length;
+		const pushCalls = window.history.pushState.mock.calls.length;
+		const entryCount = history.entries.length;
+		const pops = history.pops;
+
+		sheet.vm.close();
+		const first = overlay();
+		first.open.value = false;
+		const second = overlay();
+		// The cart's own move lands, and the deferred push follows it.
+		await vi.waitFor(() => expect(history.pops).toBeGreaterThan(pops));
+		await settled();
+		expect(history.index).toBe(2);
+
+		expect(history.go.mock.calls.length).toBe(goCalls + 1);
+		expect(window.history.pushState.mock.calls.length).toBe(pushCalls + 1);
+		expect(history.entries).toHaveLength(entryCount);
+		expect(depth()).toBe(1);
+		expect(second.open.value).toBe(true);
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(second.open.value).toBe(false));
+		expect(cartRole()).toBe(null);
+		expect(window.location.pathname).toBe("/pos");
+	});
+
+	it("pushes once when the dialog closes and reopens in the gap", async () => {
+		const sheet = await openCart();
+		const goCalls = history.go.mock.calls.length;
+		const pushCalls = window.history.pushState.mock.calls.length;
+		const entryCount = history.entries.length;
+		const pops = history.pops;
+
+		sheet.vm.close();
+		const dialog = overlay();
+		dialog.open.value = false;
+		dialog.open.value = true;
+		await vi.waitFor(() => expect(history.pops).toBeGreaterThan(pops));
+		await settled();
+		expect(history.index).toBe(2);
+
+		expect(history.go.mock.calls.length).toBe(goCalls + 1);
+		expect(window.history.pushState.mock.calls.length).toBe(pushCalls + 1);
+		expect(history.entries).toHaveLength(entryCount);
+		expect(depth()).toBe(1);
+		expect(dialog.open.value).toBe(true);
+
+		await back();
+		await vi.waitFor(() => expect(dialog.open.value).toBe(false));
+		expect(window.location.pathname).toBe("/pos");
+	});
+});
+
 describe("a refresh that keeps the phone cart entry", () => {
 	// The cart pushes its own same-route entry. A refresh leaves that entry (or
 	// several, after repeated reloads) current, marked by a document that is gone.

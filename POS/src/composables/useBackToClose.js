@@ -58,7 +58,7 @@ function open(entry) {
 }
 
 function flushPending() {
-	for (const entry of stack) if (!entry.pushed) pushEntry(entry);
+	for (const entry of stack) if (!entry.pushed && !entry.closed) pushEntry(entry);
 }
 
 function closeByUi(id) {
@@ -72,6 +72,11 @@ function closeByUi(id) {
 // nothing we started is in flight and we stand on the top entry of the stack.
 function settle() {
 	if (ownMoves > 0) return;
+	// A closed entry that was never pushed has nothing in the browser history to
+	// walk back from; drop it instead of pushing a dead entry below.
+	for (let index = stack.length - 1; index >= 0; index--) {
+		if (stack[index].closed && !stack[index].pushed) stack.splice(index, 1);
+	}
 	let depth = currentDepth() ?? 0;
 	// Entries we already pushed above the one we stand on are dead; a deferred
 	// push has no history entry yet and is landed by flushPending below.
