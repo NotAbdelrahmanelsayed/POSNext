@@ -156,6 +156,55 @@ describe("closing overlays after a refresh", () => {
 	});
 });
 
+describe("reopening the cart while its own close is in flight", () => {
+	async function openCart() {
+		overlay(ref(false)); // install the listener before the cart pushes its entry
+		await settled();
+		const sheet = mount(MobileCartSheet, {
+			props: { itemCount: 1, total: 10, currency: "USD", isDesktop: false },
+			attachTo: document.body,
+			global: { mocks: { __: (value) => value } },
+		});
+		wrappers.push(sheet);
+		sheet.vm.open();
+		await settled();
+		return sheet;
+	}
+	const cartRole = () => document.body.querySelector("[data-mobile-cart-sheet]").getAttribute("role");
+
+	async function expectOneCartEntryAndBackOut() {
+		// The deferred push lands after the in-flight traversal: one entry, current.
+		await vi.waitFor(() => expect(history.index).toBe(2));
+		expect(history.entries).toHaveLength(3);
+		expect(cartRole()).toBe("dialog");
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(cartRole()).toBe(null));
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	}
+
+	it("pushes the entry once when the cart reopens during the close", async () => {
+		const sheet = await openCart();
+		sheet.vm.close();
+		await nextTick();
+		sheet.vm.open();
+		await settled();
+		await expectOneCartEntryAndBackOut();
+	});
+
+	it("pushes the entry once when the cart closes and reopens in the same tick", async () => {
+		const sheet = await openCart();
+		sheet.vm.close();
+		sheet.vm.open();
+		await settled();
+		await expectOneCartEntryAndBackOut();
+	});
+});
+
 describe("a refresh that keeps the phone cart entry", () => {
 	// The cart pushes its own same-route entry. A refresh leaves that entry (or
 	// several, after repeated reloads) current, marked by a document that is gone.
@@ -251,6 +300,64 @@ describe("a dialog above the phone cart", () => {
 		await vi.waitFor(() => expect(dialog.open.value).toBe(false));
 		await vi.waitFor(() => expect(history.index).toBe(1));
 		await settled();
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+
+	it("closes the cart reopened under a dialog on the next Back", async () => {
+		const sheet = await openCart();
+		const dialog = overlay();
+		await settled();
+
+		sheet.vm.close();
+		await settled();
+		expect(cartRole()).toBe(null);
+		sheet.vm.open();
+		await settled();
+		expect(cartRole()).toBe("dialog");
+
+		dialog.open.value = false;
+		// The dialog's own traversal lands before the user presses Back.
+		await vi.waitFor(() => expect(history.index).toBe(2));
+		await settled();
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(cartRole()).toBe(null));
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+
+	it("does the same when the dialog came from an earlier load", async () => {
+		overlay();
+		await settled();
+		__resetBackToCloseForTests();
+		await boot();
+		expect(window.location.pathname).toBe("/pos");
+
+		const sheet = await openCart();
+		const dialog = overlay();
+		await settled();
+
+		sheet.vm.close();
+		await settled();
+		expect(cartRole()).toBe(null);
+		sheet.vm.open();
+		await settled();
+		expect(cartRole()).toBe("dialog");
+
+		dialog.open.value = false;
+		// The dialog's own traversal lands before the user presses Back.
+		await vi.waitFor(() => expect(history.index).toBe(2));
+		await settled();
+		expect(window.location.pathname).toBe("/pos");
+
+		await back();
+		await vi.waitFor(() => expect(cartRole()).toBe(null));
 		expect(window.location.pathname).toBe("/pos");
 
 		await back();

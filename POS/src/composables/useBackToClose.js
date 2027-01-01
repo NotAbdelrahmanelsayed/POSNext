@@ -163,7 +163,7 @@ export function useBackToClose(openRef, closeFn, { dismissible = true, priority 
 		() => toValue(openRef),
 		(isOpen) => {
 			if (!isOpen) return closeByUi(entry.id);
-			if (!stack.includes(entry)) open(entry);
+			open(entry);
 		},
 		{ immediate: true, flush: "sync" },
 	);
