@@ -191,7 +191,7 @@
 						>
 							<button
 								type="button"
-								@click="decrementQuantity"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="decrementQuantity"
 								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-e border-gray-300 touch-manipulation"
 								style="flex: 0 0 44px"
 							>
@@ -212,7 +212,7 @@
 							</div>
 							<button
 								type="button"
-								@click="incrementQuantity"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="incrementQuantity"
 								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-s border-gray-300 touch-manipulation"
 								style="flex: 0 0 44px"
 							>
@@ -233,7 +233,7 @@
 							<button
 								v-for="qty in [1, 5, 10, 20]"
 								:key="qty"
-								@click="quantity = qty"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="quantity = qty"
 								:class="[
 									'flex-1 min-h-[44px] rounded-xl text-sm font-bold transition-all touch-manipulation',
 									quantity === qty
@@ -289,7 +289,7 @@
 						<div class="w-full h-11 border border-gray-300 rounded-lg bg-white flex items-center overflow-hidden">
 							<button
 								type="button"
-								@click="decrementQuantity"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="decrementQuantity"
 								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-e border-gray-300 touch-manipulation"
 								style="flex: 0 0 44px;"
 							>−</button>
@@ -308,7 +308,7 @@
 							</div>
 							<button
 								type="button"
-								@click="incrementQuantity"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="incrementQuantity"
 								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-s border-gray-300 touch-manipulation"
 								style="flex: 0 0 44px;"
 							>+</button>
@@ -325,7 +325,7 @@
 							<button
 								v-for="qty in [1, 5, 10, 20]"
 								:key="qty"
-								@click="quantity = qty"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="quantity = qty"
 								:class="[
 									'flex-1 min-h-[44px] rounded-xl text-sm font-bold transition-all touch-manipulation',
 									quantity === qty ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 active:bg-gray-300'
@@ -354,7 +354,7 @@
 						<div class="w-full h-11 border border-gray-300 rounded-lg bg-white flex items-center overflow-hidden">
 							<button
 								type="button"
-								@click="decrementQuantity"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="decrementQuantity"
 								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-e border-gray-300 touch-manipulation"
 								style="flex: 0 0 44px;"
 							>−</button>
@@ -373,7 +373,7 @@
 							</div>
 							<button
 								type="button"
-								@click="incrementQuantity"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="incrementQuantity"
 								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-s border-gray-300 touch-manipulation"
 								style="flex: 0 0 44px;"
 							>+</button>
@@ -390,7 +390,7 @@
 							<button
 								v-for="qty in [1, 5, 10, 20]"
 								:key="qty"
-								@click="quantity = qty"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="quantity = qty"
 								:class="[
 									'flex-1 min-h-[44px] rounded-xl text-sm font-bold transition-all touch-manipulation',
 									quantity === qty ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 active:bg-gray-300'
@@ -494,7 +494,7 @@
 					class="flex-1 min-h-[44px]"
 					variant="solid"
 					theme="blue"
-					@click="confirmFromFooter"
+					@pointerdown="holdFocus" @mousedown="holdFocus" @click="confirmFromFooter"
 					:disabled="!selectedOption"
 				>
 					{{ confirmButtonText }}<span v-if="keypadOn" class="ms-1 font-normal" data-testid="footer-total">· {{ formatCurrency(totalAmount) }}</span>
@@ -617,6 +617,15 @@ function toggleNativeKeyboard() {
 	} else if (input) {
 		input.blur();
 	}
+}
+
+/**
+ * Keep the seller's own keyboard open while the press lands: a mousedown
+ * would blur the input, which puts the pad back under the finger and the tap
+ * never reaches the button. Only keyboard mode needs the guard.
+ */
+function holdFocus(event) {
+	if (nativeKeyboard.value) event.preventDefault();
 }
 
 function onQuantityBlur() {

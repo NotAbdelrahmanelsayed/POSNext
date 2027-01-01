@@ -37,6 +37,28 @@ const metreLine = {
 	uom_whole_map: { Meter: 0, Nos: 1 },
 };
 
+/**
+ * A real finger on a button: the browser blurs the focused input on mousedown
+ * unless the press kept the focus. Returns the press so the test can look at
+ * the moment between press and release before letting go.
+ */
+async function beginPress(element, inputElement) {
+	const node = element.element ?? element;
+	node.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+	const mousedown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+	node.dispatchEvent(mousedown);
+	if (!mousedown.defaultPrevented) inputElement.dispatchEvent(new Event("blur"));
+	await flushPromises();
+	return {
+		mousedown,
+		release: async () => {
+			node.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
+			node.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+			await flushPromises();
+		},
+	};
+}
+
 function mountCart(props = {}) {
 	return mount(InvoiceCart, {
 		props: {
@@ -96,7 +118,7 @@ describe("InvoiceCart quantity pad fractions", () => {
 		await wrapper.vm.$nextTick();
 
 		const toggle = wrapper.get('[data-testid="number-pad-keyboard"]');
-		expect(toggle.attributes("aria-label")).toBe("فتح لوحة المفاتيح");
+		expect(toggle.attributes("aria-label")).toBe("Open keyboard");
 		const input = wrapper.get('[data-testid="quantity-pad-input"]');
 		expect(input.attributes("readonly")).toBeDefined();
 		await toggle.trigger("click");
@@ -116,5 +138,64 @@ describe("InvoiceCart quantity pad fractions", () => {
 
 		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(false);
 		expect(wrapper.find('[data-key="."]').exists()).toBe(false);
+	});
+});
+
+describe("InvoiceCart quantity pad with the phone keyboard open", () => {
+	let wrapper;
+
+	afterEach(() => {
+		wrapper?.unmount();
+		wrapper = null;
+	});
+
+	it("applies a typed quarter once from تم without losing the press", async () => {
+		wrapper = mountCart();
+		await flushPromises();
+		wrapper.vm.$.setupState.openQuantityPad(metreLine);
+		await wrapper.vm.$nextTick();
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		const input = wrapper.get('[data-testid="quantity-pad-input"]');
+		expect(wrapper.vm.$.setupState.quantityPadNative).toBe(true);
+		await input.setValue("0.25");
+
+		const press = await beginPress(wrapper.get('[data-key="done"]'), input.element);
+		// The press must keep the field focused and the digit grid away.
+		expect(press.mousedown.defaultPrevented).toBe(true);
+		expect(wrapper.vm.$.setupState.quantityPadNative).toBe(true);
+		expect(wrapper.find('[data-key="5"]').exists()).toBe(false);
+
+		await press.release();
+		const emitted = wrapper.emitted("update-quantity");
+		expect(emitted).toHaveLength(1);
+		expect(emitted[0]).toEqual(["FABRIC-1", 0.25, "Meter", "line-metre"]);
+		expect(wrapper.vm.$.setupState.quantityPadNative).toBe(false);
+		expect(wrapper.find('[data-testid="quantity-pad-input"]').exists()).toBe(false);
+	});
+
+	it("never sends zero or a whole-unit fraction", async () => {
+		for (const typed of ["", "0"]) {
+			wrapper = mountCart();
+			await flushPromises();
+			wrapper.vm.$.setupState.openQuantityPad(metreLine);
+			await wrapper.vm.$nextTick();
+			await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+			await wrapper.get('[data-testid="quantity-pad-input"]').setValue(typed);
+			await wrapper.get('[data-key="done"]').trigger("click");
+			expect(wrapper.emitted("update-quantity")).toBeUndefined();
+			wrapper.unmount();
+			wrapper = null;
+		}
+
+		wrapper = mountCart({
+			items: [{ ...metreLine, uom: "Nos", uom_whole_map: { Meter: 0, Nos: 1 } }],
+		});
+		await flushPromises();
+		wrapper.vm.$.setupState.openQuantityPad({ ...metreLine, uom: "Nos" });
+		await wrapper.vm.$nextTick();
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		await wrapper.get('[data-testid="quantity-pad-input"]').setValue("0.5");
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity")).toBeUndefined();
 	});
 });

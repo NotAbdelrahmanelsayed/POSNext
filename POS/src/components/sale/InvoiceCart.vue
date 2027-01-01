@@ -2398,13 +2398,23 @@ function openQuantityPad(item) {
 
 function applyQuantityPad() {
 	const lineId = quantityPadLineId.value;
+	const allowsFraction = quantityPadAllowsFraction.value;
+	// With the phone's keyboard on, the text in that input is the value.
+	const typed = quantityPadNative.value
+		? quantityPadInput.value?.value ?? quantityPadValue.value
+		: quantityPadValue.value;
+	const value = parseQuantity(typed, getPrecision().float);
 	quantityPadNative.value = false;
 	quantityPadLineId.value = null;
 	if (lineId == null) return;
 	// The line may be gone by the time the value is confirmed.
 	const item = props.items.find((row) => row._cart_line_id === lineId);
 	if (!item) return;
-	updateQuantity(item, quantityPadValue.value);
+	// An empty field or a zero is a slip, never a quantity to send.
+	if (!Number.isFinite(value) || value <= 0) return;
+	// A unit sold by whole number refuses the fraction instead of rounding it.
+	if (!allowsFraction && !Number.isInteger(value)) return;
+	updateQuantity(item, value);
 }
 watch(() => props.cartVisible, (visible) => {
 	if (!visible) quantityPadLineId.value = null;

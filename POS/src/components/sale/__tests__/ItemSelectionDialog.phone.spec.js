@@ -54,6 +54,28 @@ function footerConfirm() {
 	return wrapper.findAll("button").find((button) => button.text().includes("Add to Cart"));
 }
 
+/**
+ * A real finger on a button: the browser blurs the focused input on mousedown
+ * unless the press kept the focus. Returns the press so the test can look at
+ * the moment between press and release before letting go.
+ */
+async function beginPress(element, inputElement) {
+	const node = element.element ?? element;
+	node.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+	const mousedown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+	node.dispatchEvent(mousedown);
+	if (!mousedown.defaultPrevented) inputElement.dispatchEvent(new Event("blur"));
+	await flushPromises();
+	return {
+		mousedown,
+		release: async () => {
+			node.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
+			node.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+			await flushPromises();
+		},
+	};
+}
+
 const variantOption = (attributes, code) => ({
 	type: "variant",
 	item_code: code,
@@ -136,7 +158,7 @@ describe("item selection dialog on a phone with the pad on", () => {
 			uom_whole_map: { Nos: 1, Meter: 0 },
 		});
 		const toggle = wrapper.get('[data-testid="number-pad-keyboard"]');
-		expect(toggle.attributes("aria-label")).toBe("فتح لوحة المفاتيح");
+		expect(toggle.attributes("aria-label")).toBe("Open keyboard");
 		const input = wrapper.get('input[type="number"]');
 		expect(input.attributes("readonly")).toBeDefined();
 		await toggle.trigger("click");
@@ -368,4 +390,30 @@ describe("item selection dialog mode switches on a phone", () => {
 		expect(wrapper.vm.$.setupState.quantity).toBe(3);
 		expect(wrapper.get('[data-testid="footer-total"]').text()).toContain("30");
 	});
+});
+
+describe("item selection dialog confirm with the phone keyboard open", () => {
+	it("emits the typed quarter once from the footer confirm", async () => {
+		const state = await open("simple", {
+			stock_uom: "Meter",
+			uom: "Meter",
+			uom_whole_map: { Nos: 1, Meter: 0 },
+		});
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		expect(state.nativeKeyboard).toBe(true);
+		const input = wrapper.get('input[type="number"]');
+		await input.setValue("0.25");
+
+		const press = await beginPress(footerConfirm(), input.element);
+		// The press must keep the field focused: no pad digits before release.
+		expect(press.mousedown.defaultPrevented).toBe(true);
+		expect(state.nativeKeyboard).toBe(true);
+		expect(wrapper.find('[data-key="5"]').exists()).toBe(false);
+
+		await press.release();
+		const emitted = wrapper.emitted("option-selected");
+		expect(emitted).toHaveLength(1);
+		expect(emitted[0][0]).toMatchObject({ quantity: 0.25 });
+	});
+
 });

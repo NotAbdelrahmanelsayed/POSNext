@@ -5,11 +5,14 @@
 			type="button"
 			data-testid="number-pad-keyboard"
 			class="mb-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-gray-100 text-sm font-semibold text-gray-700 active:bg-gray-300 touch-manipulation select-none"
-			:aria-label="__(collapsed ? 'إغلاق لوحة المفاتيح' : 'فتح لوحة المفاتيح')"
+			:aria-label="collapsed ? __('Close keyboard') : __('Open keyboard')"
+			@pointerdown="holdFocus"
+			@mousedown="holdFocus"
 			@click="$emit('keyboard')"
 		>
-			<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7h18M3 12h18M3 17h10M17 15v4m2-2h-4" />
+			<svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+				<rect x="2.5" y="5.5" width="19" height="13" rx="2.5" />
+				<path stroke-linecap="round" d="M6 9.5h.01M9.5 9.5h.01M13 9.5h.01M16.5 9.5h.01M6 12.5h.01M9.5 12.5h.01M13 12.5h.01M16.5 12.5h.01M7.5 15.5h9" />
 			</svg>
 		</button>
 		<output v-if="showValue && !collapsed" class="mb-2 flex min-h-12 items-center justify-center rounded bg-gray-50 px-3 py-2 text-center text-xl font-bold leading-7 text-gray-900" data-testid="number-pad-value">{{ text }}</output>
@@ -29,7 +32,7 @@
 			<button type="button" data-key="0" class="min-h-[48px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press('0')">0</button>
 			<button type="button" data-key="backspace" class="min-h-[48px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="backspace">⌫</button>
 		</div>
-		<button v-if="showDone" type="button" data-key="done" class="mt-2 w-full min-h-[48px] rounded-lg bg-blue-600 active:bg-blue-700 text-lg font-bold text-white touch-manipulation select-none" @click="confirm">تم</button>
+		<button v-if="showDone" type="button" data-key="done" class="mt-2 w-full min-h-[48px] rounded-lg bg-blue-600 active:bg-blue-700 text-lg font-bold text-white touch-manipulation select-none" @pointerdown="holdFocus" @mousedown="holdFocus" @click="confirm">تم</button>
 	</div>
 </template>
 
@@ -74,9 +77,20 @@ function publish() {
 	emit("update:modelValue", lastEmittedValue);
 }
 
+/**
+ * Keep the seller's own keyboard open while the press lands: the browser
+ * would blur the input on mousedown, which closes keyboard mode in the
+ * parent and moves the button out from under the finger. Only keyboard mode
+ * needs the guard; with the pad showing nothing is focused.
+ */
+function holdFocus(event) {
+	if (props.collapsed) event.preventDefault();
+}
+
 function confirm() {
 	// A trailing decimal point is an unfinished number: never confirm "0.".
-	if (text.value.endsWith(".")) return;
+	// In keyboard mode the parent reads the input itself, not this draft.
+	if (!props.collapsed && text.value.endsWith(".")) return;
 	emit("done");
 }
 

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
+import { onMounted, ref } from "vue";
 import NumberPad from "../NumberPad.vue";
 
 beforeAll(() => {
@@ -110,5 +111,93 @@ describe("NumberPad", () => {
 		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([2.5]);
 		await wrapper.get('[data-fraction="0.75"]').trigger("click");
 		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([2.75]);
+	});
+});
+
+/**
+ * A real finger on a button: the browser blurs the focused input on mousedown
+ * unless the press kept the focus, then the click lands where the button was
+ * at press time. Returns the press so the test can check the moment between
+ * press and release before letting go.
+ */
+export async function beginPress(element, inputElement, flush) {
+	const node = element.element ?? element;
+	node.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+	const mousedown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+	node.dispatchEvent(mousedown);
+	if (!mousedown.defaultPrevented) inputElement.dispatchEvent(new Event("blur"));
+	await flush();
+	return {
+		mousedown,
+		release: async () => {
+			node.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
+			node.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+			await flush();
+		},
+	};
+}
+
+const pressOn = (element, inputElement) => beginPress(element, inputElement, flushPromises);
+
+// The cart owns the typed field; this harness is the smallest place that has
+// one, so the press can be watched taking (or not taking) the focus.
+const PadHarness = {
+	components: { NumberPad },
+	setup() {
+		const collapsed = ref(true);
+		const input = ref(null);
+		const inputBlurs = ref(0);
+		const keyboardPresses = ref(0);
+		onMounted(() => input.value.focus());
+		function onKeyboard() {
+			keyboardPresses.value += 1;
+			collapsed.value = !collapsed.value;
+			if (collapsed.value) input.value.focus();
+			else input.value.blur();
+		}
+		function onBlur() {
+			inputBlurs.value += 1;
+			collapsed.value = false;
+		}
+		return { collapsed, input, inputBlurs, keyboardPresses, onKeyboard, onBlur };
+	},
+	template: `<div>
+		<input ref="input" @blur="onBlur" />
+		<NumberPad :collapsed="collapsed" show-keyboard @keyboard="onKeyboard" />
+	</div>`,
+};
+
+describe("NumberPad phone keyboard button", () => {
+	it("turns keyboard mode off once and keeps it off when pressed", async () => {
+		const wrapper = mount(PadHarness, {
+			attachTo: document.body,
+			global: { mocks: { __: globalThis.__ } },
+		});
+		expect(wrapper.vm.collapsed).toBe(true);
+		const press = await pressOn(
+			wrapper.get('[data-testid="number-pad-keyboard"]'),
+			wrapper.get("input").element
+		);
+		// The press itself must not take the focus from the field.
+		expect(press.mousedown.defaultPrevented).toBe(true);
+		expect(wrapper.vm.inputBlurs).toBe(0);
+		expect(wrapper.find('[data-key="5"]').exists()).toBe(false);
+		await press.release();
+		expect(wrapper.vm.keyboardPresses).toBe(1);
+		expect(wrapper.vm.collapsed).toBe(false);
+		expect(wrapper.vm.inputBlurs).toBe(1);
+		wrapper.unmount();
+	});
+
+	it("lets a plain pad press take the focus when the keyboard is off", async () => {
+		const wrapper = mount(NumberPad, {
+			props: { modelValue: 4, collapsed: false, showKeyboard: true },
+			global: { mocks: { __: globalThis.__ } },
+		});
+		const press = await pressOn(wrapper.get('[data-testid="number-pad-keyboard"]'), {
+			dispatchEvent: () => {},
+		});
+		expect(press.mousedown.defaultPrevented).toBe(false);
+		wrapper.unmount();
 	});
 });
