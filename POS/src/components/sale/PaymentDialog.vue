@@ -1781,9 +1781,9 @@
 							<button
 								v-if="
 									(remainingAmount === 0 || allowPartialPayment || (applyWriteOff && canWriteOff)) &&
-									!(preventNonCashOverpayment && allowPartialPayment && remainingAmount > 0) &&
 									totalPaid > 0
 								"
+								data-pos-part-payment-button
 								@click="completePayment"
 								:disabled="isSubmitting || !canComplete"
 								:class="[
@@ -2305,6 +2305,21 @@ const show = computed({
 	get: () => props.modelValue,
 	set: (val) => emit("update:modelValue", val),
 });
+const paymentCompletionLocked = ref(false);
+
+watch(
+	() => props.modelValue,
+	() => {
+		paymentCompletionLocked.value = false;
+	},
+);
+
+watch(
+	() => props.isSubmitting,
+	(isSubmitting, wasSubmitting) => {
+		if (wasSubmitting && !isSubmitting) paymentCompletionLocked.value = false;
+	},
+);
 
 // Keyboard shield only: occupies the top of the useDialogSubmit stack while open so a
 // parent dialog (e.g. CustomerDuesDialog) can never receive Enter/Ctrl+S meant for this
@@ -3734,6 +3749,12 @@ function clearAll() {
 }
 
 function completePayment() {
+	if (paymentCompletionLocked.value || props.isSubmitting) return;
+	if (!canComplete.value) {
+		log.warn("[PaymentDialog] Cannot complete - validation failed");
+		return;
+	}
+	paymentCompletionLocked.value = true;
 	log.debug("[PaymentDialog] Complete payment called:", {
 		canComplete: canComplete.value,
 		totalPaid: totalPaid.value,
@@ -3747,11 +3768,6 @@ function completePayment() {
 			writeOffAmount: writeOffAmount.value,
 		},
 	});
-
-	if (!canComplete.value) {
-		log.warn("[PaymentDialog] Cannot complete - validation failed");
-		return;
-	}
 
 	// "Pay on Receivable Account": the chosen account holds the unpaid balance (the invoice's
 	// debit_to). Tendered payments are real money; whatever is left (grand_total − tendered)

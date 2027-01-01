@@ -202,12 +202,13 @@ describe("PaymentDialog split payments", () => {
 		await state.addCustomPayment(state.paymentMethods[0], 300);
 		await nextTick();
 		expect(state.canComplete).toBe(true);
-		expect(wrapper.find('[data-testid="mobile-complete-payment"]').exists()).toBe(false);
-		state.completePayment();
+		const partialButton = wrapper.get('[data-pos-part-payment-button]');
+		expect(wrapper.findAll('[data-pos-part-payment-button]')).toHaveLength(1);
+		await partialButton.trigger("click");
 		expect(wrapper.emitted("payment-completed").at(-1)[0].paid_amount).toBe(300);
 	});
 
-	it.each(["invoice management", "customer account dues"])("records the entered amount from %s and leaves the rest owed", async (entrance) => {
+	it.each(["new sale", "invoice management", "customer account dues"])("records the entered amount from %s and leaves the rest owed", async (entrance) => {
 		await openDialog({ grandTotal: 1150, allowPartialPayment: true, preventNonCashOverpayment: true, titleSuffix: entrance });
 		const state = wrapper.vm.$.setupState;
 		state.paymentMethods = [method("Cash")];
@@ -216,14 +217,34 @@ describe("PaymentDialog split payments", () => {
 		await nextTick();
 
 		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("Still owed by customer: $ 450.00");
-		expect(wrapper.find('[data-testid="mobile-complete-payment"]').exists()).toBe(false);
+		expect(wrapper.findAll('[data-pos-part-payment-button]')).toHaveLength(1);
 		const fillRemaining = wrapper.findAll("button").find((button) => button.text().includes("Pay remaining"));
 		expect(fillRemaining.classes()).toContain("bg-white");
-		state.completePayment();
+		const partialButton = wrapper.get('[data-pos-part-payment-button]');
+		await partialButton.trigger("click");
+		await partialButton.trigger("click");
+		expect(wrapper.emitted("payment-completed")).toHaveLength(1);
 		const payload = wrapper.emitted("payment-completed").at(-1)[0];
 		expect(payload.payments).toEqual([expect.objectContaining({ mode_of_payment: "Cash", amount: 700 })]);
 		expect(payload.is_partial_payment).toBe(true);
 		expect(payload.outstanding_amount).toBe(450);
+	});
+
+	it("allows another partial-payment attempt after the parent reports failure", async () => {
+		await openDialog({ grandTotal: 1150, allowPartialPayment: true, preventNonCashOverpayment: true });
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [method("Cash")];
+		state.lastSelectedMethod = state.paymentMethods[0];
+		await enterMobileAmount(700);
+		const button = wrapper.get('[data-pos-part-payment-button]');
+
+		await button.trigger("click");
+		await wrapper.setProps({ isSubmitting: true });
+		await wrapper.setProps({ isSubmitting: false });
+		await button.trigger("click");
+
+		expect(wrapper.emitted("payment-completed")).toHaveLength(2);
+		expect(wrapper.emitted("payment-completed")[1][0].paid_amount).toBe(700);
 	});
 
 	it("emits the exact split amounts and methods for a partial payment", async () => {

@@ -1019,6 +1019,7 @@
 		:currency="currency"
 		:is-offline="false"
 		:allow-partial-payment="true"
+		:is-submitting="addingInvoicePayment"
 		@payment-completed="handlePaymentCompleted"
 	/>
 </template>
@@ -1097,6 +1098,7 @@ const unpaidSummary = ref({
 });
 const selectedInvoice = ref(null);
 const showPaymentDialog = ref(false);
+const addingInvoicePayment = ref(false);
 
 // Filtered unpaid invoices based on payment amounts
 const filteredUnpaidInvoices = computed(() => {
@@ -1401,8 +1403,9 @@ async function selectInvoiceForPayment(invoice) {
 }
 
 async function handlePaymentCompleted(paymentData) {
-	if (!selectedInvoice.value) return;
+	if (addingInvoicePayment.value || !selectedInvoice.value) return;
 
+	addingInvoicePayment.value = true;
 	try {
 		await call("pos_next.api.partial_payments.add_payment_to_partial_invoice", {
 			invoice_name: selectedInvoice.value.name,
@@ -1423,6 +1426,8 @@ async function handlePaymentCompleted(paymentData) {
 	} catch (error) {
 		console.error("Error adding payment:", error);
 		showError(error.message || __("Failed to add payment"));
+	} finally {
+		addingInvoicePayment.value = false;
 	}
 }
 
