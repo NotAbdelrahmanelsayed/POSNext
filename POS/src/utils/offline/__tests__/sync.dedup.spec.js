@@ -36,7 +36,7 @@ vi.mock("../db", () => {
 
 import { syncOfflineInvoices } from "../sync";
 
-const row = { id: 1, offline_id: "OFFLINE-1", data: { offline_id: "OFFLINE-1", pos_profile: "PROFILE-1", customer: "CUSTOMER-1", grand_total: 25, items: [{ item_code: "A", qty: 1 }] }, synced: false, timestamp: Date.now() };
+const row = { id: 1, offline_id: "OFFLINE-1", data: { offline_id: "OFFLINE-1", pos_profile: "PROFILE-1", customer: "CUSTOMER-1", grand_total: 25, items: [{ item_code: "A", qty: 1 }] }, synced: false, retry_count: 0, timestamp: Date.now() };
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -60,7 +60,7 @@ describe("offline invoice sync deduplication", () => {
 		expect(result.failed).toBe(1);
 		expect(state.rows[0].synced).toBe(false);
 		const confirmation = api.call.mock.calls.find(([method]) => method.endsWith("check_offline_invoice_synced"));
-		expect(confirmation[1]).toMatchObject({ pos_profile: "PROFILE-1", customer: "CUSTOMER-1", grand_total: 25 });
+		expect(confirmation[1].invoice).toMatchObject(row.data);
 	});
 
 	it("clears a duplicate exactly once when the server confirms the offline_id", async () => {
@@ -145,5 +145,30 @@ describe("offline invoice sync deduplication", () => {
 		const second = await secondPending;
 		expect(second.success).toBe(0);
 		vi.useRealTimers();
+	});
+});
+
+describe("identity conflicts", () => {
+	it("keeps a conflicting sale for attention and continues to the next sale", async () => {
+		state.rows.push({ ...structuredClone(row), id: 2, offline_id: "OFFLINE-2", data: { ...row.data, offline_id: "OFFLINE-2" } });
+		api.call.mockImplementation(async (method, args) => {
+			if (method.endsWith("check_offline_invoice_synced")) return args.offline_id === "OFFLINE-1"
+				? { synced: false, reason: "identity_conflict" }
+				: { synced: false };
+			return { name: "INV-2" };
+		});
+		const result = await syncOfflineInvoices();
+		expect(result).toMatchObject({ success: 1, failed: 1 });
+		expect(state.rows[0]).toMatchObject({ synced: false, needs_attention: true, retry_count: 0 });
+		expect(state.rows[1]).toMatchObject({ synced: true, server_invoice: "INV-2" });
+		expect(api.call.mock.calls.filter(([method]) => method.endsWith("submit_invoice"))).toHaveLength(1);
+		await syncOfflineInvoices();
+		expect(state.rows[0].retry_count).toBe(0);
+	});
+
+	it("sends complete sale identity with each confirmation", async () => {
+		await syncOfflineInvoices();
+		const args = api.call.mock.calls.find(([method]) => method.endsWith("check_offline_invoice_synced"))[1];
+		expect(args.invoice).toMatchObject(row.data);
 	});
 });

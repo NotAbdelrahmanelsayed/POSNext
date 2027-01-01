@@ -188,7 +188,7 @@ export const checkOfflineIdSynced = async (offlineId, invoiceData = {}) => {
 			offline_id: offlineId,
 			pos_profile: invoiceData.pos_profile,
 			customer: invoiceData.customer,
-			grand_total: invoiceData.grand_total,
+			invoice: invoiceData,
 		});
 		return response || { synced: false };
 	} catch (error) {
@@ -392,6 +392,9 @@ const syncInvoiceToServer = async (invoice, retryCount = 0) => {
 	// Pre-sync deduplication check
 	if (offlineId) {
 		const syncStatus = await checkOfflineIdSynced(offlineId, invoice.data);
+		if (syncStatus.reason === "identity_conflict") {
+			throw new Error("OFFLINE_IDENTITY_CONFLICT");
+		}
 		if (syncStatus.synced) {
 			await markInvoiceSynced(invoice.id, syncStatus.sales_invoice, offlineId);
 			log.debug("Invoice already synced, skipping", {
@@ -454,7 +457,7 @@ export const syncOfflineInvoices = async () => {
 
 	return await syncMutex.withLock(async () => {
 		const runSync = async () => {
-		const pendingInvoices = await getOfflineInvoices();
+		const pendingInvoices = (await getOfflineInvoices()).filter((inv) => !inv.needs_attention);
 
 		if (!pendingInvoices.length) {
 			return { success: 0, failed: 0, skipped: 0, errors: [] };
@@ -475,6 +478,18 @@ export const syncOfflineInvoices = async () => {
 				}
 			} catch (error) {
 				log.error("Failed to sync invoice", { id: invoice.id, error });
+
+				const errorText = [error?.message, error?.exc, error?.title, error?._server_messages].filter(Boolean).join(" ");
+				if (errorText.includes("OFFLINE_IDENTITY_CONFLICT")) {
+					await db.invoice_queue.update(invoice.id, {
+						needs_attention: true,
+						sync_failed: true,
+						error: "OFFLINE_IDENTITY_CONFLICT",
+					});
+					result.errors.push({ invoiceId: invoice.id, offlineId: invoice.offline_id, error });
+					result.failed++;
+					continue;
+				}
 
 				// Check for duplicate error from server
 				const { isDuplicate, invoiceName } = checkDuplicateError(error);

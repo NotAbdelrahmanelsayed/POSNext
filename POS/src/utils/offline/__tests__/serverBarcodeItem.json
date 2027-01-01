@@ -1,0 +1,35 @@
+{
+  "item_code": "_Test Extra Item 1",
+  "item_name": "_Test Extra Item 1",
+  "description": null,
+  "stock_uom": "_Test UOM",
+  "sales_uom": null,
+  "image": null,
+  "is_stock_item": 1,
+  "has_batch_no": 0,
+  "has_serial_no": 0,
+  "item_group": "All Item Groups",
+  "brand": null,
+  "has_variants": 0,
+  "variant_of": null,
+  "disabled": 0,
+  "valuation_rate": 0.0,
+  "barcode": "BA018",
+  "barcode_uoms": null,
+  "item_barcode": [
+    {
+      "barcode": "BA018",
+      "uom": null
+    }
+  ],
+  "rate": 0.0,
+  "uom": "_Test UOM",
+  "price_list_rate": 0.0,
+  "price_uom": "_Test UOM",
+  "conversion_factor": 1,
+  "price_list_rate_price_uom": 0.0,
+  "actual_qty": 0,
+  "warehouse": "Main branch - المحل - RTS",
+  "item_uoms": [],
+  "uom_prices": {}
+}

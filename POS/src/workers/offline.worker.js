@@ -18,6 +18,7 @@
  */
 
 import { logger } from "../utils/logger";
+import { getCachedBarcodeMappings } from "../utils/offline/barcodeLookup";
 import { generateOfflineId } from "../utils/offline/uuid";
 import { clampSerializedStock } from "../utils/stockQuantities";
 
@@ -224,23 +225,7 @@ function recordMetric(operation, duration, isError = false) {
  * @returns {Array<string>} Normalized barcode array
  */
 function extractBarcodes(item) {
-	// Fast path: already normalized
-	if (Array.isArray(item.barcodes)) return item.barcodes;
-
-	// Single barcode
-	if (item.barcode) return [item.barcode];
-
-	// item_barcode field (various formats)
-	if (item.item_barcode) {
-		if (Array.isArray(item.item_barcode)) {
-			return item.item_barcode
-				.map((b) => (typeof b === "object" ? b.barcode : b))
-				.filter(Boolean);
-		}
-		return [item.item_barcode];
-	}
-
-	return [];
+	return getCachedBarcodeMappings(item).map(({ barcode }) => barcode);
 }
 
 /**
