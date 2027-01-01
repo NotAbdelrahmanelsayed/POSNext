@@ -62,7 +62,7 @@
   ============================================================================
 -->
 <template>
-	<div :class="['flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white', isPhoneLayout && quantityPadItem ? 'max-h-[calc(100dvh_-_var(--pos-footer-h,24px)_-_3.5rem)]' : '']">
+	<div :class="['flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white pb-[var(--pos-keyboard-inset,0px)]', isPhoneLayout && quantityPadItem ? 'max-h-[calc(100dvh_-_var(--pos-footer-h,24px)_-_3.5rem)]' : '']">
 		<!-- Header with Customer -->
 		<div class="shrink-0 px-2.5 py-2 border-b border-gray-200 bg-gray-50">
 			<!-- Inline Customer Search/Selection -->
@@ -1685,17 +1685,34 @@
 		<!-- Keep the phone keypad outside the item row and above the cart totals. -->
 		<div
 			v-if="isPhoneLayout && quantityPadItem"
-			class="shrink-0 border-t border-gray-200 bg-white px-2 py-2"
+			class="relative shrink-0 border-t border-gray-200 bg-white px-2 py-2"
 			@click.stop
 		>
 			<div class="mb-1.5 flex min-w-0 items-center justify-between gap-2 text-sm font-semibold">
 				<span class="min-w-0 truncate text-gray-800">{{ quantityPadItem.item_name }}</span>
 				<span class="shrink-0 text-gray-600">{{ __('Quantity') }}</span>
 			</div>
+			<input
+				ref="quantityPadInput"
+				data-testid="quantity-pad-input"
+				:value="quantityPadValue"
+				type="text"
+				:inputmode="quantityPadAllowsFraction ? 'decimal' : 'numeric'"
+				:readonly="!quantityPadNative"
+				:class="quantityPadNative
+					? 'mb-2 block min-h-11 w-full rounded-lg border border-gray-300 px-3 text-center text-lg font-semibold text-gray-900'
+					: 'pointer-events-none absolute h-px w-px opacity-0'"
+				:aria-label="__('Quantity')"
+				@input="onQuantityPadInput"
+				@blur="onQuantityPadBlur"
+			/>
 			<NumberPad
 				v-model="quantityPadValue"
 				:show-decimal="quantityPadAllowsFraction"
 				:show-fractions="quantityPadAllowsFraction"
+				show-keyboard
+				:collapsed="quantityPadNative"
+				@keyboard="toggleQuantityPadKeyboard"
 				@done="applyQuantityPad"
 			/>
 		</div>
@@ -1906,6 +1923,7 @@ import { useBootstrapStore } from "@/stores/bootstrap"
 import {
 	DEFAULT_CURRENCY,
 	formatCurrency as formatCurrencyUtil,
+	getPrecision,
 } from "@/utils/currency"
 import { toastSlot } from "@/composables/useToastSlot"
 import { useToast } from "@/composables/useToast"
@@ -1928,7 +1946,8 @@ const { showToast: toastVisible, hideToast } = useToast()
 import { createResource } from "frappe-ui"
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue"
 import { isDefaultCustomer } from "@/utils/defaultCustomer"
-import { uomMustBeWhole } from "@/utils/quantity"
+import { uomMustBeWhole, parseQuantity } from "@/utils/quantity"
+import { useKeyboardInset } from "@/utils/keyboardInset"
 import { formatSerialNumbers } from "@/utils/imei"
 import { manualDiscountError } from "@/utils/manualDiscount"
 import EditItemDialog from "./EditItemDialog.vue"
@@ -2339,14 +2358,47 @@ watch(
 // The unit's own rule decides whether the pad offers fractions.
 const quantityPadAllowsFraction = computed(() => !uomMustBeWhole(quantityPadItem.value));
 
+// The phone's own keyboard is an option next to the pad, never the default.
+const quantityPadNative = ref(false);
+const quantityPadInput = ref(null);
+useKeyboardInset(quantityPadNative);
+
+function toggleQuantityPadKeyboard() {
+	quantityPadNative.value = !quantityPadNative.value;
+	const input = quantityPadInput.value;
+	if (quantityPadNative.value) {
+		if (input) {
+			input.readOnly = false;
+			input.focus();
+			try {
+				input.select();
+			} catch (error) {
+				// select() can be missing in old webviews.
+			}
+		}
+	} else if (input) {
+		input.blur();
+	}
+}
+
+function onQuantityPadInput(event) {
+	quantityPadValue.value = parseQuantity(event.target.value, getPrecision().float);
+}
+
+function onQuantityPadBlur() {
+	quantityPadNative.value = false;
+}
+
 function openQuantityPad(item) {
 	if (item.is_resolved_barcode) return;
+	quantityPadNative.value = false;
 	quantityPadLineId.value = item._cart_line_id ?? null;
 	quantityPadValue.value = item.quantity;
 }
 
 function applyQuantityPad() {
 	const lineId = quantityPadLineId.value;
+	quantityPadNative.value = false;
 	quantityPadLineId.value = null;
 	if (lineId == null) return;
 	// The line may be gone by the time the value is confirmed.

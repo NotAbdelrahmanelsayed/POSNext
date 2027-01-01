@@ -204,10 +204,10 @@
 									type="number"
 									min="1"
 									:step="allowsFraction ? 'any' : '1'"
-									:inputmode="keypadOn ? 'none' : 'numeric'"
-									:readonly="keypadOn"
+									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
+									:readonly="keypadOn && !nativeKeyboard"
 									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-									@blur="validateQuantity"
+									@blur="onQuantityBlur"
 								/>
 							</div>
 							<button
@@ -228,7 +228,7 @@
 						>
 							{{ wholeNumberWarning }}
 						</p>
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -300,10 +300,10 @@
 									type="number"
 									min="1"
 									:step="allowsFraction ? 'any' : '1'"
-									:inputmode="keypadOn ? 'none' : 'numeric'"
-									:readonly="keypadOn"
+									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
+									:readonly="keypadOn && !nativeKeyboard"
 									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-									@blur="validateQuantity"
+									@blur="onQuantityBlur"
 								/>
 							</div>
 							<button
@@ -320,7 +320,7 @@
 						>
 							{{ wholeNumberWarning }}
 						</p>
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -365,10 +365,10 @@
 									type="number"
 									min="1"
 									:step="allowsFraction ? 'any' : '1'"
-									:inputmode="keypadOn ? 'none' : 'numeric'"
-									:readonly="keypadOn"
+									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
+									:readonly="keypadOn && !nativeKeyboard"
 									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-									@blur="validateQuantity"
+									@blur="onQuantityBlur"
 								/>
 							</div>
 							<button
@@ -385,7 +385,7 @@
 						>
 							{{ wholeNumberWarning }}
 						</p>
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -516,6 +516,7 @@ import { offlineState } from "@/utils/offline/offlineState";
 import { getCachedVariants, cacheItems } from "@/utils/offline/items";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
 import { parseQuantity, uomMustBeWhole } from "@/utils/quantity";
+import { useKeyboardInset } from "@/utils/keyboardInset";
 import { getPrecision } from "@/utils/currency";
 
 const props = defineProps({
@@ -593,6 +594,34 @@ function onKeypadDone() {
 function confirmFromFooter() {
 	validateQuantity();
 	confirm();
+}
+
+// The phone's own keyboard is an extra option next to the pad, never the
+// default. Tap handler focuses the input synchronously so Android opens it.
+const nativeKeyboard = ref(false);
+useKeyboardInset(nativeKeyboard);
+
+function toggleNativeKeyboard() {
+	nativeKeyboard.value = !nativeKeyboard.value;
+	const input = quantityInput.value;
+	if (nativeKeyboard.value) {
+		if (input) {
+			input.readOnly = false;
+			input.focus();
+			try {
+				input.select();
+			} catch (error) {
+				// select() can be missing in old webviews.
+			}
+		}
+	} else if (input) {
+		input.blur();
+	}
+}
+
+function onQuantityBlur() {
+	nativeKeyboard.value = false;
+	validateQuantity();
 }
 
 // Total shown on the phone confirm button (the body total box is hidden there).
@@ -987,8 +1016,8 @@ useDialogSubmit({
 	:global(.dialog-content:has(.pos-item-selection-dialog)) {
 		display: flex;
 		flex-direction: column;
-		height: 100dvh;
-		max-height: 100dvh;
+		height: calc(100dvh - var(--pos-keyboard-inset, 0px));
+		max-height: calc(100dvh - var(--pos-keyboard-inset, 0px));
 		margin: 0 !important;
 		border-radius: 0;
 	}
@@ -998,7 +1027,7 @@ useDialogSubmit({
 		flex-direction: column;
 		flex: 1 1 auto;
 		min-height: 0;
-		max-height: 100dvh;
+		max-height: calc(100dvh - var(--pos-keyboard-inset, 0px));
 		padding: 0.5rem 0.75rem 0;
 	}
 

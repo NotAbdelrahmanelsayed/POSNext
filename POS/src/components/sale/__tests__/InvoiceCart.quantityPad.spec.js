@@ -89,6 +89,23 @@ describe("InvoiceCart quantity pad fractions", () => {
 		expect(totals).toContain("50.00");
 	});
 
+	it("offers the phone keyboard and hides the pad digits", async () => {
+		wrapper = mountCart();
+		await flushPromises();
+		wrapper.vm.$.setupState.openQuantityPad(metreLine);
+		await wrapper.vm.$nextTick();
+
+		const toggle = wrapper.get('[data-testid="number-pad-keyboard"]');
+		expect(toggle.attributes("aria-label")).toBe("فتح لوحة المفاتيح");
+		const input = wrapper.get('[data-testid="quantity-pad-input"]');
+		expect(input.attributes("readonly")).toBeDefined();
+		await toggle.trigger("click");
+		expect(wrapper.find('[data-key="5"]').exists()).toBe(false);
+		expect(wrapper.get('[data-testid="quantity-pad-input"]').attributes("readonly")).toBeUndefined();
+		expect(wrapper.vm.$.setupState.quantityPadNative).toBe(true);
+		expect(input.attributes("inputmode")).toBe("decimal");
+	});
+
 	it("hides the fraction keys when the line's unit is sold by whole number", async () => {
 		wrapper = mountCart({
 			items: [{ ...metreLine, uom: "Nos", amount: 100, uom_whole_map: { Meter: 0, Nos: 1 } }],

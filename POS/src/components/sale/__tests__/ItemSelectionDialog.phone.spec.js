@@ -129,6 +129,26 @@ describe("item selection dialog on a phone with the pad on", () => {
 		}
 	});
 
+	it("opens the phone keyboard, hides the pad and comes back on blur", async () => {
+		const state = await open("simple", {
+			stock_uom: "Meter",
+			uom: "Meter",
+			uom_whole_map: { Nos: 1, Meter: 0 },
+		});
+		const toggle = wrapper.get('[data-testid="number-pad-keyboard"]');
+		expect(toggle.attributes("aria-label")).toBe("فتح لوحة المفاتيح");
+		const input = wrapper.get('input[type="number"]');
+		expect(input.attributes("readonly")).toBeDefined();
+		await toggle.trigger("click");
+		expect(wrapper.find('[data-key="5"]').exists()).toBe(false);
+		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(false);
+		expect(input.attributes("readonly")).toBeUndefined();
+		expect(input.attributes("inputmode")).toBe("decimal");
+		await input.trigger("blur");
+		expect(wrapper.find('[data-key="5"]').exists()).toBe(true);
+		expect(state.nativeKeyboard).toBe(false);
+	});
+
 	it("keeps fractions away and refuses one on a whole-number unit", async () => {
 		const state = await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
 		expect(wrapper.find('[data-testid="number-pad-fractions"]').exists()).toBe(false);

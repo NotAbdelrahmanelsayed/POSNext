@@ -1,7 +1,19 @@
 <template>
 	<div dir="ltr" data-testid="number-pad">
-		<output v-if="showValue" class="mb-2 flex min-h-12 items-center justify-center rounded bg-gray-50 px-3 py-2 text-center text-xl font-bold leading-7 text-gray-900" data-testid="number-pad-value">{{ text }}</output>
-		<div v-if="showFractions" class="mb-2 grid grid-cols-3 gap-2" data-testid="number-pad-fractions">
+		<button
+			v-if="showKeyboard"
+			type="button"
+			data-testid="number-pad-keyboard"
+			class="mb-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-gray-100 text-sm font-semibold text-gray-700 active:bg-gray-300 touch-manipulation select-none"
+			:aria-label="__(collapsed ? 'إغلاق لوحة المفاتيح' : 'فتح لوحة المفاتيح')"
+			@click="$emit('keyboard')"
+		>
+			<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7h18M3 12h18M3 17h10M17 15v4m2-2h-4" />
+			</svg>
+		</button>
+		<output v-if="showValue && !collapsed" class="mb-2 flex min-h-12 items-center justify-center rounded bg-gray-50 px-3 py-2 text-center text-xl font-bold leading-7 text-gray-900" data-testid="number-pad-value">{{ text }}</output>
+		<div v-if="showFractions && !collapsed" class="mb-2 grid grid-cols-3 gap-2" data-testid="number-pad-fractions">
 			<button
 				v-for="choice in fractions"
 				:key="choice.value"
@@ -11,13 +23,13 @@
 				@click="chooseFraction(choice.value)"
 			>{{ __(choice.label) }}</button>
 		</div>
-		<div class="grid grid-cols-3 gap-2">
+		<div v-if="!collapsed" class="grid grid-cols-3 gap-2">
 			<button v-for="key in digits" :key="key" type="button" :data-key="key" class="min-h-[48px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press(key)">{{ key }}</button>
 			<button v-if="showDecimal" type="button" data-key="." class="min-h-[48px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press('.')">.</button>
 			<button type="button" data-key="0" class="min-h-[48px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press('0')">0</button>
 			<button type="button" data-key="backspace" class="min-h-[48px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="backspace">⌫</button>
-			<button v-if="showDone" type="button" data-key="done" class="col-span-3 min-h-[48px] rounded-lg bg-blue-600 active:bg-blue-700 text-lg font-bold text-white touch-manipulation select-none" @click="confirm">تم</button>
 		</div>
+		<button v-if="showDone" type="button" data-key="done" class="mt-2 w-full min-h-[48px] rounded-lg bg-blue-600 active:bg-blue-700 text-lg font-bold text-white touch-manipulation select-none" @click="confirm">تم</button>
 	</div>
 </template>
 
@@ -32,8 +44,10 @@ const props = defineProps({
 	showValue: { type: Boolean, default: true },
 	showDone: { type: Boolean, default: true },
 	showFractions: { type: Boolean, default: false },
+	showKeyboard: { type: Boolean, default: false },
+	collapsed: { type: Boolean, default: false },
 });
-const emit = defineEmits(["update:modelValue", "done"]);
+const emit = defineEmits(["update:modelValue", "done", "keyboard"]);
 const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 const fractions = [
 	{ label: "Quarter", value: 0.25 },
