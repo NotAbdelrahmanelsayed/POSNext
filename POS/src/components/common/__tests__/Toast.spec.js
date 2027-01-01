@@ -193,6 +193,29 @@ describe("Toast gesture dismissal", () => {
 		expect(onClick).not.toHaveBeenCalled();
 	});
 
+	it("forgets a press that ended as a swipe so a keyboard click runs the new action", async () => {
+		const first = vi.fn();
+		const second = vi.fn();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("م1", { action: { label: "أول", onClick: first } });
+		await nextTick();
+		const actionButton = (label) => [...document.body.querySelectorAll("button")].find((button) => button.textContent.includes(label));
+		const action = actionButton("أول");
+		action.dispatchEvent(pointerEvent("pointerdown", { x: 10, y: 10 }));
+		action.dispatchEvent(pointerEvent("pointermove", { x: 10, y: -70 }));
+		action.dispatchEvent(pointerEvent("pointerup", { x: 10, y: -70 }));
+		await nextTick();
+		expect(toastEl()).toBeNull();
+
+		useToast().showSuccess("م2", { action: { label: "ثاني", onClick: second } });
+		await nextTick();
+		actionButton("ثاني").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
+		await nextTick();
+		expect(first).not.toHaveBeenCalled();
+		expect(second).toHaveBeenCalledOnce();
+		expect(toastEl()).toBeNull();
+	});
+
 	it("does not run the action of a message that replaced the pressed one", async () => {
 		const first = vi.fn();
 		const second = vi.fn();

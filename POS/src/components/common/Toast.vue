@@ -11,7 +11,7 @@
 					:style="swipeStyle"
 					@pointerdown="handlePointerDown"
 					@pointermove="onPointerMove"
-					@pointerup="onPointerUp"
+					@pointerup="handlePointerUp"
 					@pointercancel="handlePointerCancel"
 					:class="[
 					'pointer-events-auto rounded-lg shadow-xl flex touch-none select-none',
@@ -165,6 +165,7 @@ const isCompactSuccess = computed(() => isCompactPhoneToast(toastNotification.va
 const hideTitleOnPhone = computed(() => shouldHideToastTitle(toastNotification.value, true));
 
 let pressedMessageId = null;
+let pressStart = null;
 
 function currentMessageId() {
 	return toastNotification.value?.id ?? null;
@@ -172,7 +173,20 @@ function currentMessageId() {
 
 function handlePointerDown(event) {
 	pressedMessageId = currentMessageId();
+	pressStart = { x: event.clientX ?? 0, y: event.clientY ?? 0, id: event.pointerId ?? 1 };
 	swipePointerDown(event);
+}
+
+function handlePointerUp(event) {
+	const start = pressStart;
+	const swiped =
+		start !== null &&
+		start.id === (event.pointerId ?? 1) &&
+		Math.hypot((event.clientX ?? start.x) - start.x, (event.clientY ?? start.y) - start.y) > 6;
+	onPointerUp(event);
+	pressStart = null;
+	// A gesture that ends as a swipe no longer owns a click.
+	if (swiped) pressedMessageId = null;
 }
 
 // A press belongs to the message that was on screen at pointerdown. A click
@@ -183,11 +197,12 @@ function pressMatches() {
 
 function handlePointerCancel(event) {
 	pressedMessageId = null;
+	pressStart = null;
 	swipePointerCancel(event);
 }
 
-function handleActionClick() {
-	const allowed = pressMatches();
+function handleActionClick(event) {
+	const allowed = event?.detail === 0 || pressMatches();
 	pressedMessageId = null;
 	if (!allowed) return;
 	const action = toastNotification.value?.action;
@@ -200,8 +215,8 @@ function handleActionClick() {
 	}
 }
 
-function handleCloseClick() {
-	const allowed = pressMatches();
+function handleCloseClick(event) {
+	const allowed = event?.detail === 0 || pressMatches();
 	pressedMessageId = null;
 	if (!allowed) return;
 	hideToast();
