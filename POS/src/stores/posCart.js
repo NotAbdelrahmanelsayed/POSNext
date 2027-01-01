@@ -229,7 +229,8 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		if (
 			newQty > item.quantity &&
 			settingsStore.shouldEnforceStockValidation() &&
-			shouldValidateItemStock(item)
+			shouldValidateItemStock(item) &&
+			(item.actual_qty !== undefined || item.stock_qty !== undefined)
 		) {
 			const warehouse = item.warehouse;
 			const totalStockQty = getTotalStockQuantity(item, newQty, item.conversion_factor, warehouse);

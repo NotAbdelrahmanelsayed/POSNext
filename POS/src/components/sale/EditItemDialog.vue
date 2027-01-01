@@ -908,7 +908,7 @@ async function handleWarehouseChange() {
 			return;
 		}
 
-		if (availableStock === 0) {
+		if (availableStock === 0 && settingsStore.shouldEnforceStockValidation()) {
 			hasStock.value = false;
 			showError(
 				__('"{0}" is not available in warehouse "{1}". Please select another warehouse.', [
@@ -916,7 +916,7 @@ async function handleWarehouseChange() {
 					localWarehouse.value,
 				])
 			);
-		} else if (availableStock < localQuantity.value) {
+		} else if (availableStock < localQuantity.value && settingsStore.shouldEnforceStockValidation()) {
 			hasStock.value = false;
 			showWarning(
 				__('Only {0} units of "{1}" available in "{2}". Current quantity: {3}', [

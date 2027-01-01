@@ -9,6 +9,8 @@ vi.hoisted(() => {
 })
 vi.mock("frappe-ui", () => ({
 	FeatherIcon: { template: "<i />" },
+	Button: { template: '<button v-bind="$attrs"><slot /></button>' },
+	Dialog: { template: "<div><slot /></div>" },
 	createResource: () => ({ submit: vi.fn(), reload: vi.fn(), fetch: vi.fn(), data: null }),
 	call: vi.fn(async () => ({})),
 }))
@@ -22,13 +24,15 @@ vi.mock("@/utils/offline/workerClient", () => ({
 }))
 
 import MobileCartSheet from "../MobileCartSheet.vue"
+import EditItemDialog from "../EditItemDialog.vue"
 import ToastSlot from "@/components/common/ToastSlot.vue"
 import { call } from "frappe-ui"
-import { getLastEditableCartItem } from "@/utils/cartShortcuts"
 
 const { default: InvoiceCart } = await import("../InvoiceCart.vue")
+const { default: POSSale } = await import("@/pages/POSSale.vue")
 const { usePOSCartStore } = await import("@/stores/posCart")
 const { usePOSSettingsStore } = await import("@/stores/posSettings")
+const { usePOSUIStore } = await import("@/stores/posUI")
 
 const line = (overrides = {}) => ({
 	item_code: "ITEM-1",
@@ -411,10 +415,82 @@ describe("InvoiceCart inline discounts and Undo", () => {
 })
 
 describe("cart line identity", () => {
-	it("Alt+Q targets the last of two repeated cart lines", () => {
-		const first = line({ rate: 100 })
-		const last = line({ rate: 10 })
-		expect(getLastEditableCartItem([first, last])).toBe(last)
+	it("allows quantity increases when destination stock is unknown but blocks known zero", async () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 0 }
+		cart.addItem(line({ quantity: 1, actual_qty: 8, stock_qty: 8, is_stock_item: 1, warehouse: "A" }), 1)
+		const item = cart.invoiceItems[0]
+		call.mockResolvedValueOnce({})
+		expect(await cart.updateItemDetails("ITEM-1", { warehouse: "B" }, "Nos", item._cart_line_id)).toBe(true)
+		expect(item.actual_qty).toBeUndefined()
+		cart.updateItemQuantity("ITEM-1", 2, "Nos", item._cart_line_id)
+		expect(item.quantity).toBe(2)
+
+		setActivePinia(createPinia())
+		const zeroCart = usePOSCartStore()
+		const zeroSettings = usePOSSettingsStore()
+		zeroSettings.settings = { enabled: 1, allow_negative_stock: 0 }
+		zeroCart.addItem(line({ quantity: 1, actual_qty: 0, stock_qty: 0, is_stock_item: 1, warehouse: "B" }), 1)
+		const zeroItem = zeroCart.invoiceItems[0]
+		zeroCart.updateItemQuantity("ITEM-1", 2, "Nos", zeroItem._cart_line_id)
+		expect(zeroItem.quantity).toBe(1)
+	})
+
+	it("Alt+Q edits the second repeated line by line identity", async () => {
+		const { cart } = await mountCart([
+			line({ quantity: 1, rate: 100, price_list_rate: 100 }),
+			line({ quantity: 1, rate: 10, price_list_rate: 10 }),
+		])
+		const [first, second] = cart.invoiceItems
+		first.rate = first.price_list_rate = 100
+		second.rate = second.price_list_rate = 10
+		const ui = usePOSUIStore()
+		ui.isLoading = true
+		const page = mount(POSSale, {
+			global: {
+				mocks: { __: globalThis.__ },
+				stubs: {
+					"*": true,
+					ShiftOpeningDialog: true,
+					ShiftClosingDialog: true,
+					POSHeader: true,
+					InstallAppBadge: true,
+				},
+			},
+		})
+		window.dispatchEvent(new KeyboardEvent("keydown", { key: "q", code: "KeyQ", altKey: true, bubbles: true }))
+		await flushPromises()
+		const selected = cart.pendingItem
+		expect(selected._cart_line_id).toBe(second._cart_line_id)
+		await cart.updateItemDetails("ITEM-1", { rate: 12, price_list_rate: 12 }, "Nos", selected._cart_line_id)
+		expect(second.rate).toBe(12)
+		expect(first.rate).toBe(100)
+		page.unmount()
+	})
+
+	it.each([0, 1])("allows a zero-stock warehouse when allow_negative_stock is %s", async (allowNegative) => {
+		setActivePinia(createPinia())
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: allowNegative }
+		call.mockResolvedValueOnce({ actual_qty: 0 })
+		const wrapper = mount(EditItemDialog, {
+			props: { modelValue: true, item: line({ quantity: 1, is_stock_item: 1, warehouse: "A" }), warehouses: [{ name: "A" }, { name: "B" }] },
+			global: {
+				mocks: { __: globalThis.__ },
+				stubs: {
+					Teleport: true,
+					Button: { template: '<button v-bind="$attrs"><slot /></button>' },
+				},
+			},
+		})
+		const warehouseSelect = wrapper.findAllComponents({ name: "SelectInput" })[1]
+		await warehouseSelect.find("button").trigger("click")
+		await wrapper.find('[role="option"]:nth-child(2)').trigger("click")
+		await flushPromises()
+		expect(wrapper.get('button[variant="solid"]').element.disabled).toBe(allowNegative === 0)
+		wrapper.unmount()
 	})
 
 	it("keeps phone edit, quantity changes, and removal on the selected repeated line", async () => {
