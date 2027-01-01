@@ -178,11 +178,61 @@ describe("item selection dialog on a phone with the pad on", () => {
 		state.quantity = 0.5;
 		await wrapper.vm.$nextTick();
 		await footerConfirm().trigger("click");
-		expect(state.quantity).toBe(1);
+		// The seller's typed value stays on screen and nothing is emitted.
+		expect(state.quantity).toBe(0.5);
 		expect(wrapper.get('[data-testid="whole-number-warning"]').text()).toBe(
 			"This item is sold in whole numbers only",
 		);
-		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 1 });
+		expect(wrapper.emitted("option-selected")).toBeUndefined();
+	});
+
+	it("does not remember a fraction from another item", async () => {
+		const metre = { stock_uom: "Meter", uom: "Meter", uom_whole_map: { Nos: 1, Meter: 0 } };
+		const metreState = await open("simple", metre);
+		metreState.quantity = 0.5;
+		await wrapper.vm.$nextTick();
+		await footerConfirm().trigger("click");
+		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 0.5 });
+
+		// Reopen for a whole-number item and type the same fraction.
+		wrapper.unmount();
+		const whole = { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } };
+		const state = await open("simple", whole);
+		state.quantity = 0.5;
+		await wrapper.vm.$nextTick();
+		await footerConfirm().trigger("click");
+		expect(wrapper.emitted("option-selected")).toBeUndefined();
+		expect(state.quantity).toBe(0.5);
+		expect(wrapper.get('[data-testid="whole-number-warning"]').text()).toBe(
+			"This item is sold in whole numbers only",
+		);
+
+		// Correcting to a whole number emits it once and clears the warning.
+		state.quantity = 2;
+		await wrapper.vm.$nextTick();
+		expect(wrapper.find('[data-testid="whole-number-warning"]').exists()).toBe(false);
+		await footerConfirm().trigger("click");
+		const emitted = wrapper.emitted("option-selected");
+		expect(emitted).toHaveLength(1);
+		expect(emitted[0][0]).toMatchObject({ quantity: 2 });
+	});
+
+	it("refuses the confirm after the unit changes to a whole unit", async () => {
+		const state = await open("uom", {
+			stock_uom: "Meter",
+			uom: "Meter",
+			item_uoms: [{ uom: "Nos", conversion_factor: 1 }],
+			uom_whole_map: { Nos: 1, Meter: 0 },
+		});
+		state.quantity = 0.5;
+		await wrapper.vm.$nextTick();
+		state.selectOption(state.options.find((option) => option.uom === "Nos"));
+		await wrapper.vm.$nextTick();
+		await footerConfirm().trigger("click");
+		expect(wrapper.emitted("option-selected")).toBeUndefined();
+		expect(wrapper.get('[data-testid="whole-number-warning"]').text()).toBe(
+			"This item is sold in whole numbers only",
+		);
 	});
 
 	it("keeps the footer confirm disabled without a selected option", async () => {
@@ -192,16 +242,15 @@ describe("item selection dialog on a phone with the pad on", () => {
 		expect(footerConfirm().attributes("disabled")).toBeDefined();
 	});
 
-	it("validates then confirms once from the footer in every padded mode", async () => {
+	it("never turns an empty quantity into one on confirm in any padded mode", async () => {
 		for (const mode of ["uom", "simple", "cart-edit"]) {
 			const state = await open(mode);
 			state.quantity = 0;
 			await wrapper.vm.$nextTick();
 			await footerConfirm().trigger("click");
-			const emitted = wrapper.emitted("option-selected");
-			expect(emitted).toHaveLength(1);
-			expect(emitted[0][0]).toMatchObject({ quantity: 1 });
+			expect(wrapper.emitted("option-selected")).toBeUndefined();
 			expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+			expect(wrapper.find('[data-testid="whole-number-warning"]').exists()).toBe(false);
 			wrapper.unmount();
 			wrapper = undefined;
 		}

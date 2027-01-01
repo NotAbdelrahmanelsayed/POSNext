@@ -1706,6 +1706,13 @@
 				@input="onQuantityPadInput"
 				@blur="onQuantityPadBlur"
 			/>
+			<p
+				v-if="quantityPadWarning"
+				data-testid="quantity-pad-warning"
+				class="mb-2 rounded-lg bg-orange-50 p-2 text-xs font-medium text-orange-700"
+			>
+				{{ quantityPadWarning }}
+			</p>
 			<NumberPad
 				v-model="quantityPadValue"
 				:show-decimal="quantityPadAllowsFraction"
@@ -2344,6 +2351,7 @@ function undoIdentity() {
 
 const quantityPadLineId = ref(null);
 const quantityPadValue = ref(1);
+const quantityPadWarning = ref("");
 // What the seller typed stays as typed: a parsed number would eat the "0." or
 // the second decimal the seller is in the middle of entering.
 const quantityPadDraft = ref("");
@@ -2370,6 +2378,23 @@ watch(quantityPadValue, (value) => {
 
 // The unit's own rule decides whether the pad offers fractions.
 const quantityPadAllowsFraction = computed(() => !uomMustBeWhole(quantityPadItem.value));
+
+// A fraction on a whole unit keeps the pad open with its message, not closed.
+watch(
+	[quantityPadValue, quantityPadDraft, quantityPadAllowsFraction],
+	() => {
+		if (!quantityPadWarning.value) return;
+		const typed = quantityPadNative.value ? quantityPadDraft.value : quantityPadValue.value;
+		const value = parseQuantity(typed, getPrecision().float);
+		if (
+			Number.isFinite(value) &&
+			value > 0 &&
+			(quantityPadAllowsFraction.value || Number.isInteger(value))
+		) {
+			quantityPadWarning.value = "";
+		}
+	},
+);
 
 // The phone's own keyboard is an option next to the pad, never the default.
 const quantityPadNative = ref(false);
@@ -2408,6 +2433,7 @@ function onQuantityPadBlur() {
 function openQuantityPad(item) {
 	if (item.is_resolved_barcode) return;
 	quantityPadNative.value = false;
+	quantityPadWarning.value = "";
 	quantityPadLineId.value = item._cart_line_id ?? null;
 	quantityPadValue.value = item.quantity;
 	quantityPadDraft.value = normaliseQuantityText(item.quantity);
@@ -2419,16 +2445,28 @@ function applyQuantityPad() {
 	// With the phone's keyboard on, the text in that input is the value.
 	const typed = quantityPadNative.value ? quantityPadDraft.value : quantityPadValue.value;
 	const value = parseQuantity(typed, getPrecision().float);
-	quantityPadNative.value = false;
-	quantityPadLineId.value = null;
-	if (lineId == null) return;
+	if (lineId == null) {
+		quantityPadNative.value = false;
+		return;
+	}
 	// The line may be gone by the time the value is confirmed.
 	const item = props.items.find((row) => row._cart_line_id === lineId);
-	if (!item) return;
+	if (!item) {
+		quantityPadNative.value = false;
+		quantityPadLineId.value = null;
+		return;
+	}
+	// A unit sold by whole number refuses the fraction and stays open on the
+	// message so the seller can correct it, instead of closing silently.
+	if (Number.isFinite(value) && value > 0 && !allowsFraction && !Number.isInteger(value)) {
+		quantityPadWarning.value = __("This item is sold in whole numbers only");
+		return;
+	}
+	quantityPadNative.value = false;
+	quantityPadLineId.value = null;
+	quantityPadWarning.value = "";
 	// An empty field or a zero is a slip, never a quantity to send.
 	if (!Number.isFinite(value) || value <= 0) return;
-	// A unit sold by whole number refuses the fraction instead of rounding it.
-	if (!allowsFraction && !Number.isInteger(value)) return;
 	updateQuantity(item, value);
 }
 watch(() => props.cartVisible, (visible) => {

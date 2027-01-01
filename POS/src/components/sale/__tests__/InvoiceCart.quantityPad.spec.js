@@ -173,6 +173,34 @@ describe("InvoiceCart quantity pad with the phone keyboard open", () => {
 		expect(wrapper.find('[data-testid="quantity-pad-input"]').exists()).toBe(false);
 	});
 
+	it("keeps the pad open with a message for a fraction on a whole unit", async () => {
+		const wholeLine = { ...metreLine, uom: "Nos", amount: 100, uom_whole_map: { Meter: 0, Nos: 1 } };
+		wrapper = mountCart({ items: [wholeLine] });
+		await flushPromises();
+		wrapper.vm.$.setupState.openQuantityPad(wholeLine);
+		await wrapper.vm.$nextTick();
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		await wrapper.get('[data-testid="quantity-pad-input"]').setValue("0.5");
+		await wrapper.get('[data-key="done"]').trigger("click");
+
+		expect(wrapper.emitted("update-quantity")).toBeUndefined();
+		expect(wrapper.vm.$.setupState.quantityPadLineId).toBe("line-metre");
+		expect(wrapper.get('[data-testid="quantity-pad-warning"]').text()).toBe(
+			"This item is sold in whole numbers only",
+		);
+
+		// A corrected whole number clears the message and closes the pad.
+		await wrapper.get('[data-testid="quantity-pad-input"]').setValue("2");
+		expect(wrapper.find('[data-testid="quantity-pad-warning"]').exists()).toBe(false);
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity").at(-1)).toEqual([
+			"FABRIC-1",
+			2,
+			"Nos",
+			"line-metre",
+		]);
+	});
+
 	it("never sends zero or a whole-unit fraction", async () => {
 		for (const typed of ["", "0"]) {
 			wrapper = mountCart();

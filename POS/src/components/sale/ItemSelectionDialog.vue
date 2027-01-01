@@ -587,12 +587,16 @@ const bodyScrollClasses = computed(() =>
 );
 
 function onKeypadDone() {
-	validateQuantity();
-	confirm();
+	submitQuantity();
 }
 
 function confirmFromFooter() {
-	validateQuantity();
+	submitQuantity();
+}
+
+// Every confirm path (footer, pad «تم», Enter) stops on an invalid quantity.
+function submitQuantity() {
+	if (!validateQuantity()) return;
 	confirm();
 }
 
@@ -701,26 +705,45 @@ const stockWarning = computed(() => {
  * Validates quantity input ensuring it's a valid positive integer
  */
 const wholeNumberWarning = ref("");
-let lastWholeQuantity = 1;
 
+function isValidQuantity(value) {
+	return Number.isFinite(value) && value > 0 && (allowsFraction.value || Number.isInteger(value));
+}
+
+/**
+ * True when the current quantity may be confirmed. A fraction on a whole unit
+ * keeps the seller's typed value on screen and only raises the warning.
+ */
 function validateQuantity() {
 	const value = parseQuantity(quantity.value, getPrecision().float);
-	// Never round a fraction away silently on a unit sold by whole number.
-	if (!allowsFraction.value && Number.isFinite(value) && !Number.isInteger(value) && value > 0) {
-		quantity.value = lastWholeQuantity;
+	if (!Number.isFinite(value) || value <= 0) return false;
+	if (!allowsFraction.value && !Number.isInteger(value)) {
 		wholeNumberWarning.value = __("This item is sold in whole numbers only");
-		return;
-	}
-	// A unit that allows fractions keeps any value above zero (0.25 stays 0.25).
-	const minimum = allowsFraction.value ? 0 : 1;
-	if (!Number.isFinite(value) || value <= minimum) {
-		quantity.value = 1;
-		return;
+		return false;
 	}
 	wholeNumberWarning.value = "";
-	lastWholeQuantity = value;
 	quantity.value = value;
+	return true;
 }
+
+// The warning disappears as soon as the value is usable again.
+watch(quantity, (typed) => {
+	const value = parseQuantity(typed, getPrecision().float);
+	if (wholeNumberWarning.value && isValidQuantity(value)) wholeNumberWarning.value = "";
+});
+
+// A unit that allows fractions has no whole-number warning to show.
+watch(allowsFraction, (allow) => {
+	if (allow) wholeNumberWarning.value = "";
+});
+
+// A freshly opened dialog starts without a warning from the previous item.
+watch(
+	() => props.modelValue,
+	(open) => {
+		if (open) wholeNumberWarning.value = "";
+	},
+);
 
 // Quantity counter functions
 function incrementQuantity() {
@@ -1015,7 +1038,7 @@ function formatCurrency(amount) {
 
 useDialogSubmit({
 	isOpen,
-	onSubmit: confirm,
+	onSubmit: submitQuantity,
 	canSubmit: () => !!selectedOption.value,
 });
 </script>
