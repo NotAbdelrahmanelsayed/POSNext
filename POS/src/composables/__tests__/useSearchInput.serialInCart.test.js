@@ -129,10 +129,10 @@ describe("useSearchInput — Enter routing", () => {
 	beforeEach(() => { globalThis.__ = (str) => str; });
 
 	it.each([
-		{ label: "visible result with scanner off", query: "widget", scanner: false, result: true },
+		{ label: "visible result with scanner off", query: "blue widget", scanner: false, result: true },
 		{ label: "exact barcode with scanner off", query: "123456789012", scanner: false, result: false },
 		{ label: "unknown barcode with scanner off", query: "999999999999", scanner: false, result: false },
-		{ label: "visible result with scanner on", query: "widget", scanner: true, result: true },
+		{ label: "visible result with scanner on", query: "blue widget", scanner: true, result: true },
 		{ label: "exact barcode with scanner on", query: "123456789012", scanner: true, result: false },
 		{ label: "unknown barcode with scanner on", query: "999999999999", scanner: true, result: false },
 	])("handles Enter on $label", async ({ query, scanner, result }) => {
