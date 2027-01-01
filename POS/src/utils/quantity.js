@@ -13,12 +13,16 @@ export function normaliseQuantityText(raw) {
  * precision. Returns NaN when the text is not a usable number.
  */
 export function parseQuantity(raw, precision = 3) {
-	const text = normaliseQuantityText(raw).trim();
-	if (!text || text === "." || text === "-") return NaN;
-	const value = Number(text);
-	if (!Number.isFinite(value)) return NaN;
 	const factor = 10 ** precision;
-	return Math.round(value * factor) / factor;
+	const round = (value) => Math.round(value * factor) / factor;
+	// A real number is already a number: keep very small ones readable instead
+	// of judging their printed text ("1e-7").
+	if (typeof raw === "number") return Number.isFinite(raw) ? round(raw) : NaN;
+	const text = normaliseQuantityText(raw).trim();
+	// Only plain decimal text is a quantity: no exponent ("12E2"), no hex
+	// ("0x10"), no second point ("1.2.3").
+	if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return NaN;
+	return round(Number(text));
 }
 
 /**
@@ -39,7 +43,7 @@ export function limitQuantityText(raw, precision = 3) {
  */
 export function applyFraction(current, fraction, precision = 3, untouched = false) {
 	if (untouched) return parseQuantity(String(fraction), precision);
-	const value = Number(normaliseQuantityText(current));
+	const value = parseQuantity(current, precision);
 	const base = Number.isFinite(value) ? Math.floor(value) : 0;
 	return parseQuantity(String(base + fraction), precision);
 }

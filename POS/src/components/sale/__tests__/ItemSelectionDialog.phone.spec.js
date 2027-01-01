@@ -624,6 +624,15 @@ describe("item selection dialog typed quantity through real input events", () =>
 		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 2.5 });
 	});
 
+	it("warns instead of emitting for scanner text", async () => {
+		await typeOnField("12E2");
+		await footerConfirm().trigger("click");
+		expect(wrapper.emitted("option-selected")).toBeUndefined();
+		expect(wrapper.get('[data-testid="whole-number-warning"]').text()).toBe(
+			"Enter a quantity greater than zero",
+		);
+	});
+
 	it("warns instead of emitting for letters or an empty field", async () => {
 		for (const text of ["abc", ""]) {
 			await typeOnField(text);

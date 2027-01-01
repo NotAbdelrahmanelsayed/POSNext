@@ -22,6 +22,19 @@ describe("quantity text helpers", () => {
 		expect(parseQuantity("1.2349", 2)).toBe(1.23);
 	});
 
+	it("refuses scanner and exponent text but keeps plain decimals", () => {
+		for (const raw of ["12E2", "0x10", "1e3", "Infinity", "1.2.3"]) {
+			expect(Number.isNaN(parseQuantity(raw, 3))).toBe(true);
+		}
+		expect(parseQuantity("2.", 3)).toBe(2);
+		expect(parseQuantity(".5", 3)).toBe(0.5);
+		expect(parseQuantity("0.5", 3)).toBe(0.5);
+		expect(parseQuantity("-2", 3)).toBe(-2);
+		expect(parseQuantity("٢٫٥", 3)).toBe(2.5);
+		// A real number is not re-read from its printed text: 1e-7 survives.
+		expect(parseQuantity(1e-7, 7)).toBe(1e-7);
+	});
+
 	it("returns NaN for unfinished or useless text", () => {
 		expect(Number.isNaN(parseQuantity("."))).toBe(true);
 		expect(Number.isNaN(parseQuantity(""))).toBe(true);

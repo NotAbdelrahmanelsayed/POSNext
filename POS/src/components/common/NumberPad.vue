@@ -71,7 +71,7 @@ let fresh = true;
 let lastEmittedValue;
 
 watch(() => props.modelValue, (value) => {
-	const numeric = Number(value);
+	const numeric = parseQuantity(value, getPrecision().float);
 	if (lastEmittedValue !== undefined && numeric === lastEmittedValue) {
 		lastEmittedValue = undefined;
 		return;

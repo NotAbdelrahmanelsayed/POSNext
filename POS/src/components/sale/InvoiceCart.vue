@@ -3060,10 +3060,10 @@ function updateQuantity(item, value) {
 	// Prevent editing resolved barcode items
 	if (item.is_resolved_barcode) return
 
-	const qty = Number.parseFloat(value)
+	const qty = parseQuantity(value, getPrecision().float)
 
 	// If the input isn't a valid number (e.g., user cleared the field), do nothing
-	if (isNaN(qty)) return
+	if (!Number.isFinite(qty)) return
 
 	// If quantity is zero or negative, remove the item from the cart
 	if (qty <= 0) return removeWithUndo(item)

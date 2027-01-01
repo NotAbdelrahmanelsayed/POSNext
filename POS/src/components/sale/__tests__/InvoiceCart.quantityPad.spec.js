@@ -225,6 +225,23 @@ describe("InvoiceCart quantity pad with the phone keyboard open", () => {
 		}
 	});
 
+	it("warns on scanner text and leaves the line untouched", async () => {
+		wrapper = mountCart();
+		await flushPromises();
+		wrapper.vm.$.setupState.openQuantityPad(metreLine);
+		await wrapper.vm.$nextTick();
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		await wrapper.get('[data-testid="quantity-pad-input"]').setValue("12E2");
+		await wrapper.get('[data-key="done"]').trigger("click");
+
+		expect(wrapper.emitted("update-quantity")).toBeUndefined();
+		expect(wrapper.vm.$.setupState.quantityPadLineId).toBe("line-metre");
+		expect(wrapper.get('[data-testid="quantity-pad-warning"]').text()).toBe(
+			"Enter a quantity greater than zero",
+		);
+		expect(wrapper.props("items")[0].quantity).toBe(2);
+	});
+
 	it("never sends zero or a whole-unit fraction", async () => {
 		for (const typed of ["", "0"]) {
 			wrapper = mountCart();
