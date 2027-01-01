@@ -62,7 +62,7 @@
   ============================================================================
 -->
 <template>
-	<div :class="['flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white pb-[var(--pos-keyboard-inset,0px)]', isPhoneLayout && quantityPadItem ? 'max-h-[calc(100dvh_-_var(--pos-footer-h,24px)_-_3.5rem)]' : '']">
+	<div :class="['relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white pb-[var(--pos-keyboard-inset,0px)]', isPhoneLayout && quantityPadItem ? 'max-h-[calc(100dvh_-_var(--pos-footer-h,24px)_-_3.5rem)]' : '']">
 		<!-- Header with Customer -->
 		<div class="shrink-0 px-2.5 py-2 border-b border-gray-200 bg-gray-50">
 			<!-- Inline Customer Search/Selection -->
@@ -1682,10 +1682,11 @@
 			</div>
 		</div>
 
-		<!-- Keep the phone keypad outside the item row and above the cart totals. -->
+		<!-- Keep the phone keypad outside the item row: a sheet over the cart bottom. -->
 		<div
 			v-if="isPhoneLayout && quantityPadItem"
-			class="relative shrink-0 border-t border-gray-200 bg-white px-2 py-2"
+			class="absolute inset-x-0 z-20 max-h-full overflow-y-auto border-t border-gray-200 bg-white px-2 py-2 shadow-lg"
+			:style="{ bottom: 'var(--pos-keyboard-inset, 0px)', maxHeight: 'calc(100% - var(--pos-keyboard-inset, 0px))' }"
 			@click.stop
 		>
 			<div class="mb-1.5 flex min-w-0 items-center justify-between gap-2 text-sm font-semibold">
