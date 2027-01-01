@@ -2466,11 +2466,14 @@ function applyQuantityPad() {
 		quantityPadWarning.value = __("This item is sold in whole numbers only");
 		return;
 	}
+	// An empty field or a zero is a slip: keep the pad open and say why.
+	if (!Number.isFinite(value) || value <= 0) {
+		quantityPadWarning.value = __("Enter a quantity greater than zero");
+		return;
+	}
 	quantityPadNative.value = false;
 	quantityPadLineId.value = null;
 	quantityPadWarning.value = "";
-	// An empty field or a zero is a slip, never a quantity to send.
-	if (!Number.isFinite(value) || value <= 0) return;
 	updateQuantity(item, value);
 }
 watch(() => props.cartVisible, (visible) => {

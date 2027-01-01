@@ -297,10 +297,35 @@ describe("item selection dialog on a phone with the pad on", () => {
 			await footerConfirm().trigger("click");
 			expect(wrapper.emitted("option-selected")).toBeUndefined();
 			expect(wrapper.emitted("update:modelValue")).toBeUndefined();
-			expect(wrapper.find('[data-testid="whole-number-warning"]').exists()).toBe(false);
 			wrapper.unmount();
 			wrapper = undefined;
 		}
+	});
+
+	it("warns on a confirm with an empty quantity instead of a dead button", async () => {
+		await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
+		await typeQuantity("");
+		await footerConfirm().trigger("click");
+		expect(wrapper.emitted("option-selected")).toBeUndefined();
+		expect(wrapper.get('[data-testid="whole-number-warning"]').text()).toBe(
+			"Enter a quantity greater than zero",
+		);
+	});
+
+	it("clears the empty-quantity warning once the value is valid", async () => {
+		await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
+		await typeQuantity("");
+		await footerConfirm().trigger("click");
+		expect(wrapper.find('[data-testid="whole-number-warning"]').exists()).toBe(true);
+		await typeQuantity("3");
+		expect(wrapper.find('[data-testid="whole-number-warning"]').exists()).toBe(false);
+	});
+
+	it("shows no warning when the field is left empty on blur alone", async () => {
+		await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
+		await typeQuantity("");
+		await wrapper.get('input[type="number"]').trigger("blur");
+		expect(wrapper.find('[data-testid="whole-number-warning"]').exists()).toBe(false);
 	});
 
 	it("puts the total on the footer button and hides the body total box", async () => {

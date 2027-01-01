@@ -599,7 +599,14 @@ function confirmFromFooter() {
 
 // Every confirm path (footer, pad «تم», Enter) stops on an invalid quantity.
 function submitQuantity() {
-	if (!validateQuantity()) return;
+	if (!validateQuantity()) {
+		// An empty or zero field is a slip, not a silent no-op: say why.
+		const value = parseQuantity(quantity.value, getPrecision().float);
+		if (!Number.isFinite(value) || value <= 0) {
+			wholeNumberWarning.value = __("Enter a quantity greater than zero");
+		}
+		return;
+	}
 	confirm();
 }
 
