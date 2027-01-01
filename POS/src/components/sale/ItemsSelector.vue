@@ -1382,7 +1382,7 @@ const searchMode = computed(() => {
 	return "default";
 });
 
-const PHONE_SEARCH_PLACEHOLDER = __("Search by name or barcode");
+const PHONE_SEARCH_PLACEHOLDER = __("Search or scan a barcode");
 
 const searchPlaceholder = computed(() =>
 	resolveSearchPlaceholder({

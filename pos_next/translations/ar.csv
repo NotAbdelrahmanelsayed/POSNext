@@ -508,6 +508,7 @@
 "All Items","جميع المنتجات",""
 "Syncing catalog in background... {0} items cached","جاري مزامنة الكتالوج في الخلفية... {0} عنصر مخزن",""
 "Search items","البحث عن منتجات",""
+"Search or scan a barcode","ابحث أو امسح الباركود",""
 "Barcode Scanner: ON (Click to disable)","ماسح الباركود: مفعل (انقر للتعطيل)",""
 "Barcode Scanner: OFF (Click to enable)","ماسح الباركود: معطل (انقر للتفعيل)",""
 "Disable barcode scanner","تعطيل ماسح الباركود",""
