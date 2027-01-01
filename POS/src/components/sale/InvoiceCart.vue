@@ -852,9 +852,9 @@
 			<div
 				v-if="undoItem && !toastVisible"
 				:style="undoSwipeStyle"
-				@pointerdown="undoOnPointerDown"
+				@pointerdown="handleUndoPointerDown"
 				@pointermove="undoOnPointerMove"
-				@pointerup="undoOnPointerUp"
+				@pointerup="handleUndoPointerUp"
 				@pointercancel="cancelUndoPress"
 				class="pointer-events-none relative shrink-0 min-w-0 flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl touch-none select-none"
 				role="status" aria-live="polite"
@@ -1994,6 +1994,23 @@ const {
 	onEnd: resumeUndoTimer,
 });
 
+let undoPressStart = null;
+function handleUndoPointerDown(event) {
+	undoPressStart = { x: event.clientX ?? 0, y: event.clientY ?? 0, id: event.pointerId ?? 1 };
+	undoOnPointerDown(event);
+}
+function handleUndoPointerUp(event) {
+	const start = undoPressStart;
+	const swiped =
+		start !== null &&
+		start.id === (event.pointerId ?? 1) &&
+		Math.hypot((event.clientX ?? start.x) - start.x, (event.clientY ?? start.y) - start.y) > 6;
+	undoOnPointerUp(event);
+	undoPressStart = null;
+	// A gesture that ends as a swipe no longer owns a click.
+	if (swiped) undoPressId = null;
+}
+
 function removeWithUndo(item) {
 	clearUndo();
 	if (!props.checkoutOpen && !isLockedFreeRow(item) && !item.is_resolved_barcode && !item.has_serial_no && !item.serial_no) {
@@ -2007,11 +2024,13 @@ function removeWithUndo(item) {
 	emit("remove-item", item.item_code, item.uom, item._cart_line_id);
 }
 
-function undoRemoval() {
+function undoRemoval(event) {
+	// A click with no pointer detail comes from the keyboard or a screen reader.
+	const fromAssistive = event?.detail === 0;
 	if (undoPressId !== null) {
 		const pressedId = undoPressId;
 		undoPressId = null;
-		if (pressedId !== undoId.value) return;
+		if (!fromAssistive && pressedId !== undoId.value) return;
 	}
 	if (!undoItem.value) return;
 	if (props.checkoutOpen || undoIdentitySnapshot.value !== undoIdentity()) {
@@ -2289,6 +2308,7 @@ function rememberUndoPress() {
 }
 function cancelUndoPress(event) {
 	undoPressId = null;
+	undoPressStart = null;
 	undoOnPointerCancel(event);
 }
 function undoIdentity() {

@@ -224,6 +224,35 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		wrapper.unmount()
 	})
 
+	it("restores the next deleted item after a swipe cleared the earlier undo press", async () => {
+		const { wrapper, cart } = await mountCart([
+			line({ item_code: "A", item_name: "A" }),
+			line({ item_code: "B", item_name: "B" }),
+		])
+		await wrapper.get('[aria-label="Remove A"]').trigger("click")
+		await flushPromises()
+		const undoButton = () => wrapper.get('[aria-label="تراجع"]')
+
+		// A finger presses A's undo, then swipes the message away.
+		vi.advanceTimersByTime(1)
+		undoButton().element.dispatchEvent(pointer("pointerdown", { x: 0, y: 0 }))
+		undoButton().element.dispatchEvent(pointer("pointermove", { x: -90, y: 0 }))
+		undoButton().element.dispatchEvent(pointer("pointerup", { x: -90, y: 0 }))
+		await flushPromises()
+		expect(wrapper.find('[role="status"]').exists()).toBe(false)
+		expect(cart.invoiceItems.map((row) => row.item_code)).toEqual(["B"])
+
+		await wrapper.get('[aria-label="Remove B"]').trigger("click")
+		await flushPromises()
+		expect(cart.invoiceItems).toHaveLength(0)
+
+		// A keyboard click without a pointerdown must restore the item on screen now.
+		undoButton().element.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }))
+		await flushPromises()
+		expect(cart.invoiceItems.map((row) => row.item_code)).toEqual(["B"])
+		wrapper.unmount()
+	})
+
 	it("applies quantity and percentage/amount discounts through the cart store, with permission and free-row guards", async () => {
 		const { wrapper, cart, settings } = await mountCart([line()])
 		const updateDetails = vi.spyOn(cart, "updateItemDetails")
