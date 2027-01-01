@@ -36,7 +36,7 @@ vi.mock("../db", () => {
 
 import { syncOfflineInvoices } from "../sync";
 
-const row = { id: 1, offline_id: "OFFLINE-1", data: { offline_id: "OFFLINE-1", items: [{ item_code: "A", qty: 1 }] }, synced: false, timestamp: Date.now() };
+const row = { id: 1, offline_id: "OFFLINE-1", data: { offline_id: "OFFLINE-1", pos_profile: "PROFILE-1", customer: "CUSTOMER-1", grand_total: 25, items: [{ item_code: "A", qty: 1 }] }, synced: false, timestamp: Date.now() };
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -53,12 +53,14 @@ beforeEach(() => {
 describe("offline invoice sync deduplication", () => {
 	it("keeps duplicate error text pending unless server lookup confirms this offline_id", async () => {
 		api.call.mockImplementation(async method => {
-			if (method.endsWith("check_offline_invoice_synced")) return { synced: false };
+			if (method.endsWith("check_offline_invoice_synced")) return { synced: false, reason: "identity_mismatch" };
 			throw new Error("DUPLICATE_OFFLINE_INVOICE");
 		});
 		const result = await syncOfflineInvoices();
 		expect(result.failed).toBe(1);
 		expect(state.rows[0].synced).toBe(false);
+		const confirmation = api.call.mock.calls.find(([method]) => method.endsWith("check_offline_invoice_synced"));
+		expect(confirmation[1]).toMatchObject({ pos_profile: "PROFILE-1", customer: "CUSTOMER-1", grand_total: 25 });
 	});
 
 	it("clears a duplicate exactly once when the server confirms the offline_id", async () => {
@@ -76,41 +78,72 @@ describe("offline invoice sync deduplication", () => {
 	});
 
 	it("allows sync after an abandoned tab lease expires", async () => {
-		state.settings.set("offline_invoice_sync_lease", { key: "offline_invoice_sync_lease", owner: "dead-tab", expiresAt: Date.now() - 1 });
-		const result = await syncOfflineInvoices();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
+		state.settings.set("offline_invoice_sync_lease", { key: "offline_invoice_sync_lease", owner: "dead-tab", renewal: 4 });
+		const pending = syncOfflineInvoices();
+		await vi.advanceTimersByTimeAsync(121000);
+		const result = await pending;
 		expect(result.success).toBe(1);
+		vi.useRealTimers();
 	});
 
 	it("renews a lease during a slow send so a second tab cannot submit", async () => {
-		vi.useFakeTimers();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
 		let finishSubmit;
 		api.call.mockImplementation(async method => {
 			if (method.endsWith("check_offline_invoice_synced")) return { synced: false };
 			return await new Promise(resolve => { finishSubmit = () => resolve({ message: "INV-1" }); });
 		});
 		const first = syncOfflineInvoices();
+		await vi.advanceTimersByTimeAsync(121000);
+		const secondPending = syncOfflineInvoices();
 		await vi.advanceTimersByTimeAsync(16000);
-		const second = await syncOfflineInvoices();
-		expect(second.success).toBe(0);
 		expect(api.call.mock.calls.filter(([method]) => method.endsWith("submit_invoice"))).toHaveLength(1);
 		finishSubmit();
 		await first;
+		await vi.advanceTimersByTimeAsync(5000);
+		const second = await secondPending;
+		expect(second.success).toBe(0);
+		vi.useRealTimers();
+	});
+
+	it("does not take over a live lease after a wall clock jump", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
+		let finishSubmit;
+		api.call.mockImplementation(async method => {
+			if (method.endsWith("check_offline_invoice_synced")) return { synced: false };
+			return await new Promise(resolve => { finishSubmit = () => resolve({ message: "INV-1" }); });
+		});
+		const first = syncOfflineInvoices();
+		await Promise.resolve();
+		await vi.advanceTimersByTimeAsync(5000);
+		vi.setSystemTime(Date.now() + 86400000);
+		const secondPending = syncOfflineInvoices();
+		for (let index = 0; index < 10; index++) await Promise.resolve();
+		expect(api.call.mock.calls.filter(([method]) => method.endsWith("submit_invoice"))).toHaveLength(1);
+		finishSubmit();
+		await first;
+		await vi.advanceTimersByTimeAsync(5000);
+		await secondPending;
 		vi.useRealTimers();
 	});
 
 	it("lets only one of two tabs submit the same pending sale", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
 		let finishSubmit;
 		api.call.mockImplementation(async method => {
 			if (method.endsWith("check_offline_invoice_synced")) return { synced: false };
 			return await new Promise(resolve => { finishSubmit = () => resolve({ message: "INV-1" }); });
 		});
 		const first = syncOfflineInvoices();
-		await Promise.resolve();
-		await Promise.resolve();
-		const second = await syncOfflineInvoices();
-		expect(second.success).toBe(0);
+		for (let index = 0; index < 10; index++) await Promise.resolve();
+		const secondPending = syncOfflineInvoices();
 		expect(api.call.mock.calls.filter(([method]) => method.endsWith("submit_invoice"))).toHaveLength(1);
 		finishSubmit();
 		await first;
+		await vi.advanceTimersByTimeAsync(5000);
+		const second = await secondPending;
+		expect(second.success).toBe(0);
+		vi.useRealTimers();
 	});
 });

@@ -1148,7 +1148,7 @@ def _ensure_offline_uniqueness(offline_id, pos_profile=None, customer=None):
 		return _ensure_offline_uniqueness(offline_id, pos_profile, customer)
 
 
-def _complete_offline_sync(sync_record_name, invoice_name):
+def _complete_offline_sync(sync_record_name, invoice_name, pos_profile=None):
 	"""
 	Mark an offline sync record as completed after successful invoice submission.
 
@@ -1162,6 +1162,8 @@ def _complete_offline_sync(sync_record_name, invoice_name):
 	try:
 		sync_doc = frappe.get_doc("Offline Invoice Sync", sync_record_name)
 		sync_doc.sales_invoice = invoice_name
+		if pos_profile:
+			sync_doc.pos_profile = pos_profile
 		sync_doc.status = "Synced"
 		sync_doc.synced_at = frappe.utils.now_datetime()
 		sync_doc.flags.ignore_permissions = True
@@ -1202,7 +1204,7 @@ def _cleanup_failed_sync(sync_record_name):
 
 
 @frappe.whitelist()
-def check_offline_invoice_synced(offline_id):
+def check_offline_invoice_synced(offline_id, pos_profile=None, customer=None, grand_total=None):
 	"""
 	Check if an offline invoice has already been synced.
 
@@ -1211,6 +1213,7 @@ def check_offline_invoice_synced(offline_id):
 
 	Args:
 	    offline_id: The unique offline ID to check
+	    pos_profile, customer, grand_total: Optional sale identity supplied by newer clients
 
 	Returns:
 	    dict with 'synced' (bool) and 'sales_invoice' (str or None)
@@ -1227,10 +1230,41 @@ def check_offline_invoice_synced(offline_id):
 
 	# Additionally verify the sales invoice still exists and is submitted
 	if result.get("synced") and result.get("sales_invoice"):
-		if frappe.db.exists("Sales Invoice", result["sales_invoice"]):
-			docstatus = frappe.db.get_value("Sales Invoice", result["sales_invoice"], "docstatus")
-			if docstatus == 1:  # Submitted
-				return result
+		invoice_name = result["sales_invoice"]
+		if frappe.db.exists("Sales Invoice", invoice_name):
+			invoice = frappe.db.get_value(
+				"Sales Invoice",
+				invoice_name,
+				["docstatus", "pos_profile", "customer", "grand_total"],
+				as_dict=True,
+			)
+			if not invoice or invoice.docstatus != 1:
+				return {"synced": False, "sales_invoice": None}
+
+			# Always apply normal document/profile read checks, including old clients.
+			if not frappe.has_permission("Sales Invoice", "read", invoice_name):
+				return {"synced": False, "sales_invoice": None}
+			if invoice.pos_profile and not frappe.has_permission("POS Profile", "read", invoice.pos_profile):
+				return {"synced": False, "sales_invoice": None}
+
+			# Old callers retain the historical lookup behavior. New callers must
+			# match the submitted sale identity to the linked submitted invoice.
+			if pos_profile is not None and (
+				pos_profile != invoice.pos_profile
+				or (result.get("pos_profile") and pos_profile != result.get("pos_profile"))
+			):
+				return {"synced": False, "sales_invoice": None}
+			if customer is not None and customer != invoice.customer:
+				# A customer created offline can be mapped to a server customer during
+				# submission. Its original name is retained in the sync record, so only
+				# that exact submitted name can match the linked invoice's final name.
+				if customer != result.get("customer"):
+					return {"synced": False, "sales_invoice": None}
+			if grand_total is not None:
+				precision = frappe.get_precision("Sales Invoice", "grand_total")
+				if flt(grand_total, precision) != flt(invoice.grand_total, precision):
+					return {"synced": False, "sales_invoice": None}
+			return result
 
 		# Invoice was deleted or not submitted, clear the sync record
 		return {"synced": False, "sales_invoice": None}
@@ -1527,7 +1561,11 @@ def submit_invoice(invoice=None, data=None):
 					)
 		# Complete the offline sync record
 		if sync_record_name:
-			_complete_offline_sync(sync_record_name, invoice_doc.name)
+			_complete_offline_sync(
+				sync_record_name,
+				invoice_doc.name,
+				pos_profile=invoice_doc.pos_profile,
+			)
 
 		# Handle credit redemption after successful submission
 		if redeemed_customer_credit and customer_credit_dict:
