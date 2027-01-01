@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import NumberPad from "../NumberPad.vue";
+
+beforeAll(() => {
+	globalThis.__ = (text) => text;
+});
 
 describe("NumberPad", () => {
 	it("replaces the selected value, including with zero, then accepts decimals", async () => {
@@ -50,5 +54,28 @@ describe("NumberPad", () => {
 		await wrapper.get('[data-key="2"]').trigger("click");
 		await wrapper.get('[data-key="."]').trigger("click");
 		expect(wrapper.get('[data-testid="number-pad-value"]').text()).toBe("2.");
+	});
+
+	it("does not confirm an unfinished decimal", async () => {
+		const wrapper = mount(NumberPad, { props: { modelValue: 4 } });
+		await wrapper.get('[data-key="."]').trigger("click");
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("done")).toBeUndefined();
+		await wrapper.get('[data-key="7"]').trigger("click");
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("done")).toHaveLength(1);
+	});
+
+	it("hides the decimal key when the unit must be whole", () => {
+		const wrapper = mount(NumberPad, { props: { modelValue: 4, showDecimal: false } });
+		expect(wrapper.find('[data-key="."]').exists()).toBe(false);
+	});
+
+	it("rounds the typed quantity to the site precision", async () => {
+		const wrapper = mount(NumberPad, { props: { modelValue: 4 } });
+		for (const key of ["1", ".", "2", "3", "4", "9"]) {
+			await wrapper.get(`[data-key="${key}"]`).trigger("click");
+		}
+		expect(wrapper.emitted("update:modelValue").at(-1)).toEqual([1.235]);
 	});
 });

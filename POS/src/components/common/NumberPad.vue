@@ -6,13 +6,15 @@
 			<button v-if="showDecimal" type="button" data-key="." class="min-h-[48px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press('.')">.</button>
 			<button type="button" data-key="0" class="min-h-[48px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="press('0')">0</button>
 			<button type="button" data-key="backspace" class="min-h-[48px] rounded-lg bg-gray-100 active:bg-gray-300 text-xl font-semibold text-gray-800 touch-manipulation select-none" @click="backspace">⌫</button>
-			<button v-if="showDone" type="button" data-key="done" class="col-span-3 min-h-[48px] rounded-lg bg-blue-600 active:bg-blue-700 text-lg font-bold text-white touch-manipulation select-none" @click="$emit('done')">تم</button>
+			<button v-if="showDone" type="button" data-key="done" class="col-span-3 min-h-[48px] rounded-lg bg-blue-600 active:bg-blue-700 text-lg font-bold text-white touch-manipulation select-none" @click="confirm">تم</button>
 		</div>
 	</div>
 </template>
 
 <script setup>
 import { ref, watch } from "vue";
+import { getPrecision } from "../../utils/currency";
+import { normaliseQuantityText, parseQuantity } from "../../utils/quantity";
 
 const props = defineProps({
 	modelValue: { type: [Number, String], default: 1 },
@@ -22,7 +24,7 @@ const props = defineProps({
 });
 const emit = defineEmits(["update:modelValue", "done"]);
 const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
-const text = ref(String(props.modelValue ?? ""));
+const text = ref(normaliseQuantityText(props.modelValue ?? ""));
 let fresh = true;
 let lastEmittedValue;
 
@@ -32,27 +34,30 @@ watch(() => props.modelValue, (value) => {
 		lastEmittedValue = undefined;
 		return;
 	}
-	text.value = String(value ?? "");
+	text.value = normaliseQuantityText(value ?? "");
 	fresh = true;
 });
 
 function publish() {
-	const value = Number(text.value);
+	const value = parseQuantity(text.value, getPrecision().float);
 	lastEmittedValue = Number.isFinite(value) ? value : 0;
 	emit("update:modelValue", lastEmittedValue);
 }
 
-function press(key) {
-	key = String(key).replace(/[٠-٩۰-۹]/g, (digit) => {
-		const code = digit.charCodeAt(0);
-		return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
-	});
+function confirm() {
+	// A trailing decimal point is an unfinished number: never confirm "0.".
+	if (text.value.endsWith(".")) return;
+	emit("done");
+}
+
+function press(rawKey) {
+	const key = normaliseQuantityText(rawKey);
 	if (fresh) {
 		text.value = "";
 		fresh = false;
 	}
 	if (key === ".") {
-		if (text.value.includes(".")) return;
+		if (!props.showDecimal || text.value.includes(".")) return;
 		text.value = text.value ? `${text.value}.` : "0.";
 	} else if (text.value.length < 10) {
 		text.value = text.value === "0" ? key : `${text.value}${key}`;
