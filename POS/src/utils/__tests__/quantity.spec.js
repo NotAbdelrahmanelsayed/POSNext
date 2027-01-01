@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normaliseQuantityText, parseQuantity } from "../quantity";
+import { normaliseQuantityText, parseQuantity, uomMustBeWhole } from "../quantity";
 
 describe("quantity text helpers", () => {
 	it("accepts Arabic-Indic digits and both decimal signs", () => {
@@ -19,5 +19,12 @@ describe("quantity text helpers", () => {
 		expect(Number.isNaN(parseQuantity("."))).toBe(true);
 		expect(Number.isNaN(parseQuantity(""))).toBe(true);
 		expect(Number.isNaN(parseQuantity("abc"))).toBe(true);
+	});
+
+	it("reads the whole-unit rule from the item's UOM map", () => {
+		expect(uomMustBeWhole({ uom: "Nos", uom_whole_map: { Nos: 1, Meter: 0 } })).toBe(true);
+		expect(uomMustBeWhole({ uom: "Meter", uom_whole_map: { Nos: 1, Meter: 0 } })).toBe(false);
+		expect(uomMustBeWhole({ uom: "Meter" })).toBe(false);
+		expect(uomMustBeWhole(null)).toBe(false);
 	});
 });

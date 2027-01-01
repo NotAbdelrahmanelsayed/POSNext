@@ -203,7 +203,7 @@
 									v-model.number="quantity"
 									type="number"
 									min="1"
-									step="1"
+									:step="allowsFraction ? 'any' : '1'"
 									:inputmode="keypadOn ? 'none' : 'numeric'"
 									:readonly="keypadOn"
 									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
@@ -221,7 +221,7 @@
 						</div>
 
 						<!-- Quick Quantity Buttons -->
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -292,7 +292,7 @@
 									v-model.number="quantity"
 									type="number"
 									min="1"
-									step="1"
+									:step="allowsFraction ? 'any' : '1'"
 									:inputmode="keypadOn ? 'none' : 'numeric'"
 									:readonly="keypadOn"
 									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
@@ -306,7 +306,7 @@
 								style="flex: 0 0 44px;"
 							>+</button>
 						</div>
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -350,7 +350,7 @@
 									v-model.number="quantity"
 									type="number"
 									min="1"
-									step="1"
+									:step="allowsFraction ? 'any' : '1'"
 									:inputmode="keypadOn ? 'none' : 'numeric'"
 									:readonly="keypadOn"
 									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
@@ -364,7 +364,7 @@
 								style="flex: 0 0 44px;"
 							>+</button>
 						</div>
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
@@ -494,6 +494,7 @@ import NumberPad from "../common/NumberPad.vue";
 import { offlineState } from "@/utils/offline/offlineState";
 import { getCachedVariants, cacheItems } from "@/utils/offline/items";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
+import { uomMustBeWhole } from "@/utils/quantity";
 
 const props = defineProps({
 	modelValue: Boolean,
@@ -519,6 +520,13 @@ const isOpen = computed({
 const loading = ref(false);
 const options = ref([]);
 const selectedOption = ref(null);
+// The chosen unit decides whether the pad may offer fractions.
+const currentUom = computed(
+	() => selectedOption.value?.uom || props.item?.uom || props.item?.stock_uom,
+);
+const allowsFraction = computed(
+	() => !uomMustBeWhole({ ...(props.item || {}), uom: currentUom.value }),
+);
 const quantity = ref(1);
 const selectedAttributes = ref({}); // For variant attribute selection
 const quantityInput = ref(null);

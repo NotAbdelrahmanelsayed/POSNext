@@ -20,3 +20,26 @@ export function parseQuantity(raw, precision = 3) {
 	const factor = 10 ** precision;
 	return Math.round(value * factor) / factor;
 }
+
+/**
+ * Add a fraction choice (ربع / نصف / ثلاثة أرباع) to the shown quantity.
+ * An untouched field takes the fraction alone; a typed whole number keeps its
+ * whole part; a typed fraction has its fraction part replaced.
+ */
+export function applyFraction(current, fraction, precision = 3, untouched = false) {
+	if (untouched) return parseQuantity(String(fraction), precision);
+	const value = Number(normaliseQuantityText(current));
+	const base = Number.isFinite(value) ? Math.floor(value) : 0;
+	return parseQuantity(String(base + fraction), precision);
+}
+
+/**
+ * True when the line's current unit may not take a fraction.
+ * Items cached without the rule stay permissive: the server still refuses.
+ */
+export function uomMustBeWhole(item) {
+	const uom = item?.uom || item?.stock_uom;
+	const rule = item?.uom_whole_map;
+	if (!uom || !rule) return false;
+	return Number(rule[uom]) === 1;
+}

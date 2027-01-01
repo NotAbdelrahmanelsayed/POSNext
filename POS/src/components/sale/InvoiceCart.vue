@@ -1692,7 +1692,12 @@
 				<span class="min-w-0 truncate text-gray-800">{{ quantityPadItem.item_name }}</span>
 				<span class="shrink-0 text-gray-600">{{ __('Quantity') }}</span>
 			</div>
-			<NumberPad v-model="quantityPadValue" @done="applyQuantityPad" />
+			<NumberPad
+				v-model="quantityPadValue"
+				:show-decimal="quantityPadAllowsFraction"
+				:show-fractions="quantityPadAllowsFraction"
+				@done="applyQuantityPad"
+			/>
 		</div>
 
 		<!-- Totals Summary -->
@@ -1923,6 +1928,7 @@ const { showToast: toastVisible, hideToast } = useToast()
 import { createResource } from "frappe-ui"
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue"
 import { isDefaultCustomer } from "@/utils/defaultCustomer"
+import { uomMustBeWhole } from "@/utils/quantity"
 import { formatSerialNumbers } from "@/utils/imei"
 import { manualDiscountError } from "@/utils/manualDiscount"
 import EditItemDialog from "./EditItemDialog.vue"
@@ -2329,6 +2335,9 @@ watch(
 		if (quantity !== undefined) quantityPadValue.value = quantity;
 	},
 );
+
+// The unit's own rule decides whether the pad offers fractions.
+const quantityPadAllowsFraction = computed(() => !uomMustBeWhole(quantityPadItem.value));
 
 function openQuantityPad(item) {
 	if (item.is_resolved_barcode) return;
