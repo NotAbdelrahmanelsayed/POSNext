@@ -222,3 +222,45 @@ describe("NumberPad phone keyboard button", () => {
 		wrapper.unmount();
 	});
 });
+
+describe("NumberPad value and keyboard row", () => {
+	it("puts the value and a square keyboard button on one row", () => {
+		const wrapper = mount(NumberPad, {
+			props: { modelValue: 4, showKeyboard: true },
+			global: { mocks: { __: globalThis.__ } },
+		});
+		const value = wrapper.get('[data-testid="number-pad-value"]');
+		const keyboard = wrapper.get('[data-testid="number-pad-keyboard"]');
+		expect(keyboard.element.parentElement).toBe(value.element.parentElement);
+		expect(keyboard.element.parentElement.className).toContain("flex");
+		expect(keyboard.classes()).toContain("w-11");
+		expect(keyboard.classes()).not.toContain("w-full");
+		expect(value.element.parentElement.contains(keyboard.element)).toBe(true);
+		wrapper.unmount();
+	});
+
+	it("keeps the keyboard button full width when the value is hidden or the pad is collapsed", async () => {
+		const wrapper = mount(NumberPad, {
+			props: { modelValue: 4, showKeyboard: true },
+			global: { mocks: { __: globalThis.__ } },
+		});
+		await wrapper.setProps({ collapsed: true });
+		expect(wrapper.get('[data-testid="number-pad-keyboard"]').classes()).toContain("w-full");
+		await wrapper.setProps({ collapsed: false, showValue: false });
+		expect(wrapper.get('[data-testid="number-pad-keyboard"]').classes()).toContain("w-full");
+		wrapper.unmount();
+	});
+
+	it("keeps the same keyboard button element when collapsed toggles", async () => {
+		const wrapper = mount(NumberPad, {
+			props: { modelValue: 4, showKeyboard: true, collapsed: false },
+			global: { mocks: { __: globalThis.__ } },
+		});
+		const before = wrapper.get('[data-testid="number-pad-keyboard"]').element;
+		await wrapper.setProps({ collapsed: true });
+		expect(wrapper.get('[data-testid="number-pad-keyboard"]').element).toBe(before);
+		await wrapper.setProps({ collapsed: false });
+		expect(wrapper.get('[data-testid="number-pad-keyboard"]').element).toBe(before);
+		wrapper.unmount();
+	});
+});

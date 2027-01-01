@@ -456,3 +456,31 @@ describe("InvoiceCart quantity pad after a cleared field", () => {
 		]);
 	});
 });
+
+describe("InvoiceCart quantity pad sheet", () => {
+	let wrapper;
+
+	afterEach(() => {
+		wrapper?.unmount();
+		wrapper = null;
+	});
+
+	it("floats the pad as a sheet above the keyboard inset with one confirm", async () => {
+		wrapper = mountCart();
+		await flushPromises();
+		await wrapper.get('input[aria-label="Quantity"]').trigger("click");
+
+		const sheet = wrapper.get('[data-testid="number-pad"]').element.parentElement;
+		expect(sheet.className).toContain("absolute inset-x-0 z-20");
+		expect(sheet.className).not.toContain("shrink-0");
+		expect(sheet.style.bottom).toBe("var(--pos-keyboard-inset, 0px)");
+		expect(sheet.style.maxHeight).toBe(
+			"calc(100% - var(--pos-keyboard-inset, 0px))"
+		);
+
+		const cartRoot = sheet.parentElement;
+		expect(cartRoot.className).toContain("relative");
+		expect(cartRoot.className).toContain("flex-col");
+		expect(wrapper.findAll('[data-key="done"]')).toHaveLength(1);
+	});
+});
