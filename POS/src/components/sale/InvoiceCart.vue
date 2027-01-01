@@ -849,9 +849,21 @@
 		</div>
 
 		<Teleport :to="toastSlot || 'body'" :disabled="cartVisible || !toastSlot">
-			<div v-if="undoItem" class="pointer-events-none relative shrink-0 min-w-0 flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl" role="status" aria-live="polite">
-				<span class="text-sm">{{ __('تم حذف الصنف') }}</span>
-				<button type="button" class="pointer-events-auto min-h-11 px-3 font-semibold text-blue-200 hover:text-white" @click="undoRemoval">{{ __('تراجع') }}</button>
+			<div
+				v-if="undoItem && !toastVisible"
+				:style="undoSwipeStyle"
+				@pointerdown="handleUndoPointerDown"
+				@pointermove="undoOnPointerMove"
+				@pointerup="handleUndoPointerUp"
+				@pointercancel="cancelUndoPress"
+				class="pointer-events-none relative shrink-0 min-w-0 flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl touch-none select-none"
+				role="status" aria-live="polite"
+			>
+				<span class="pointer-events-auto text-sm flex-1 min-w-0">{{ __('تم حذف الصنف') }}</span>
+				<button type="button" class="pointer-events-auto min-h-11 px-3 font-semibold text-blue-200 hover:text-white" :aria-label="__('تراجع')" @pointerdown="rememberUndoPress" @click="undoRemoval">{{ __('تراجع') }}</button>
+				<button type="button" class="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-gray-300 hover:text-white" :aria-label="__('إغلاق')" @click="clearUndo">
+					<svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18" /></svg>
+				</button>
 			</div>
 		</Teleport>
 
@@ -1163,12 +1175,8 @@
 			<div v-else class="flex flex-col gap-0.5 sm:gap-1">
 				<div
 					v-for="(item, index) in sortedItems"
-					:key="
-						item.item_code +
-						'-' +
-						(item.uom || '') +
-						(item.is_free_item ? '-free' : '')
-					"
+					:key="item._cart_line_id"
+					:data-cart-line-id="item._cart_line_id"
 					@click="item.is_free_item ? null : openEditDialog(item)"
 					:class="[
 						'border min-w-0 p-1 sm:p-2 transition-all duration-200',
@@ -1273,7 +1281,7 @@
 										@click.stop="toggleQuickDiscount(item)"
 										class="min-h-11 min-w-11 shrink-0 rounded-md border border-gray-200 px-2 text-sm text-blue-700 hover:bg-blue-50 touch-manipulation"
 										:aria-label="__('تعديل الخصم')"
-										:aria-expanded="quickDiscountKey === `${item.item_code}-${item.uom}`"
+										:aria-expanded="quickDiscountKey === (item._cart_line_id || `${item.item_code}-${item.uom}`)"
 									>{{ __('خصم') }}</button>
 								</div>
 								<!-- Phone-only Line Total on Row 1 -->
@@ -1472,7 +1480,7 @@
 									>
 										<button
 											type="button"
-											@click="toggleUomDropdown(item.item_code, item.uom)"
+											@click="toggleUomDropdown(item._cart_line_id || item.item_code, item.uom)"
 											:disabled="
 												item.is_resolved_barcode ||
 												!item.item_uoms ||
@@ -1501,7 +1509,7 @@
 										<svg
 											:class="[
 												'absolute end-1.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 pointer-events-none transition-transform',
-												openUomDropdown === `${item.item_code}-${item.uom}`
+												openUomDropdown === `${item._cart_line_id || item.item_code}-${item.uom}`
 													? 'rotate-180'
 													: '',
 												item.is_resolved_barcode
@@ -1524,7 +1532,7 @@
 										<div
 											v-if="
 												openUomDropdown ===
-													`${item.item_code}-${item.uom}` &&
+													`${item._cart_line_id || item.item_code}-${item.uom}` &&
 												item.item_uoms &&
 												item.item_uoms.length > 0
 											"
@@ -1628,7 +1636,7 @@
 								</div>
 							</div>
 
-							<div v-if="quickDiscountKey === `${item.item_code}-${item.uom}`" class="mt-1 flex flex-wrap items-center gap-2" @click.stop>
+							<div v-if="quickDiscountKey === (item._cart_line_id || `${item.item_code}-${item.uom}`)" class="mt-1 flex flex-wrap items-center gap-2" @click.stop>
 								<div class="flex w-full min-w-0 flex-col gap-1">
 									<div class="flex min-w-0 items-center gap-2">
 										<select v-model="quickDiscountType" class="min-h-11 w-20 shrink-0 rounded-md border border-gray-300 bg-white px-2 text-sm" :aria-label="__('نوع الخصم')"><option value="percentage">%</option><option value="amount">{{ __('مبلغ') }}</option></select>
@@ -1684,7 +1692,7 @@
 				<span class="min-w-0 truncate text-gray-800">{{ quantityPadItem.item_name }}</span>
 				<span class="shrink-0 text-gray-600">{{ __('Quantity') }}</span>
 			</div>
-			<NumberPad v-model="quantityPadValue" @done="applyQuantityPad(quantityPadItem)" />
+			<NumberPad v-model="quantityPadValue" @done="applyQuantityPad" />
 		</div>
 
 		<!-- Totals Summary -->
@@ -1895,6 +1903,9 @@ import {
 	formatCurrency as formatCurrencyUtil,
 } from "@/utils/currency"
 import { toastSlot } from "@/composables/useToastSlot"
+import { useToast } from "@/composables/useToast"
+import { useSwipeAway } from "@/composables/useSwipeAway"
+import { createPressGuard } from "@/composables/usePressGuard"
 import { useFormatters } from "@/composables/useFormatters"
 import { useCartSort } from "@/composables/useCartSort"
 import {
@@ -1908,6 +1919,7 @@ import { logger } from "@/utils/logger"
 import { FeatherIcon } from "frappe-ui"
 
 const log = logger.create("InvoiceCart")
+const { showToast: toastVisible, hideToast } = useToast()
 import { createResource } from "frappe-ui"
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue"
 import { isDefaultCustomer } from "@/utils/defaultCustomer"
@@ -1943,8 +1955,61 @@ function isLockedFreeRow(item) {
 function clearUndo() {
 	if (undoTimer) clearTimeout(undoTimer);
 	undoTimer = null;
+	undoRemaining = UNDO_DURATION;
+	undoStartedAt = 0;
 	undoItem.value = null;
 	undoIdentitySnapshot.value = null;
+	undoId.value = null;
+}
+
+const UNDO_DURATION = 5000;
+let undoRemaining = UNDO_DURATION;
+let undoStartedAt = 0;
+
+function scheduleUndoHide() {
+	undoStartedAt = Date.now();
+	undoTimer = setTimeout(clearUndo, undoRemaining);
+}
+
+function pauseUndoTimer() {
+	if (!undoTimer) return;
+	clearTimeout(undoTimer);
+	undoTimer = null;
+	undoRemaining = Math.max(0, undoRemaining - (Date.now() - undoStartedAt));
+}
+
+function resumeUndoTimer() {
+	if (!undoItem.value || undoTimer || undoRemaining <= 0) return;
+	scheduleUndoHide();
+}
+
+const {
+	style: undoSwipeStyle,
+	onPointerDown: undoOnPointerDown,
+	onPointerMove: undoOnPointerMove,
+	onPointerUp: undoOnPointerUp,
+	onPointerCancel: undoOnPointerCancel,
+} = useSwipeAway({
+	onDismiss: clearUndo,
+	onStart: pauseUndoTimer,
+	onEnd: resumeUndoTimer,
+});
+
+let undoPressStart = null;
+function handleUndoPointerDown(event) {
+	undoPressStart = { x: event.clientX ?? 0, y: event.clientY ?? 0, id: event.pointerId ?? 1 };
+	undoOnPointerDown(event);
+}
+function handleUndoPointerUp(event) {
+	const start = undoPressStart;
+	const swiped =
+		start !== null &&
+		start.id === (event.pointerId ?? 1) &&
+		Math.hypot((event.clientX ?? start.x) - start.x, (event.clientY ?? start.y) - start.y) > 6;
+	undoOnPointerUp(event);
+	undoPressStart = null;
+	// A gesture that ends as a swipe still keeps its id, but owns no click.
+	if (swiped) undoPress.markSwiped();
 }
 
 function removeWithUndo(item) {
@@ -1952,12 +2017,18 @@ function removeWithUndo(item) {
 	if (!props.checkoutOpen && !isLockedFreeRow(item) && !item.is_resolved_barcode && !item.has_serial_no && !item.serial_no) {
 		undoItem.value = { ...item };
 		undoIdentitySnapshot.value = undoIdentity();
-		undoTimer = setTimeout(clearUndo, 4000);
+		undoId.value = ++undoSequence;
+		hideToast?.();
+		undoRemaining = UNDO_DURATION;
+		scheduleUndoHide();
 	}
-	emit("remove-item", item.item_code, item.uom);
+	emit("remove-item", item.item_code, item.uom, item._cart_line_id);
 }
 
-function undoRemoval() {
+function undoRemoval(event) {
+	// A keyboard or screen-reader click acts on what is shown now; a finger or
+	// mouse click only counts for the deletion whose button was pressed.
+	if (!undoPress.allowsClick(event, undoId.value)) return;
 	if (!undoItem.value) return;
 	if (props.checkoutOpen || undoIdentitySnapshot.value !== undoIdentity()) {
 		clearUndo();
@@ -1980,12 +2051,12 @@ function undoRemoval() {
 		if (item.discount_mode === "amount") restore.discount_percentage = 0;
 	}
 	if (Object.keys(restore).length) {
-		cartStore.updateItemDetails(item.item_code, restore, item.uom);
+		cartStore.updateItemDetails(item.item_code, restore, item.uom, item._cart_line_id);
 	}
 }
 
 function toggleQuickDiscount(item) {
-	const key = `${item.item_code}-${item.uom}`;
+	const key = item._cart_line_id || `${item.item_code}-${item.uom}`;
 	quickDiscountKey.value = quickDiscountKey.value === key ? null : key;
 	quickDiscountType.value =
 		item.discount_mode === "amount" ||
@@ -2021,7 +2092,7 @@ async function applyQuickDiscount(item) {
 		return;
 	}
 	quickDiscountError.value = "";
-	const saved = await cartStore.updateItemDetails(item.item_code, updated, item.uom);
+	const saved = await cartStore.updateItemDetails(item.item_code, updated, item.uom, item._cart_line_id);
 	if (saved) quickDiscountKey.value = null;
 }
 
@@ -2130,8 +2201,6 @@ const emit = defineEmits([
 	"show-coupons", // () - Show available coupons
 	"show-offers", // () - Show available offers dialog
 	"remove-offer", // (offerId) - Remove applied offer
-	"update-uom", // (itemCode, newUom) - Change item's unit of measure
-	"edit-item", // (item) - Open item edit dialog
 	"view-shift", // () - View current shift details
 	"show-drafts", // () - Show draft/held orders
 	"show-history", // () - Show invoice history
@@ -2226,8 +2295,19 @@ const quickDiscountKey = ref(null);
 const quickDiscountType = ref("percentage");
 const quickDiscountValue = ref(0);
 const undoItem = ref(null);
+const undoId = ref(null);
+const undoPress = createPressGuard();
+let undoSequence = 0;
 const quickDiscountError = ref("");
 let undoTimer = null;
+function rememberUndoPress() {
+	undoPress.press(undoId.value);
+}
+function cancelUndoPress(event) {
+	undoPress.markSwiped();
+	undoPressStart = null;
+	undoOnPointerCancel(event);
+}
 function undoIdentity() {
 	return JSON.stringify([
 		cartStore.currentDraftId || null,
@@ -2237,20 +2317,14 @@ function undoIdentity() {
 	]);
 }
 
-const quantityPadItemIdentity = ref(null);
+const quantityPadLineId = ref(null);
 const quantityPadValue = ref(1);
-function getQuantityPadIdentity(item) {
-	return item ? JSON.stringify([item.item_code, item.uom]) : null;
-}
 const quantityPadItem = computed(() =>
-	props.items.find((row) => getQuantityPadIdentity(row) === quantityPadItemIdentity.value) || null,
+	props.items.find((row) => row._cart_line_id === quantityPadLineId.value) || null,
 );
 
 watch(
-	() => {
-		const item = props.items.find((row) => getQuantityPadIdentity(row) === quantityPadItemIdentity.value);
-		return item?.quantity;
-	},
+	() => quantityPadItem.value?.quantity,
 	(quantity) => {
 		if (quantity !== undefined) quantityPadValue.value = quantity;
 	},
@@ -2258,22 +2332,29 @@ watch(
 
 function openQuantityPad(item) {
 	if (item.is_resolved_barcode) return;
-	quantityPadItemIdentity.value = getQuantityPadIdentity(item);
+	quantityPadLineId.value = item._cart_line_id ?? null;
 	quantityPadValue.value = item.quantity;
 }
 
-function applyQuantityPad(item) {
+function applyQuantityPad() {
+	const lineId = quantityPadLineId.value;
+	quantityPadLineId.value = null;
+	if (lineId == null) return;
+	// The line may be gone by the time the value is confirmed.
+	const item = props.items.find((row) => row._cart_line_id === lineId);
+	if (!item) return;
 	updateQuantity(item, quantityPadValue.value);
-	quantityPadItemIdentity.value = null;
 }
 watch(() => props.cartVisible, (visible) => {
-	if (!visible) quantityPadItemIdentity.value = null;
+	if (!visible) quantityPadLineId.value = null;
 });
 const undoIdentitySnapshot = ref(null);
 watch(undoIdentity, clearUndo);
 watch(() => cartStore.isSubmitting, (submitting) => { if (submitting) clearUndo(); });
 watch(() => props.customer?.name, clearUndo);
 watch(() => props.checkoutOpen, (open) => { if (open) clearUndo(); });
+// A new message replaces the undo message: it ends for good, never to return.
+watch(toastVisible, (visible) => { if (visible) clearUndo(); });
 
 // UOM dropdown state - tracks which item's UOM dropdown is open (by item_code)
 const openUomDropdown = ref(null)
@@ -2803,7 +2884,7 @@ function incrementQuantity(item) {
 
 	const step = getSmartStep(item.quantity)
 	const newQty = Math.round((item.quantity + step) * 10000) / 10000
-	emit("update-quantity", item.item_code, newQty, item.uom)
+	emit("update-quantity", item.item_code, newQty, item.uom, item._cart_line_id)
 }
 
 /**
@@ -2823,7 +2904,7 @@ function decrementQuantity(item) {
 		// If quantity would be 0 or negative, remove the item
 		removeWithUndo(item)
 	} else {
-		emit("update-quantity", item.item_code, newQty, item.uom)
+		emit("update-quantity", item.item_code, newQty, item.uom, item._cart_line_id)
 	}
 }
 
@@ -2848,7 +2929,7 @@ function updateQuantity(item, value) {
 	if (qty <= 0) return removeWithUndo(item)
 
 	// For positive numbers, update quantity immediately (no rounding here while typing)
-	emit("update-quantity", item.item_code, qty, item.uom)
+	emit("update-quantity", item.item_code, qty, item.uom, item._cart_line_id)
 }
 
 /**
@@ -2868,7 +2949,7 @@ function handleQuantityBlur(item) {
 		// Round to 4 decimal places for consistency
 		const roundedQty = Math.round(item.quantity * 10000) / 10000
 		if (roundedQty !== item.quantity) {
-			emit("update-quantity", item.item_code, roundedQty, item.uom)
+			emit("update-quantity", item.item_code, roundedQty, item.uom, item._cart_line_id)
 		}
 	}
 }
@@ -2889,7 +2970,7 @@ function hasMultipleUoms(item) {
 
 /**
  * Toggle UOM dropdown visibility for an item.
- * Uses unique key combining item_code + uom to handle same item with different UOMs.
+ * Uses the row identity to preserve selection when repeated items are present.
  */
 function toggleUomDropdown(itemCode, uom) {
 	const key = `${itemCode}-${uom}`
@@ -2907,9 +2988,8 @@ async function selectUom(item, newUom) {
 	}
 
 	const currentUom = item.uom || item.stock_uom
-	await cartStore.changeItemUOM(item.item_code, newUom, currentUom)
+	await cartStore.changeItemUOM(item.item_code, newUom, currentUom, item._cart_line_id)
 	openUomDropdown.value = null
-	emit("update-uom", item.item_code, newUom)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2942,9 +3022,8 @@ async function handleUpdateItem(updatedItem) {
 		updatedItem.item_code,
 		updatedItem,
 		originalUom,
+		selectedItem.value?._cart_line_id,
 	)
-	// Also emit for parent component compatibility
-	emit("edit-item", updatedItem)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

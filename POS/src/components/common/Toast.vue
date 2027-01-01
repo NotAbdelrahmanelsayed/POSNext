@@ -3,14 +3,18 @@
 		<Transition :name="isRTL ? 'toast-slide-rtl' : 'toast-slide-ltr'">
 			<div
 				v-if="showToast && toastNotification"
-				class="pointer-events-none fixed inset-x-3 bottom-[calc(var(--pos-footer-h,24px)+env(safe-area-inset-bottom)+52px)] z-[9999] sm:bottom-4 sm:start-4 sm:end-auto sm:max-w-md"
+				class="pointer-events-none fixed inset-x-3 top-[calc(env(safe-area-inset-top,0px)+64px)] z-[9999] sm:inset-x-auto sm:top-auto sm:bottom-4 sm:start-4 sm:end-auto sm:max-w-md"
 			>
 				<div
-					@pointerdown="startSwipe"
-					@pointerup="finishSwipe"
-					@pointercancel="cancelSwipe"
+					role="status"
+					aria-live="polite"
+					:style="swipeStyle"
+					@pointerdown="handlePointerDown"
+					@pointermove="onPointerMove"
+					@pointerup="handlePointerUp"
+					@pointercancel="handlePointerCancel"
 					:class="[
-					'pointer-events-auto rounded-lg shadow-xl flex',
+					'pointer-events-auto rounded-lg shadow-xl flex touch-none select-none',
 						isCompactSuccess
 							? 'px-3 py-2 min-h-[44px] items-center gap-2 sm:p-4 sm:min-h-0 sm:items-start sm:gap-3'
 							: 'p-4 items-start gap-3',
@@ -35,15 +39,22 @@
 						</p>
 						<p
 							v-if="toastNotification.message"
+							data-toast-message
 							:class="[
-								'text-sm',
+								'text-sm break-words',
 								isCompactSuccess
 									? 'line-clamp-2 sm:line-clamp-none sm:mt-1'
-									: 'mt-1',
+									: 'mt-1 max-h-[40vh] overflow-y-auto overscroll-contain touch-pan-y sm:max-h-none sm:overflow-visible',
 								toastStyles.messageColor,
 							]"
 						>
 							{{ toastNotification.message }}
+						</p>
+						<p
+							v-if="toastNotification.note"
+							:class="['text-sm mt-1 break-words', toastStyles.messageColor]"
+						>
+							{{ toastNotification.note }}
 						</p>
 						<div v-if="toastNotification.action" class="mt-2">
 							<button
@@ -60,8 +71,8 @@
 					</div>
 					<button
 						type="button"
-						@click="hideToast"
-						:aria-label="__('Close')"
+						@click="handleCloseClick"
+						:aria-label="__('إغلاق')"
 						:class="[
 						'pointer-events-auto flex-shrink-0 flex items-center justify-center',
 							isCompactSuccess
@@ -79,32 +90,29 @@
 
 <script setup>
 import { toastSlot } from "@/composables/useToastSlot";
-import { computed } from "vue";
-import { useToast } from "@/composables/useToast";
+import { computed, onBeforeUnmount, onMounted } from "vue";
+import { startNoteListener, stopNoteListener, useToast } from "@/composables/useToast";
 import { useLocale } from "@/composables/useLocale";
+import { useSwipeAway } from "@/composables/useSwipeAway";
+import { createPressGuard } from "@/composables/usePressGuard";
 import { isCompactPhoneToast, shouldHideToastTitle } from "@/utils/phoneToast";
 import { FeatherIcon } from "frappe-ui";
 
-const { toastNotification, showToast, hideToast } = useToast();
+const { toastNotification, showToast, hideToast, pauseToast, resumeToast } = useToast();
+onMounted(startNoteListener);
+onBeforeUnmount(stopNoteListener);
 const { isRTL } = useLocale();
-let swipeStart = null;
-
-function startSwipe(event) {
-	if (event.target.closest('button')) return;
-	swipeStart = { x: event.clientX, y: event.clientY };
-}
-
-function finishSwipe(event) {
-	if (!swipeStart) return;
-	const dx = event.clientX - swipeStart.x;
-	const dy = event.clientY - swipeStart.y;
-	swipeStart = null;
-	if (Math.abs(dx) >= 48 || dy <= -48) hideToast();
-}
-
-function cancelSwipe() {
-	swipeStart = null;
-}
+const {
+	style: swipeStyle,
+	onPointerDown: swipePointerDown,
+	onPointerMove,
+	onPointerUp,
+	onPointerCancel: swipePointerCancel,
+} = useSwipeAway({
+	onDismiss: hideToast,
+	onStart: pauseToast,
+	onEnd: resumeToast,
+});
 
 // Toast type to style mapping
 const TOAST_TYPE_STYLES = {
@@ -157,12 +165,55 @@ const toastStyles = computed(() => {
 const isCompactSuccess = computed(() => isCompactPhoneToast(toastNotification.value, true));
 const hideTitleOnPhone = computed(() => shouldHideToastTitle(toastNotification.value, true));
 
-function handleActionClick() {
-	const onClick = toastNotification.value?.action?.onClick;
+// A press belongs to the message that was on screen at pointerdown. The press
+// is remembered across a swipe, a dismissal and a replacement, because its
+// click can arrive after the screen already changed.
+const actionPress = createPressGuard();
+let pressStart = null;
+
+function currentMessageId() {
+	return toastNotification.value?.id ?? null;
+}
+
+function handlePointerDown(event) {
+	actionPress.press(currentMessageId());
+	pressStart = { x: event.clientX ?? 0, y: event.clientY ?? 0, id: event.pointerId ?? 1 };
+	swipePointerDown(event);
+}
+
+function handlePointerUp(event) {
+	const start = pressStart;
+	const swiped =
+		start !== null &&
+		start.id === (event.pointerId ?? 1) &&
+		Math.hypot((event.clientX ?? start.x) - start.x, (event.clientY ?? start.y) - start.y) > 6;
+	onPointerUp(event);
+	pressStart = null;
+	// A gesture that ends as a swipe still keeps its id, but owns no click.
+	if (swiped) actionPress.markSwiped();
+}
+
+function handlePointerCancel(event) {
+	actionPress.markSwiped();
+	pressStart = null;
+	swipePointerCancel(event);
+}
+
+function handleActionClick(event) {
+	if (!actionPress.allowsClick(event, currentMessageId())) return;
+	const action = toastNotification.value?.action;
+	if (!action) return;
+	// Take the action out before running it so a fast second tap finds nothing.
+	toastNotification.value.action = null;
 	hideToast();
-	if (typeof onClick === "function") {
-		onClick();
+	if (typeof action.onClick === "function") {
+		action.onClick();
 	}
+}
+
+function handleCloseClick(event) {
+	if (!actionPress.allowsClick(event, currentMessageId())) return;
+	hideToast();
 }
 </script>
 

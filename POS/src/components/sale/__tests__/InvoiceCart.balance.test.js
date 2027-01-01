@@ -188,8 +188,8 @@ describe("InvoiceCart phone quantity pad", () => {
 		["Nos", "BOX", 7, 2],
 	])("targets the selected UOM when duplicate item lines exist (%s first)", async (firstUom, secondUom, firstQty, secondQty) => {
 		const items = [
-			{ item_code: "ITEM-1", item_name: "قلم", quantity: firstQty, rate: 10, uom: firstUom },
-			{ item_code: "ITEM-1", item_name: "قلم", quantity: secondQty, rate: 10, uom: secondUom },
+			{ _cart_line_id: "line-a", item_code: "ITEM-1", item_name: "قلم", quantity: firstQty, rate: 10, uom: firstUom },
+			{ _cart_line_id: "line-b", item_code: "ITEM-1", item_name: "قلم", quantity: secondQty, rate: 10, uom: secondUom },
 		];
 		const wrapper = mountCart({ items, isPhoneLayout: true });
 		const quantityInputs = wrapper.findAll('input[aria-label="Quantity"]');
@@ -198,12 +198,12 @@ describe("InvoiceCart phone quantity pad", () => {
 		expect(pad.get('[data-testid="number-pad-value"]').text()).toBe(String(secondQty));
 		await pad.get('[data-key="3"]').trigger("click");
 		await pad.get('[data-key="done"]').trigger("click");
-		expect(wrapper.emitted("update-quantity").at(-1)).toEqual(["ITEM-1", 3, secondUom]);
+		expect(wrapper.emitted("update-quantity").at(-1).slice(0, 3)).toEqual(["ITEM-1", 3, secondUom]);
 		wrapper.unmount();
 	});
 
 	it("drops the unfinished quantity entry when its cart is hidden", async () => {
-		const item = { item_code: "ITEM-1", item_name: "قلم", quantity: 2, rate: 10, uom: "Nos" };
+		const item = { _cart_line_id: "line-a", item_code: "ITEM-1", item_name: "قلم", quantity: 2, rate: 10, uom: "Nos" };
 		const wrapper = mountCart({ items: [item], isPhoneLayout: true, cartVisible: true });
 		await wrapper.get('input[aria-label="Quantity"]').trigger("click");
 		await wrapper.get('[data-testid="number-pad"] [data-key="4"]').trigger("click");
@@ -216,7 +216,7 @@ describe("InvoiceCart phone quantity pad", () => {
 	});
 
 	it("keeps the pad outside the row and follows a quantity changed by the plus button", async () => {
-		const item = { item_code: "ITEM-1", item_name: "قلم", quantity: 2, rate: 10, uom: "Nos" };
+		const item = { _cart_line_id: "line-a", item_code: "ITEM-1", item_name: "قلم", quantity: 2, rate: 10, uom: "Nos" };
 		const wrapper = mountCart({ items: [item], isPhoneLayout: true });
 		await wrapper.get('input[aria-label="Quantity"]').trigger("click");
 		const pad = wrapper.get('[data-testid="number-pad"]');
@@ -225,7 +225,7 @@ describe("InvoiceCart phone quantity pad", () => {
 		expect(pad.get('[data-testid="number-pad-value"]').text()).toBe("2");
 		expect(wrapper.text()).not.toContain("Grand Total");
 		await wrapper.get('button[aria-label="Increase quantity"]').trigger("click");
-		expect(wrapper.emitted("update-quantity").at(-1)).toEqual(["ITEM-1", 3, "Nos"]);
+		expect(wrapper.emitted("update-quantity").at(-1).slice(0, 3)).toEqual(["ITEM-1", 3, "Nos"]);
 		await wrapper.setProps({ items: [{ ...item, quantity: 3 }] });
 		expect(pad.get('[data-testid="number-pad-value"]').text()).toBe("3");
 		await pad.get('[data-key="4"]').trigger("click");

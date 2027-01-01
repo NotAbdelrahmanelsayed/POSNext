@@ -3,12 +3,18 @@ import { usePOSOffersStore } from "@/stores/posOffers";
 import { usePOSSettingsStore } from "@/stores/posSettings";
 import { usePOSShiftStore } from "@/stores/posShift";
 import { parseError } from "@/utils/errorHandler";
-import { shouldValidateItemStock, checkStockAvailability } from "@/utils/stockValidator";
+import { shouldApplyStockLimit, checkStockAvailability, getItemStock } from "@/utils/stockValidator";
 import { isDefaultCustomer } from "@/utils/defaultCustomer";
 import { offlineState } from "@/utils/offline/offlineState";
 import { useToast } from "@/composables/useToast";
 import { defineStore } from "pinia";
 import { computed, nextTick, ref, toRaw, watch } from "vue";
+
+let cartLineSequence = 0;
+function newCartLineId() {
+	if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+	return `cart-line-${Date.now()}-${++cartLineSequence}`;
+}
 
 /**
  * Creates an async task queue that ensures only one operation runs at a time.
@@ -180,15 +186,14 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	function addItem(item, qty = 1, _autoAdd = false, currentProfile = null) {
 		if (
 			currentProfile &&
-			settingsStore.shouldEnforceStockValidation() &&
-			shouldValidateItemStock(item)
+			shouldApplyStockLimit(item, settingsStore.shouldEnforceStockValidation())
 		) {
 			// Account for quantity already in the cart for this item
 			const itemUom = item.uom || item.stock_uom;
-			const existing = invoiceItems.value.find(
-				(i) => i.item_code === item.item_code && i.uom === itemUom
-			);
-			const totalQty = (existing ? existing.quantity : 0) + qty;
+			const existingQty = invoiceItems.value
+				.filter((i) => i.item_code === item.item_code && i.uom === itemUom)
+				.reduce((total, i) => total + (Number(i.quantity) || 0), 0);
+			const totalQty = existingQty + qty;
 			const warehouse = item.warehouse || currentProfile.warehouse;
 
 			const check = checkStockAvailability(item, totalQty, warehouse);
@@ -205,29 +210,48 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * Wraps useInvoice.updateItemQuantity to enforce stock limits
 	 * when the user clicks +/- or types a new quantity.
 	 */
-	function updateItemQuantity(itemCode, quantity, uom = null) {
-		const item = uom
+	function updateItemQuantity(itemCode, quantity, uom = null, lineId = null) {
+		for (const row of invoiceItems.value) {
+			if (!row._cart_line_id) row._cart_line_id = newCartLineId();
+		}
+		const item = lineId
+			? invoiceItems.value.find((i) => i._cart_line_id === lineId)
+			: uom
 			? invoiceItems.value.find((i) => i.item_code === itemCode && i.uom === uom)
 			: invoiceItems.value.find((i) => i.item_code === itemCode);
 
-		if (!item) return baseUpdateItemQuantity(itemCode, quantity, uom);
+		if (!item) return baseUpdateItemQuantity(itemCode, quantity, uom, lineId);
 
 		const newQty = Number.parseFloat(quantity) || 1;
 
 		// Only validate when quantity is increasing
 		if (
 			newQty > item.quantity &&
-			settingsStore.shouldEnforceStockValidation() &&
-			shouldValidateItemStock(item)
+			shouldApplyStockLimit(item, settingsStore.shouldEnforceStockValidation()) &&
+			(item.actual_qty !== undefined || item.stock_qty !== undefined)
 		) {
-			const check = checkStockAvailability(item, newQty);
+			const warehouse = item.warehouse;
+			const totalStockQty = getTotalStockQuantity(item, newQty, item.conversion_factor, warehouse);
+			const check = checkStockAvailability(item, totalStockQty, warehouse);
 			if (!check.available) {
 				showWarning(check.error);
 				return;
 			}
 		}
 
-		baseUpdateItemQuantity(itemCode, quantity, uom);
+		baseUpdateItemQuantity(itemCode, quantity, uom, lineId);
+	}
+
+	function getTotalStockQuantity(targetItem, targetQuantity, targetConversionFactor, warehouse = targetItem.warehouse) {
+		return invoiceItems.value
+			.filter((row) => row.item_code === targetItem.item_code && (row === targetItem || (row.warehouse || "") === (warehouse || "")))
+			.reduce((total, row) => {
+				const quantity = row === targetItem ? targetQuantity : Number(row.quantity) || 0;
+				const conversionFactor = row === targetItem
+					? Number(targetConversionFactor) || 1
+					: Number(row.conversion_factor) || 1;
+				return total + quantity * conversionFactor;
+			}, 0);
 	}
 
 	function clearCart() {
@@ -466,6 +490,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 
 			const cf = freeItem.conversion_factor || cartItem?.conversion_factor || 1;
 			invoiceItems.value.push({
+				_cart_line_id: newCartLineId(),
 				item_code: freeItem.item_code,
 				item_name: freeItem.item_name || cartItem?.item_name || freeItem.item_code,
 				rate: 0,
@@ -1134,6 +1159,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 					existingFreeRow.pricing_rules = prArr;
 				} else {
 					invoiceItems.value.push({
+						_cart_line_id: newCartLineId(),
 						item_code: item.item_code,
 						item_name: item.item_name || item.item_code,
 						rate: 0,
@@ -1254,7 +1280,11 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * @param {string|null} uom - Optional UOM to match
 	 * @returns {Object|undefined} Cart item or undefined
 	 */
-	function findCartItem(itemCode, uom = null) {
+	function findCartItem(itemCode, uom = null, lineId = null) {
+		for (const item of invoiceItems.value) {
+			if (!item._cart_line_id) item._cart_line_id = newCartLineId();
+		}
+		if (lineId) return invoiceItems.value.find((item) => item._cart_line_id === lineId);
 		return invoiceItems.value.find(
 			(item) => item.item_code === itemCode && (!uom || item.uom === uom)
 		);
@@ -1269,7 +1299,11 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 */
 	function findItemWithUom(itemCode, targetUom, excludeItem = null) {
 		return invoiceItems.value.find(
-			(item) => item.item_code === itemCode && item.uom === targetUom && item !== excludeItem
+			(item) => item.item_code === itemCode && item.uom === targetUom &&
+				!item.serial_no && !excludeItem?.serial_no &&
+				item !== excludeItem && item.batch_no === excludeItem?.batch_no &&
+				(item.rate || item.price_list_rate || 0) === (excludeItem?.rate || excludeItem?.price_list_rate || 0) &&
+				(item.price_list_rate || item.rate || 0) === (excludeItem?.price_list_rate || excludeItem?.rate || 0)
 		);
 	}
 
@@ -1322,10 +1356,23 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * @param {string} newUom - New UOM to change to
 	 * @param {string|null} currentUom - Current UOM (required when same item has multiple UOMs)
 	 */
-	async function changeItemUOM(itemCode, newUom, currentUom = null) {
+	async function changeItemUOM(itemCode, newUom, currentUom = null, lineId = null) {
 		try {
-			const cartItem = findCartItem(itemCode, currentUom);
+			const cartItem = findCartItem(itemCode, currentUom, lineId);
 			if (!cartItem || cartItem.uom === newUom) return;
+			const newConversionFactor = cartItem.item_uoms?.find((u) => u.uom === newUom)?.conversion_factor || 1;
+			if (
+				cartItem.quantity * newConversionFactor >
+					cartItem.quantity * (Number(cartItem.conversion_factor) || 1) &&
+				shouldApplyStockLimit(cartItem, settingsStore.shouldEnforceStockValidation())
+			) {
+				const warehouse = cartItem.warehouse;
+				const proposedTotal = invoiceItems.value
+					.filter((row) => row.item_code === itemCode && (row.warehouse || "") === (warehouse || ""))
+					.reduce((total, row) => total + (row === cartItem ? cartItem.quantity * newConversionFactor : (Number(row.quantity) || 0) * (Number(row.conversion_factor) || 1)), 0);
+				const check = checkStockAvailability(cartItem, proposedTotal, warehouse);
+				if (!check.available) { showWarning(check.error); return; }
+			}
 
 			// Check for existing item to merge with
 			const existingItem = findItemWithUom(itemCode, newUom, cartItem);
@@ -1352,11 +1399,51 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * @param {Object} updates - Updated details
 	 * @param {string|null} currentUom - Current UOM (required when same item has multiple UOMs)
 	 */
-	async function updateItemDetails(itemCode, updates, currentUom = null) {
+	async function updateItemDetails(itemCode, updates, currentUom = null, lineId = null) {
 		try {
-			const cartItem = findCartItem(itemCode, currentUom);
+			const cartItem = findCartItem(itemCode, currentUom, lineId);
 			if (!cartItem) {
 				throw new Error("Item not found in cart");
+			}
+			const requestedUom = updates.uom || cartItem.uom;
+			const requestedConversionFactor = requestedUom === cartItem.uom
+				? cartItem.conversion_factor
+				: cartItem.item_uoms?.find((u) => u.uom === requestedUom)?.conversion_factor || 1;
+			const requestedQuantity = updates.quantity ?? cartItem.quantity;
+			const requestedWarehouse = updates.warehouse ?? cartItem.warehouse;
+			const warehouseChanged = (requestedWarehouse || "") !== (cartItem.warehouse || "");
+			const raisesStockQuantity = requestedQuantity * (Number(requestedConversionFactor) || 1) >
+				cartItem.quantity * (Number(cartItem.conversion_factor) || 1);
+			let destinationStock;
+			if (warehouseChanged) {
+				destinationStock = await getItemStock(itemCode, requestedWarehouse);
+			}
+			if (
+				(warehouseChanged || raisesStockQuantity) &&
+				shouldApplyStockLimit(cartItem, settingsStore.shouldEnforceStockValidation())
+			) {
+				const totalRequested = getTotalStockQuantity(
+					cartItem,
+					requestedQuantity,
+					requestedConversionFactor,
+					requestedWarehouse,
+				);
+				const available = warehouseChanged
+					? destinationStock
+					: cartItem.actual_qty ?? cartItem.stock_qty;
+				// If destination stock is unavailable locally, let the server decide.
+				if (available !== null && available !== undefined) {
+					const check = checkStockAvailability(
+						{ ...cartItem, actual_qty: available },
+						totalRequested,
+						requestedWarehouse,
+					);
+					if (!check.available) throw new Error(check.error);
+				}
+			}
+			if (warehouseChanged) {
+				cartItem.actual_qty = destinationStock ?? undefined;
+				cartItem.stock_qty = destinationStock ?? undefined;
 			}
 
 			// Handle UOM change with potential merge
@@ -1382,19 +1469,6 @@ export const usePOSCartStore = defineStore("posCart", () => {
 				}
 			}
 
-			// Validate stock if quantity is being increased
-			if (
-				updates.quantity !== undefined &&
-				updates.quantity > cartItem.quantity &&
-				settingsStore.shouldEnforceStockValidation() &&
-				shouldValidateItemStock(cartItem)
-			) {
-				const check = checkStockAvailability(cartItem, updates.quantity);
-				if (!check.available) {
-					throw new Error(check.error);
-				}
-			}
-
 			// Apply other updates
 			if (updates.quantity !== undefined) cartItem.quantity = updates.quantity;
 			if (updates.warehouse !== undefined) cartItem.warehouse = updates.warehouse;
@@ -1407,6 +1481,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			if (updates.discount_amount !== undefined)
 				cartItem.discount_amount = updates.discount_amount;
 			if (updates.rate !== undefined) cartItem.rate = updates.rate;
+			if (updates.batch_no !== undefined) cartItem.batch_no = updates.batch_no;
 			if (updates.price_list_rate !== undefined)
 				cartItem.price_list_rate = updates.price_list_rate;
 			if (updates.serial_no !== undefined) cartItem.serial_no = updates.serial_no;

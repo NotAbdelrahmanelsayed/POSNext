@@ -111,6 +111,17 @@ describe("ItemsSelector phone camera/scan FAB", () => {
 		uiStore.setWindowWidth(390);
 	});
 
+	it("shortens the search placeholder only below the sm breakpoint", async () => {
+		const w = mountSelector();
+		const input = w.find("#item-search");
+		expect(input.attributes("placeholder")).toBe("Search or scan a barcode");
+		uiStore.setWindowWidth(1280);
+		await nextTick();
+		expect(input.attributes("placeholder")).toBe(
+			"Search by item code, name, item group or scan barcode",
+		);
+	});
+
 	afterEach(() => {
 		uiStore?.resetAllDialogs();
 		wrapper?.unmount();

@@ -1087,7 +1087,7 @@ import { resolveSearchPlaceholder } from "@/utils/searchPlaceholder";
 import { defaultViewMode } from "@/utils/phoneLayout";
 import { usePOSUIStore } from "@/stores/posUI";
 import { performanceConfig } from "@/utils/performanceConfig";
-import { shouldValidateItemStock } from "@/utils/stockValidator";
+import { shouldApplyStockLimit } from "@/utils/stockValidator";
 import { shouldShowScanFab } from "@/utils/phoneLayout";
 import { useBackToClose } from "@/composables/useBackToClose";
 import { playScanFeedback, unlockScanAudio } from "@/utils/scanFeedback";
@@ -1382,7 +1382,7 @@ const searchMode = computed(() => {
 	return "default";
 });
 
-const PHONE_SEARCH_PLACEHOLDER = __("Search by name or barcode");
+const PHONE_SEARCH_PLACEHOLDER = __("Search or scan a barcode");
 
 const searchPlaceholder = computed(() =>
 	resolveSearchPlaceholder({
@@ -1613,7 +1613,7 @@ function selectItem(item, autoAdd = false, searchText = "") {
 	if (
 		!item.has_variants &&
 		settingsStore.shouldEnforceStockValidation() &&
-		shouldValidateItemStock(item)
+		shouldApplyStockLimit(item)
 	) {
 		const qty = item.actual_qty ?? item.stock_qty ?? 0;
 		if (qty <= 0) {

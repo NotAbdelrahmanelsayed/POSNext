@@ -880,7 +880,11 @@
 									<div
 										class="text-xs font-medium text-orange-600 uppercase tracking-wide mb-1"
 									>
-										{{ __("Remaining") }}
+										{{
+											totalPaid > 0 && allowPartialPayment
+												? __("Amount still owed by customer")
+												: __("Remaining")
+										}}
 									</div>
 									<div
 										:class="[
@@ -1506,8 +1510,13 @@
 							</template>
 							<template v-else-if="paymentResultKind === 'remaining'">
 								<template v-if="effectiveRemainingAmount > 0">
-									{{ __("Remaining:") }}
-									<bdi>{{ formatCurrency(effectiveRemainingAmount) }}</bdi>
+									<template v-if="totalPaid > 0 && allowPartialPayment">
+										{{ __("Still owed by customer: {0}", [formatCurrency(effectiveRemainingAmount)]) }}
+									</template>
+									<template v-else>
+										{{ __("Remaining:") }}
+										<bdi>{{ formatCurrency(effectiveRemainingAmount) }}</bdi>
+									</template>
 								</template>
 								<template v-else-if="writeOffAmount > 0">
 									{{ __("Write-off applied:") }}
@@ -1653,7 +1662,10 @@
 								<button
 									@click="addCustomPayment(lastSelectedMethod, remainingAmount)"
 									:class="[
-										'font-bold rounded-lg bg-green-500 text-white active:bg-green-600 flex items-center justify-center',
+										'font-bold rounded-lg flex items-center justify-center',
+										totalPaid > 0 && allowPartialPayment
+											? 'border border-gray-300 bg-white text-gray-700 active:bg-gray-100'
+											: 'bg-green-500 text-white active:bg-green-600',
 										mobileButtonSize.height,
 										mobileButtonSize.text,
 										mobileButtonSize.gap,
@@ -1739,7 +1751,9 @@
 								:disabled="isSubmitting"
 								:class="[
 									'w-full font-bold rounded-lg flex items-center justify-center',
-									isSubmitting
+									totalPaid > 0 && allowPartialPayment
+										? 'border border-gray-300 bg-white text-gray-700 active:bg-gray-100'
+										: isSubmitting
 										? 'bg-green-300 text-white cursor-not-allowed'
 										: 'bg-green-500 text-white active:bg-green-600',
 									mobileButtonSize.height,
@@ -1760,15 +1774,16 @@
 										d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"
 									/>
 								</svg>
-								<span>{{ __("Pay") }} {{ formatCurrency(remainingAmount) }}</span>
+								<span>{{ __("Pay remaining") }} {{ formatCurrency(remainingAmount) }}</span>
 							</button>
 
 							<!-- Complete Payment Button -->
 							<button
 								v-if="
-						(remainingAmount === 0 || allowPartialPayment || (applyWriteOff && canWriteOff)) &&
+									(remainingAmount === 0 || allowPartialPayment || (applyWriteOff && canWriteOff)) &&
 									totalPaid > 0
 								"
+								data-pos-part-payment-button
 								@click="completePayment"
 								:disabled="isSubmitting || !canComplete"
 								:class="[
@@ -1814,8 +1829,12 @@
 										clip-rule="evenodd"
 									/>
 								</svg>
-								<span>{{
-									isSubmitting ? __("Processing...") : __("Complete Payment")
+								<span data-testid="mobile-complete-payment">{{
+									isSubmitting
+										? __("Processing...")
+										: allowPartialPayment && totalPaid > 0
+											? __("Record {0} only", [formatCurrency(totalPaid)])
+											: paymentButtonText
 								}}</span>
 							</button>
 						</div>
@@ -2286,6 +2305,21 @@ const show = computed({
 	get: () => props.modelValue,
 	set: (val) => emit("update:modelValue", val),
 });
+const paymentCompletionLocked = ref(false);
+
+watch(
+	() => props.modelValue,
+	() => {
+		paymentCompletionLocked.value = false;
+	},
+);
+
+watch(
+	() => props.isSubmitting,
+	(isSubmitting, wasSubmitting) => {
+		if (wasSubmitting && !isSubmitting) paymentCompletionLocked.value = false;
+	},
+);
 
 // Keyboard shield only: occupies the top of the useDialogSubmit stack while open so a
 // parent dialog (e.g. CustomerDuesDialog) can never receive Enter/Ctrl+S meant for this
@@ -3715,6 +3749,12 @@ function clearAll() {
 }
 
 function completePayment() {
+	if (paymentCompletionLocked.value || props.isSubmitting) return;
+	if (!canComplete.value) {
+		log.warn("[PaymentDialog] Cannot complete - validation failed");
+		return;
+	}
+	paymentCompletionLocked.value = true;
 	log.debug("[PaymentDialog] Complete payment called:", {
 		canComplete: canComplete.value,
 		totalPaid: totalPaid.value,
@@ -3728,11 +3768,6 @@ function completePayment() {
 			writeOffAmount: writeOffAmount.value,
 		},
 	});
-
-	if (!canComplete.value) {
-		log.warn("[PaymentDialog] Cannot complete - validation failed");
-		return;
-	}
 
 	// "Pay on Receivable Account": the chosen account holds the unpaid balance (the invoice's
 	// debit_to). Tendered payments are real money; whatever is left (grand_total − tendered)

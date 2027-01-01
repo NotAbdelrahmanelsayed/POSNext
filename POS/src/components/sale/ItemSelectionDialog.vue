@@ -1,9 +1,12 @@
 <template>
 	<Dialog v-model="isOpen" :options="{ title: dialogTitle, size: 'md' }">
 		<template #body-content>
-			<div class="py-4">
-				<div v-if="item" class="mb-4">
-					<div class="flex items-center gap-3 mb-3">
+			<div
+				class="pos-item-selection-dialog"
+				:class="keypadOn || bodyScrolls ? 'flex min-h-0 flex-1 flex-col py-1' : 'py-4'"
+			>
+				<div v-if="item" :class="keypadOn ? 'mb-2' : 'mb-4'">
+					<div class="flex items-center gap-3" :class="keypadOn ? 'mb-2' : 'mb-3'">
 						<div
 							class="w-12 h-12 bg-gray-100 rounded flex items-center justify-center overflow-hidden flex-shrink-0"
 						>
@@ -36,11 +39,11 @@
 							<p class="text-xs text-gray-500">{{ item.item_code }}</p>
 						</div>
 					</div>
-					<p class="text-xs text-gray-600 mb-3 text-start">{{ dialogDescription }}</p>
+					<p class="text-xs text-gray-600 text-start" :class="keypadOn && mode !== 'variant' ? 'hidden' : 'mb-3'">{{ dialogDescription }}</p>
 				</div>
 
 				<!-- Loading State -->
-				<div v-if="loading" class="flex items-center justify-center py-8">
+				<div v-if="loading" class="flex items-center justify-center py-8" :class="bodyScrollClasses">
 					<div
 						class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"
 					></div>
@@ -51,6 +54,7 @@
 				<div
 					v-else-if="mode === 'variant' && options.length > 0"
 					class="flex flex-col gap-4"
+					:class="bodyScrollClasses"
 				>
 					<!-- Display item image and info - show variant image when selected, otherwise template image -->
 					<div class="flex items-center justify-center mb-4">
@@ -141,10 +145,10 @@
 				</div>
 
 				<!-- UOM Options (Fast Cashier UI) -->
-				<div v-else-if="mode === 'uom' && options.length > 0" class="flex flex-col gap-4">
-					<!-- UOM Selection Buttons -->
-					<div>
-						<label class="block text-sm font-medium text-gray-700 mb-2 text-start">{{
+				<div v-else-if="mode === 'uom' && options.length > 0" class="flex flex-col" :class="keypadOn || bodyScrolls ? 'min-h-0 flex-1 gap-2' : 'gap-4'">
+					<!-- UOM Selection Buttons: on a phone the units scroll even when the pad is off -->
+					<div :class="keypadOn || bodyScrolls ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : ''">
+						<label class="block text-sm font-medium text-gray-700 text-start" :class="keypadOn ? 'mb-1' : 'mb-2'">{{
 							__("Unit of Measure")
 						}}</label>
 						<div
@@ -179,17 +183,17 @@
 
 					<!-- Quantity Control -->
 					<div>
-						<label class="block text-sm font-medium text-gray-700 mb-2 text-start">{{
+						<label class="block text-sm font-medium text-gray-700 text-start" :class="keypadOn ? 'mb-1' : 'mb-2'">{{
 							__("Quantity")
 						}}</label>
 						<div
-							class="w-full h-10 border border-gray-300 rounded-lg bg-white flex items-center overflow-hidden"
+							class="w-full h-11 border border-gray-300 rounded-lg bg-white flex items-center overflow-hidden"
 						>
 							<button
 								type="button"
 								@click="decrementQuantity"
-								class="w-[40px] h-[40px] min-w-[40px] bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-e border-gray-300 touch-manipulation"
-								style="flex: 0 0 40px"
+								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-e border-gray-300 touch-manipulation"
+								style="flex: 0 0 44px"
 							>
 								−
 							</button>
@@ -209,22 +213,22 @@
 							<button
 								type="button"
 								@click="incrementQuantity"
-								class="w-[40px] h-[40px] min-w-[40px] bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-s border-gray-300 touch-manipulation"
-								style="flex: 0 0 40px"
+								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-s border-gray-300 touch-manipulation"
+								style="flex: 0 0 44px"
 							>
 								+
 							</button>
 						</div>
 
 						<!-- Quick Quantity Buttons -->
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" class="mt-3" @done="onKeypadDone" />
-						<div class="flex gap-2 mt-3">
+						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
+						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
 								:key="qty"
 								@click="quantity = qty"
 								:class="[
-									'flex-1 py-3 rounded-xl text-sm font-bold transition-all touch-manipulation',
+									'flex-1 min-h-[44px] rounded-xl text-sm font-bold transition-all touch-manipulation',
 									quantity === qty
 										? 'bg-blue-600 text-white shadow-md'
 										: 'bg-gray-100 text-gray-600 hover:bg-gray-200 active:bg-gray-300',
@@ -236,7 +240,7 @@
 					</div>
 
 					<!-- Price Summary -->
-					<div class="bg-blue-50 rounded-xl p-4 flex items-center justify-between">
+					<div class="bg-blue-50 rounded-xl items-center justify-between" :class="keypadOn ? 'hidden sm:flex sm:p-4' : 'flex p-4'">
 						<div>
 							<p class="text-sm text-gray-600">{{ __("Total") }}</p>
 							<p class="text-xs text-gray-500">
@@ -271,16 +275,16 @@
 				</div>
 
 				<!-- Simple Mode: quantity-only (scanner mode, no variants/UOM) -->
-				<div v-else-if="mode === 'simple'" class="flex flex-col gap-4">
+				<div v-else-if="mode === 'simple'" class="flex flex-col" :class="keypadOn ? 'min-h-0 flex-1 gap-2' : 'gap-4'">
 					<!-- Quantity Control -->
 					<div>
-						<label class="block text-sm font-medium text-gray-700 mb-2 text-start">{{ __('Quantity') }}</label>
-						<div class="w-full h-10 border border-gray-300 rounded-lg bg-white flex items-center overflow-hidden">
+						<label class="block text-sm font-medium text-gray-700 text-start" :class="keypadOn ? 'mb-1' : 'mb-2'">{{ __('Quantity') }}</label>
+						<div class="w-full h-11 border border-gray-300 rounded-lg bg-white flex items-center overflow-hidden">
 							<button
 								type="button"
 								@click="decrementQuantity"
-								class="w-[40px] h-[40px] min-w-[40px] bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-e border-gray-300 touch-manipulation"
-								style="flex: 0 0 40px;"
+								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-e border-gray-300 touch-manipulation"
+								style="flex: 0 0 44px;"
 							>−</button>
 							<div class="flex-1 h-full flex items-center justify-center px-3">
 								<input
@@ -298,24 +302,24 @@
 							<button
 								type="button"
 								@click="incrementQuantity"
-								class="w-[40px] h-[40px] min-w-[40px] bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-s border-gray-300 touch-manipulation"
-								style="flex: 0 0 40px;"
+								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-s border-gray-300 touch-manipulation"
+								style="flex: 0 0 44px;"
 							>+</button>
 						</div>
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" class="mt-3" @done="onKeypadDone" />
-						<div class="flex gap-2 mt-3">
+						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
+						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
 								:key="qty"
 								@click="quantity = qty"
 								:class="[
-									'flex-1 py-3 rounded-xl text-sm font-bold transition-all touch-manipulation',
+									'flex-1 min-h-[44px] rounded-xl text-sm font-bold transition-all touch-manipulation',
 									quantity === qty ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 active:bg-gray-300'
 								]"
 							>{{ qty }}</button>
 						</div>
 					</div>
-					<div class="bg-blue-50 rounded-xl p-4 flex items-center justify-between">
+					<div class="bg-blue-50 rounded-xl items-center justify-between" :class="keypadOn ? 'hidden sm:flex sm:p-4' : 'flex p-4'">
 						<div>
 							<p class="text-sm text-gray-600">{{ __('Total') }}</p>
 							<p class="text-xs text-gray-500">{{ quantity }} × {{ formatCurrency(item?.rate || item?.price_list_rate || 0) }}</p>
@@ -329,16 +333,16 @@
 				</div>
 
 				<!-- Cart-Edit Mode: quantity-only for existing cart items -->
-				<div v-else-if="mode === 'cart-edit'" class="flex flex-col gap-4">
+				<div v-else-if="mode === 'cart-edit'" class="flex flex-col" :class="keypadOn ? 'min-h-0 flex-1 gap-2' : 'gap-4'">
 					<!-- Quantity Control -->
 					<div>
-						<label class="block text-sm font-medium text-gray-700 mb-2 text-start">{{ __('Quantity') }}</label>
-						<div class="w-full h-10 border border-gray-300 rounded-lg bg-white flex items-center overflow-hidden">
+						<label class="block text-sm font-medium text-gray-700 text-start" :class="keypadOn ? 'mb-1' : 'mb-2'">{{ __('Quantity') }}</label>
+						<div class="w-full h-11 border border-gray-300 rounded-lg bg-white flex items-center overflow-hidden">
 							<button
 								type="button"
 								@click="decrementQuantity"
-								class="w-[40px] h-[40px] min-w-[40px] bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-e border-gray-300 touch-manipulation"
-								style="flex: 0 0 40px;"
+								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-e border-gray-300 touch-manipulation"
+								style="flex: 0 0 44px;"
 							>−</button>
 							<div class="flex-1 h-full flex items-center justify-center px-3">
 								<input
@@ -356,24 +360,24 @@
 							<button
 								type="button"
 								@click="incrementQuantity"
-								class="w-[40px] h-[40px] min-w-[40px] bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-s border-gray-300 touch-manipulation"
-								style="flex: 0 0 40px;"
+								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-s border-gray-300 touch-manipulation"
+								style="flex: 0 0 44px;"
 							>+</button>
 						</div>
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" class="mt-3" @done="onKeypadDone" />
-						<div class="flex gap-2 mt-3">
+						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
+						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
 								:key="qty"
 								@click="quantity = qty"
 								:class="[
-									'flex-1 py-3 rounded-xl text-sm font-bold transition-all touch-manipulation',
+									'flex-1 min-h-[44px] rounded-xl text-sm font-bold transition-all touch-manipulation',
 									quantity === qty ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 active:bg-gray-300'
 								]"
 							>{{ qty }}</button>
 						</div>
 					</div>
-					<div class="bg-blue-50 rounded-xl p-4 flex items-center justify-between">
+					<div class="bg-blue-50 rounded-xl items-center justify-between" :class="keypadOn ? 'hidden sm:flex sm:p-4' : 'flex p-4'">
 						<div>
 							<p class="text-sm text-gray-600">{{ __('Total') }}</p>
 							<p class="text-xs text-gray-500">{{ quantity }} × {{ formatCurrency(item?.rate || item?.price_list_rate || 0) }}</p>
@@ -387,7 +391,7 @@
 				</div>
 
 				<!-- No Options -->
-				<div v-else class="text-center py-8">
+				<div v-else class="text-center py-8" :class="bodyScrollClasses">
 					<div
 						class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-orange-100 mb-3"
 					>
@@ -462,17 +466,17 @@
 
 		<template #actions>
 			<div class="flex gap-2 w-full">
-				<Button class="flex-1" variant="subtle" @click="cancel">
+				<Button class="flex-1 min-h-[44px]" :class="keypadOn ? 'hidden sm:flex' : ''" variant="subtle" @click="cancel">
 					{{ __("Cancel") }}
 				</Button>
 				<Button
-					class="flex-1"
+					class="flex-1 min-h-[44px]"
 					variant="solid"
 					theme="blue"
-					@click="confirm"
+					@click="confirmFromFooter"
 					:disabled="!selectedOption"
 				>
-					{{ confirmButtonText }}
+					{{ confirmButtonText }}<span v-if="keypadOn" class="ms-1 font-normal" data-testid="footer-total">· {{ formatCurrency(totalAmount) }}</span>
 				</Button>
 			</div>
 		</template>
@@ -518,12 +522,57 @@ const selectedOption = ref(null);
 const quantity = ref(1);
 const selectedAttributes = ref({}); // For variant attribute selection
 const quantityInput = ref(null);
-const keypadOn = ref(false);
+
+// The pad layout belongs to the current mode, not to the moment the dialog
+// opened: a cashier can enter unit mode by picking a variant and the screen has
+// to match a direct open in unit mode.
+const keypadOn = computed(() => {
+	if (!props.modelValue) return false;
+	const usesPad =
+		props.mode === "uom" || props.mode === "simple" || props.mode === "cart-edit";
+	return usesPad && !canAutoFocus();
+});
+
+// Phone sheet detection kept apart from the pad so the unit list also scrolls
+// when the pad is off: a coarse pointer or a narrow viewport is a phone even if
+// the soft keyboard is allowed.
+const phoneSheet = computed(() => {
+	if (!canAutoFocus()) return true;
+	if (typeof window === "undefined") return false;
+	try {
+		if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) return true;
+	} catch {
+		// matchMedia can be missing in tests or old webviews.
+	}
+	return Boolean(window.innerWidth) && window.innerWidth < 1024;
+});
+
+// Phone sheet: the dialog already fills the viewport (100dvh), so every body
+// that is not the pad-driven quantity body has to scroll between the title and
+// the footer. Otherwise a short phone clips the lower choices.
+const bodyScrolls = computed(() => !keypadOn.value && phoneSheet.value);
+const bodyScrollClasses = computed(() =>
+	bodyScrolls.value ? "min-h-0 flex-1 overflow-y-auto overscroll-contain" : ""
+);
 
 function onKeypadDone() {
 	validateQuantity();
 	confirm();
 }
+
+function confirmFromFooter() {
+	validateQuantity();
+	confirm();
+}
+
+// Total shown on the phone confirm button (the body total box is hidden there).
+const totalAmount = computed(() => {
+	const rate =
+		props.mode === "uom"
+			? selectedOption.value?.rate || options.value[0]?.rate || 0
+			: props.item?.rate || props.item?.price_list_rate || 0;
+	return Number(rate) * Number(quantity.value || 0);
+});
 
 // Computed properties for dialog customization
 const dialogTitle = computed(() => {
@@ -699,9 +748,6 @@ const variantsResource = createResource({
 watch(
 	() => props.modelValue,
 	(isOpen) => {
-		if (isOpen && (props.mode === "uom" || props.mode === "simple" || props.mode === "cart-edit")) {
-			keypadOn.value = !canAutoFocus();
-		}
 		if (isOpen && props.item) {
 			loadOptions();
 		}
@@ -882,3 +928,61 @@ useDialogSubmit({
 	canSubmit: () => !!selectedOption.value,
 });
 </script>
+
+<style scoped>
+/* Phone layout: the quantity dialog is a full-height sheet that fits the
+   viewport. Only the options list scrolls; pad, total and confirm stay put. */
+@media (max-width: 639px) {
+	:global(.dialog-overlay:has(.pos-item-selection-dialog)) > div {
+		align-items: stretch;
+		min-height: 100dvh;
+		padding: 0;
+	}
+
+	:global(.dialog-content:has(.pos-item-selection-dialog)) {
+		display: flex;
+		flex-direction: column;
+		height: 100dvh;
+		max-height: 100dvh;
+		margin: 0 !important;
+		border-radius: 0;
+	}
+
+	:global(.dialog-content:has(.pos-item-selection-dialog) > .bg-surface-modal) {
+		display: flex;
+		flex-direction: column;
+		flex: 1 1 auto;
+		min-height: 0;
+		max-height: 100dvh;
+		padding: 0.5rem 0.75rem 0;
+	}
+
+	:global(.dialog-content:has(.pos-item-selection-dialog) > .bg-surface-modal > .flex) {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		flex: 1 1 auto;
+	}
+
+	:global(.dialog-content:has(.pos-item-selection-dialog) > .bg-surface-modal > .flex > .w-full) {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		flex: 1 1 auto;
+	}
+
+	:global(.dialog-content:has(.pos-item-selection-dialog) header h3) {
+		font-size: 1rem;
+		line-height: 1.25rem;
+	}
+
+	:global(.dialog-content:has(.pos-item-selection-dialog) .mb-6) {
+		margin-bottom: 0 !important;
+	}
+
+	:global(.dialog-content:has(.pos-item-selection-dialog) > div:not(.bg-surface-modal)) {
+		flex: 0 0 auto;
+		padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+	}
+}
+</style>

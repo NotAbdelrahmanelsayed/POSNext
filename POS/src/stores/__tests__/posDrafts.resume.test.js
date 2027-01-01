@@ -62,13 +62,23 @@ describe("posDrafts store — resume removes draft and updates count", () => {
 		const restored = await store.loadDraft(saved);
 
 		expect(restored).toEqual({
-			items,
+			items: [expect.objectContaining({ ...items[0], _cart_line_id: expect.any(String) })],
 			customer,
 			applied_offers: ["OFFER-1"],
 		});
 		expect(store.draftsCount).toBe(0);
 		expect(store.drafts).toHaveLength(0);
 		expect(storage.has(saved.draft_id)).toBe(false);
+	});
+
+	it("keeps saved line ids and assigns ids to legacy held rows", async () => {
+		const store = usePOSDraftsStore();
+		const stable = { item_code: "A", rate: 10, _cart_line_id: "stable-row" };
+		const saved = await store.saveDraftInvoice([stable, { item_code: "A", rate: 20 }], null, "Main POS");
+		const restored = await store.loadDraft(saved);
+		expect(restored.items[0]._cart_line_id).toBe("stable-row");
+		expect(restored.items[1]._cart_line_id).toEqual(expect.any(String));
+		expect(restored.items[1]._cart_line_id).not.toBe("stable-row");
 	});
 
 	it("only removes the resumed draft when multiple held sales exist", async () => {

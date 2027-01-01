@@ -1,57 +1,140 @@
 import { ref, computed } from "vue";
-import { TOAST_DURATION, resolveToastDuration } from "@/utils/phoneToast";
+import { TOAST_DURATION } from "@/utils/phoneToast";
 
 // Toast timing constants
 const TOAST_FADE_DURATION = 300; // Fade animation duration
-const TOAST_QUEUE_DELAY = 300; // Delay between queued toasts
+const NOTE_TTL = 6000; // How long a sale note waits for its invoice toast
 
 // Global toast state
 const toastQueue = ref([]);
 const currentToast = ref(null);
 const showToast = ref(false);
 let toastTimer = null;
-let isProcessing = false;
+let toastStartedAt = 0;
+let toastRemaining = 0;
+let toastGeneration = 0;
+let toastSequence = 0;
 
 // For backward compatibility
 const toastNotification = computed(() => currentToast.value);
 
-function processQueue() {
-	if (isProcessing || toastQueue.value.length === 0) {
-		return;
-	}
+// A sale note may arrive before its invoice message; keep it briefly.
+const pendingNotes = new Map();
 
-	isProcessing = true;
-	currentToast.value = toastQueue.value.shift();
-	showToast.value = true;
-
-	// Clear any existing timer
+function clearToastTimer() {
 	if (toastTimer) {
 		clearTimeout(toastTimer);
+		toastTimer = null;
 	}
+}
 
-	// Auto-hide after duration
-	const duration = currentToast.value?.duration || TOAST_DURATION;
-	toastTimer = setTimeout(() => {
-		showToast.value = false;
-		setTimeout(() => {
-			currentToast.value = null;
-			isProcessing = false;
-			// Process next toast in queue
-			if (toastQueue.value.length > 0) {
-				setTimeout(processQueue, TOAST_QUEUE_DELAY);
-			}
-		}, TOAST_FADE_DURATION);
-	}, duration);
+// Errors stay until closed, everything else leaves on its own.
+function resolveDuration(type, options) {
+	if (typeof options?.duration === "number") return options.duration;
+	if (type === "error") return 0;
+	return TOAST_DURATION;
+}
+
+function attachPendingNote(toast) {
+	if (!toast?.invoice) return;
+	const pending = pendingNotes.get(toast.invoice);
+	if (!pending) return;
+	clearTimeout(pending.timer);
+	pendingNotes.delete(toast.invoice);
+	toast.note = pending.text;
+}
+
+function handleSaleMessageNote(event) {
+	const detail = event?.detail || {};
+	if (typeof detail.invoice !== "string" || typeof detail.text !== "string") return;
+	const invoice = detail.invoice.trim();
+	const text = detail.text.trim().slice(0, 200);
+	if (!invoice || !text) return;
+	if (showToast.value && currentToast.value?.invoice === invoice) {
+		event.preventDefault();
+		currentToast.value.note = text;
+		return;
+	}
+	const existing = pendingNotes.get(invoice);
+	if (existing) clearTimeout(existing.timer);
+	event.preventDefault();
+	const timer = setTimeout(() => pendingNotes.delete(invoice), NOTE_TTL);
+	pendingNotes.set(invoice, { text, timer });
+}
+
+// The message component owns the listener: mount adds it, unmount removes it.
+const NOTE_EVENT = "posnext:sale-message-note";
+let noteListenerRefs = 0;
+
+export function startNoteListener() {
+	if (typeof window === "undefined") return;
+	noteListenerRefs += 1;
+	if (noteListenerRefs === 1) window.addEventListener(NOTE_EVENT, handleSaleMessageNote);
+}
+
+// Forget every note still waiting for a sale message that may never come.
+function clearPendingNotes() {
+	for (const pending of pendingNotes.values()) clearTimeout(pending.timer);
+	pendingNotes.clear();
+}
+
+export function stopNoteListener() {
+	if (typeof window === "undefined") return;
+	noteListenerRefs = Math.max(0, noteListenerRefs - 1);
+	if (noteListenerRefs === 0) {
+		window.removeEventListener(NOTE_EVENT, handleSaleMessageNote);
+		clearPendingNotes();
+	}
+}
+
+function presentToast(toast) {
+	clearToastTimer();
+	toastGeneration += 1;
+	toastQueue.value = [];
+	currentToast.value = toast;
+	showToast.value = true;
+	if (toast.duration > 0) restartToastTimer(toast.duration);
+	else toastRemaining = 0;
+}
+
+function restartToastTimer(duration) {
+	clearToastTimer();
+	toastRemaining = duration;
+	toastStartedAt = Date.now();
+	toastTimer = setTimeout(() => dismissCurrentToast(), duration);
+}
+
+function dismissCurrentToast() {
+	clearToastTimer();
+	if (!showToast.value) {
+		currentToast.value = null;
+		return;
+	}
+	showToast.value = false;
+	const generation = ++toastGeneration;
+	setTimeout(() => {
+		if (generation !== toastGeneration) return;
+		currentToast.value = null;
+	}, TOAST_FADE_DURATION);
 }
 
 export function useToast() {
 	function showToastNotification(title, message, type = "success", options = {}) {
 		const action = options?.action || null;
-		const duration = resolveToastDuration(type, options);
-		// Add to queue
-		toastQueue.value.push({ title, message, type, action, duration });
-		// Start processing if not already
-		processQueue();
+		const invoice = options?.invoice || null;
+		const toast = {
+			id: ++toastSequence,
+			title,
+			message,
+			type,
+			action,
+			invoice,
+			note: null,
+			duration: resolveDuration(type, options),
+		};
+		attachPendingNote(toast);
+		// One message at a time: a new one replaces the old one.
+		presentToast(toast);
 	}
 
 	function showSuccess(message, options) {
@@ -145,30 +228,29 @@ export function useToast() {
 	}
 
 	function hideToast() {
-		if (toastTimer) {
-			clearTimeout(toastTimer);
-			toastTimer = null;
-		}
-		showToast.value = false;
-		setTimeout(() => {
-			currentToast.value = null;
-			isProcessing = false;
-			// Process next toast in queue
-			if (toastQueue.value.length > 0) {
-				setTimeout(processQueue, TOAST_QUEUE_DELAY);
-			}
-		}, TOAST_FADE_DURATION);
+		dismissCurrentToast();
+	}
+
+	/** Stop the countdown while a finger holds the message. */
+	function pauseToast() {
+		if (!toastTimer) return;
+		clearToastTimer();
+		toastRemaining = Math.max(0, toastRemaining - (Date.now() - toastStartedAt));
+	}
+
+	/** Continue the countdown after the finger lifts. */
+	function resumeToast() {
+		if (!showToast.value || toastTimer || toastRemaining <= 0) return;
+		restartToastTimer(toastRemaining);
 	}
 
 	function clearAllToasts() {
-		if (toastTimer) {
-			clearTimeout(toastTimer);
-			toastTimer = null;
-		}
+		clearToastTimer();
+		toastGeneration += 1;
 		toastQueue.value = [];
 		showToast.value = false;
 		currentToast.value = null;
-		isProcessing = false;
+		toastRemaining = 0;
 	}
 
 	return {
@@ -184,6 +266,8 @@ export function useToast() {
 		showInfo,
 		handleError,
 		hideToast,
+		pauseToast,
+		resumeToast,
 		clearAllToasts,
 	};
 }

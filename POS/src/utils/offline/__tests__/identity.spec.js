@@ -46,8 +46,10 @@ describe("offline sale identity", () => {
 	it("refuses changed text, data, or ID before a send or confirmation", () => {
 		const identity = createSaleIdentity(fixture.sale);
 		const row = { ...identity, data: { ...fixture.sale, ...identity } };
+		// Replace the last character with a different one, never with itself.
+		const otherLast = row.offline_id.endsWith("0") ? "1" : "0";
 		for (const changed of [
-			{ ...row, offline_id: row.offline_id.slice(0, -1) + "0" },
+			{ ...row, offline_id: row.offline_id.slice(0, -1) + otherLast },
 			{ ...row, identity_text: row.identity_text + " " },
 			{ ...row, data: { ...row.data, grand_total: 99 } },
 			{ ...row, data: { ...row.data, payments: [{ mode_of_payment: "Card", amount: 12.5 }] } },

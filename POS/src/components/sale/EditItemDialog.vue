@@ -523,7 +523,7 @@
 import { useToast } from "@/composables/useToast";
 import { usePOSSettingsStore } from "@/stores/posSettings";
 import { useSerialNumberStore } from "@/stores/serialNumber";
-import { getItemStock } from "@/utils/stockValidator";
+import { getItemStock, shouldApplyStockLimit } from "@/utils/stockValidator";
 import {
 	formatCurrency as formatCurrencyUtil,
 	getCurrencySymbol,
@@ -903,6 +903,18 @@ async function handleWarehouseChange() {
 	try {
 		// Check stock availability in the new warehouse
 		const availableStock = await getItemStock(localItem.value.item_code, localWarehouse.value);
+		const appliesStockLimit = shouldApplyStockLimit(
+			localItem.value,
+			settingsStore.shouldEnforceStockValidation(),
+		);
+		if (!appliesStockLimit) {
+			hasStock.value = true;
+			return;
+		}
+		if (availableStock === null) {
+			hasStock.value = true; // Unknown stock is left for the server to validate.
+			return;
+		}
 
 		if (availableStock === 0) {
 			hasStock.value = false;
