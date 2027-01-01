@@ -103,6 +103,12 @@
 										{{ invoice.data.customer || __("Walk-in Customer") }}
 									</h4>
 									<span
+										v-if="invoice.needs_attention"
+										class="text-xs px-2 py-1 bg-red-100 text-red-800 rounded-full"
+									>
+										تحتاج إلى مراجعة
+									</span>
+									<span
 										v-if="invoice.retry_count > 0"
 										class="text-[10px] sm:text-xs px-2 py-0.5 sm:py-1 bg-red-100 text-red-700 rounded-full flex-shrink-0"
 									>

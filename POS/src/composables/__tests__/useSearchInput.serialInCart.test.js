@@ -70,16 +70,69 @@ describe("useSearchInput — duplicate serial in cart", () => {
 		expect(showWarning).not.toHaveBeenCalled();
 		cleanup();
 	});
+
+	it("resolves a barcode before any filtered name result", async () => {
+		const exactItem = { item_code: "BARCODE-ITEM", uom: "Box" };
+		const nameMatch = { item_code: "NAME-MATCH" };
+		const itemStore = {
+			searchTerm: "1234567890123",
+			filteredItems: [nameMatch],
+			clearSearch: vi.fn(),
+			searchByBarcode: vi.fn().mockResolvedValue(exactItem),
+		};
+		const onItemFound = vi.fn();
+		const { searchInputRef, handleKeyDown, cleanup } = useSearchInput({
+			itemStore,
+			onItemFound,
+			showWarning: vi.fn(),
+			isAnyDialogOpen: ref(false),
+			isDesktop: false,
+			getCartItems: () => [],
+		});
+		searchInputRef.value = { value: "1234567890123", focus: vi.fn() };
+
+		handleKeyDown({ key: "Enter", preventDefault: vi.fn() });
+		await vi.waitFor(() => expect(onItemFound).toHaveBeenCalledWith(exactItem, false, "1234567890123"));
+
+		expect(itemStore.searchByBarcode).toHaveBeenCalledWith("1234567890123");
+		expect(onItemFound).not.toHaveBeenCalledWith(nameMatch, expect.anything(), expect.anything());
+		cleanup();
+	});
+
+	it("shows the normal not-found warning for an unknown barcode", async () => {
+		const itemStore = {
+			searchTerm: "9999999999999",
+			filteredItems: [],
+			clearSearch: vi.fn(),
+			searchByBarcode: vi.fn().mockResolvedValue(null),
+		};
+		const showWarning = vi.fn();
+		const { searchInputRef, handleKeyDown, cleanup } = useSearchInput({
+			itemStore,
+			onItemFound: vi.fn(),
+			showWarning,
+			isAnyDialogOpen: ref(false),
+			isDesktop: false,
+			getCartItems: () => [],
+		});
+		searchInputRef.value = { value: "9999999999999", focus: vi.fn() };
+
+		handleKeyDown({ key: "Enter", preventDefault: vi.fn() });
+		await vi.waitFor(() =>
+			expect(showWarning).toHaveBeenCalledWith("Item Not Found: No item found with barcode: {0}")
+		);
+		cleanup();
+	});
 });
 
 describe("useSearchInput — Enter routing", () => {
 	beforeEach(() => { globalThis.__ = (str) => str; });
 
 	it.each([
-		{ label: "visible result with scanner off", query: "widget", scanner: false, result: true },
+		{ label: "visible result with scanner off", query: "blue widget", scanner: false, result: true },
 		{ label: "exact barcode with scanner off", query: "123456789012", scanner: false, result: false },
 		{ label: "unknown barcode with scanner off", query: "999999999999", scanner: false, result: false },
-		{ label: "visible result with scanner on", query: "widget", scanner: true, result: true },
+		{ label: "visible result with scanner on", query: "blue widget", scanner: true, result: true },
 		{ label: "exact barcode with scanner on", query: "123456789012", scanner: true, result: false },
 		{ label: "unknown barcode with scanner on", query: "999999999999", scanner: true, result: false },
 	])("handles Enter on $label", async ({ query, scanner, result }) => {

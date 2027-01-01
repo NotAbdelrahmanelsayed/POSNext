@@ -57,6 +57,7 @@ let _versionDebounce: ReturnType<typeof setTimeout> | null = null
 /** Default locale when none is configured */
 const FALLBACK_LOCALE = "en"
 const ARABIC_FALLBACK_MESSAGES: Record<string, string> = {
+  "Remaining": "المتبقي",
   "Remaining:": "المتبقي:",
   "Count denominations (optional)": "عدّ الفئات النقدية (اختياري)",
 }

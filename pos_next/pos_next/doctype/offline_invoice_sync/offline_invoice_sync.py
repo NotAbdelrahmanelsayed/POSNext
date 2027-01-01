@@ -83,7 +83,7 @@ class OfflineInvoiceSync(Document):
 		existing = frappe.db.get_value(
 			"Offline Invoice Sync",
 			{"offline_id": offline_id},
-			["name", "sales_invoice", "status"],
+			["name", "sales_invoice", "status", "pos_profile", "customer"],
 			as_dict=True,
 		)
 
@@ -94,6 +94,8 @@ class OfflineInvoiceSync(Document):
 				"synced": is_synced,
 				"sales_invoice": existing.sales_invoice if is_synced else None,
 				"status": existing.status,
+				"pos_profile": existing.pos_profile,
+				"customer": existing.customer,
 			}
 
-		return {"synced": False, "sales_invoice": None, "status": None}
+		return {"synced": False, "sales_invoice": None, "status": None, "pos_profile": None, "customer": None}

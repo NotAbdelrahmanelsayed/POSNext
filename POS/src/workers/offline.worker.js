@@ -18,7 +18,9 @@
  */
 
 import { logger } from "../utils/logger";
+import { getCachedBarcodeMappings } from "../utils/offline/barcodeLookup";
 import { generateOfflineId } from "../utils/offline/uuid";
+import { createSaleIdentity } from "../utils/offline/identity";
 import { clampSerializedStock } from "../utils/stockQuantities";
 
 const log = logger.create("OfflineWorker");
@@ -224,23 +226,7 @@ function recordMetric(operation, duration, isError = false) {
  * @returns {Array<string>} Normalized barcode array
  */
 function extractBarcodes(item) {
-	// Fast path: already normalized
-	if (Array.isArray(item.barcodes)) return item.barcodes;
-
-	// Single barcode
-	if (item.barcode) return [item.barcode];
-
-	// item_barcode field (various formats)
-	if (item.item_barcode) {
-		if (Array.isArray(item.item_barcode)) {
-			return item.item_barcode
-				.map((b) => (typeof b === "object" ? b.barcode : b))
-				.filter(Boolean);
-		}
-		return [item.item_barcode];
-	}
-
-	return [];
+	return getCachedBarcodeMappings(item).map(({ barcode }) => barcode);
 }
 
 /**
@@ -422,15 +408,15 @@ async function saveOfflineInvoice(invoiceData) {
 			throw new Error("Cannot save empty invoice");
 		}
 
-		// Generate unique offline_id for deduplication
-		const offlineId = generateOfflineId();
-
-		// Store offline_id in the invoice data for server-side tracking
-		invoiceData.offline_id = offlineId;
+		const cleanData = JSON.parse(JSON.stringify(invoiceData));
+		const identity = createSaleIdentity(cleanData);
+		const offlineId = identity.offline_id;
+		Object.assign(cleanData, identity);
 
 		const id = await db.table("invoice_queue").add({
 			offline_id: offlineId,
-			data: invoiceData,
+			identity_text: identity.identity_text,
+			data: cleanData,
 			timestamp: Date.now(),
 			synced: false,
 			retry_count: 0,
@@ -529,7 +515,8 @@ async function searchCachedItems(searchTerm = "", limit = 50, offset = 0) {
 			return results;
 		}
 
-		const term = searchTerm.toLowerCase().trim();
+		const barcodeTerm = searchTerm.trim();
+		const term = barcodeTerm.toLowerCase();
 		const searchWords = term.split(/\s+/).filter(Boolean);
 
 		// Optimize: Use indexes for single-word searches
@@ -538,7 +525,7 @@ async function searchCachedItems(searchTerm = "", limit = 50, offset = 0) {
 			const barcodeResults = await db
 				.table("items")
 				.where("barcodes")
-				.equals(term)
+				.equals(barcodeTerm)
 				.filter((item) => !item.disabled)
 				.limit(limit)
 				.toArray();

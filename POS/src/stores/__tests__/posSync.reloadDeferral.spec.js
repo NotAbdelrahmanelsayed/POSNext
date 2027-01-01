@@ -5,6 +5,7 @@ import { setReloadDeferred, startPwaAutoUpdate } from "@/utils/pwaAutoUpdate";
 const mocks = vi.hoisted(() => ({
 	subscriber: null,
 	syncOfflineInvoices: vi.fn(),
+	isOffline: true,
 }));
 
 vi.mock("@/utils/offline", () => ({
@@ -14,7 +15,7 @@ vi.mock("@/utils/offline", () => ({
 }));
 vi.mock("@/utils/offline/offlineState", () => ({
 	offlineState: {
-		isOffline: true,
+		get isOffline() { return mocks.isOffline; },
 		getConnectionQuality: () => ({}),
 		subscribe: (callback) => { mocks.subscriber = callback; },
 	},
@@ -32,6 +33,7 @@ describe("POS sync reload deferral", () => {
 	beforeEach(() => {
 		setActivePinia(createPinia());
 		mocks.subscriber = null;
+		mocks.isOffline = true;
 		mocks.syncOfflineInvoices.mockReset();
 		setReloadDeferred(false);
 		reload = vi.fn();
@@ -61,5 +63,12 @@ describe("POS sync reload deferral", () => {
 		finishSync({ success: 0, failed: 0, errors: [] });
 		await reconnect;
 		expect(reload).toHaveBeenCalledOnce();
+	});
+	it("syncs queued invoices when the POS store starts already online", async () => {
+		mocks.isOffline = false;
+		mocks.syncOfflineInvoices.mockResolvedValue({ success: 1, failed: 0, errors: [] });
+		const { usePOSSyncStore } = await import("@/stores/posSync");
+		usePOSSyncStore();
+		await vi.waitFor(() => expect(mocks.syncOfflineInvoices).toHaveBeenCalledOnce());
 	});
 });

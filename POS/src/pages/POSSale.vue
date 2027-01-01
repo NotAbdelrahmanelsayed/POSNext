@@ -1170,7 +1170,7 @@ import { setReloadDeferred } from "@/utils/pwaAutoUpdate";
 import { cleanupUserSession } from "@/utils/sessionCleanup";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { cacheOfflineReceiptPayload } from "@/utils/offline/offlineReceiptCache";
-import { cacheInvoiceHistory, getCachedInvoiceHistory } from "@/utils/offline/sync";
+import { cacheInvoiceHistory, getCachedInvoiceHistory, withOfflineSyncLease, confirmQueuedEditOnServer } from "@/utils/offline/sync";
 import {
 	hydrateLocalOnlyInvoice,
 	printInvoice,
@@ -1181,6 +1181,7 @@ import { qzConnected, connect as qzConnect, disconnect as qzDisconnect } from "@
 
 import { Button, Dialog, createResource } from "frappe-ui";
 import { call } from "@/utils/apiWrapper";
+import { generateUUID } from "@/utils/offline/uuid";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useToast } from "@/composables/useToast";
 
@@ -2473,6 +2474,7 @@ async function handlePaymentCompleted(paymentData, fromQuickCash = false) {
 	if (ownsPendingPayment) window.__RAFF_PENDING_PAYMENT__ = true;
 	setReloadDeferred(true);
 	try {
+		if (editingOfflineContext && !(await confirmQueuedEdit(editingOfflineContext))) return;
 		const customerValue = cartStore.customer?.name || cartStore.customer;
 		if (!customerValue && !shiftStore.profileCustomer) {
 			showWarning(__("Please select a customer before proceeding"));
@@ -2509,6 +2511,10 @@ async function handlePaymentCompleted(paymentData, fromQuickCash = false) {
 		const draftIdToDelete = cartStore.currentDraftId;
 
 		if (offlineStore.isOffline) {
+			if (editingOfflineContext) {
+				showWarning("لا يمكن تعديل البيع دون اتصال. اتصل بالإنترنت أولًا.");
+				return;
+			}
 			// Use the same item transformation as online flow for consistency
 			// This ensures rate, discount_percentage, discount_amount, and pricing_rules
 			// are all correctly formatted for ERPNext
@@ -2666,31 +2672,29 @@ async function handlePaymentCompleted(paymentData, fromQuickCash = false) {
 			const soldItemCodes = cartStore.invoiceItems.map((item) => item.item_code);
 
 			if (fromQuickCash && !canSubmitQuickCash(offlineStore.isOffline)) return;
-			const result = await cartStore.submitInvoice({
+			const submitCurrentSale = () => cartStore.submitInvoice({
 				isCreditSale: Boolean(paymentData.is_credit_sale),
 				receivableAccount: paymentData.receivable_account || null,
+				offlineEditNonce: editingOfflineContext?.newNonce || null,
 			});
+			const result = editingOfflineContext
+				? await withOfflineSyncLease(async () => {
+					if (!(await confirmQueuedEdit(editingOfflineContext))) return null;
+					const submitted = await submitCurrentSale();
+					if (submitted) {
+						await offlineWorker.supersedeOfflineInvoice(
+							editingOfflineContext.originalQueueId,
+							submitted.name || submitted.message?.name || null
+						);
+					}
+					return submitted;
+				})
+				: await submitCurrentSale();
 
 			if (result) {
 				uiStore.clearLastOfflinePrintDoc();
 
-				// If this online checkout originated from editing a still-queued
-				// offline invoice, mark the original row as superseded so the
-				// background sync doesn't push it as a duplicate. We pass the
-				// server invoice name as replaced_by for audit trail.
 				if (editingOfflineContext?.originalQueueId) {
-					const serverName = result.name || result.message?.name || null;
-					try {
-						await offlineWorker.supersedeOfflineInvoice(
-							editingOfflineContext.originalQueueId,
-							serverName
-						);
-					} catch (err) {
-						log.error(
-							"Failed to supersede edited offline invoice after online submit:",
-							err
-						);
-					}
 					editingOfflineContext = null;
 					// Refresh pending count so the OfflineInvoicesDialog badge updates.
 					await offlineStore.updatePendingCount();
@@ -2757,9 +2761,7 @@ async function handlePaymentCompleted(paymentData, fromQuickCash = false) {
 		log.error("Error submitting invoice:", error);
 		uiStore.showPaymentDialog = false;
 
-		// Checkout failed mid-edit — clear the edit context so the NEXT
-		// checkout doesn't supersede the wrong row on a fresh, unrelated sale.
-		editingOfflineContext = null;
+		// Keep the edit nonce for a retry when the server saved the sale but its reply was lost.
 
 		const errorContext = parseError(error);
 		uiStore.showError(
@@ -3206,12 +3208,33 @@ async function confirmClearCache() {
 	}
 }
 
+async function confirmQueuedEdit(context) {
+	const result = await confirmQueuedEditOnServer(context, offlineStore.isOffline);
+	if (result.reason === "offline") {
+		showWarning("لا يمكن تعديل البيع دون اتصال. اتصل بالإنترنت أولًا.");
+		return false;
+	}
+	if (result.reason === "saved") {
+		showWarning("هذا البيع محفوظ على الخادم. لا تنشئ بيعًا آخر.");
+		return false;
+	}
+	if (!result.allowed) showWarning("تعذر التحقق من البيع على الخادم. حاول لاحقًا.");
+	return result.allowed;
+}
+
 async function handleEditOfflineInvoice(invoice) {
 	try {
 		if (offlineStore.isSyncing) {
 			showWarning(__("Cannot edit while syncing — please wait for sync to finish."));
 			return;
 		}
+		const editContext = {
+			originalQueueId: invoice.id,
+			originalOfflineId: invoice.offline_id,
+			originalData: invoice.data,
+			newNonce: generateUUID(),
+		};
+		if (!(await confirmQueuedEdit(editContext))) return;
 
 		if (invoice.data?.was_printed) {
 			uiStore.showError(
@@ -3249,10 +3272,7 @@ async function handleEditOfflineInvoice(invoice) {
 
 		// Record the edit source so the next checkout can supersede the
 		// original queue row (preserving audit trail instead of deleting it).
-		editingOfflineContext = {
-			originalQueueId: invoice.id,
-			originalOfflineId: invoice.offline_id,
-		};
+		editingOfflineContext = editContext;
 
 		showSuccess(__("Invoice loaded to cart for editing"));
 	} catch (error) {

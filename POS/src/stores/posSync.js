@@ -92,6 +92,12 @@ export const usePOSSyncStore = defineStore("posSync", () => {
 		wasOffline = nowOffline;
 	});
 
+	// A page reopened while already online does not produce an offline → online
+	// transition. Check the durable queue once when the store starts as well.
+	if (!isOffline.value) {
+		void syncPending().catch((error) => log.error("Startup auto-sync failed", error));
+	}
+
 	// =========================================================================
 	// COMPUTED
 	// =========================================================================

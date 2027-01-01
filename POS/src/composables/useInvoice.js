@@ -6,6 +6,7 @@ import { useSerialNumberStore } from "@/stores/serialNumber"
 import { CoalescingMutex } from "@/utils/mutex"
 import { logger } from "@/utils/logger"
 import { roundCurrency } from "@/utils/currency"
+import { createSaleIdentity } from "@/utils/offline/identity"
 
 const log = logger.create("Invoice")
 
@@ -1035,6 +1036,7 @@ export function useInvoice() {
 		writeOffAmount = 0,
 		isCreditSale = false,
 		receivableAccount = null,
+		offlineEditNonce = null,
 	) {
 		/**
 		 * Single-request submission with mutex protection. The server creates the
@@ -1079,6 +1081,10 @@ export function useInvoice() {
 					coupon_code: couponCode.value,
 					is_pos: 1,
 					update_stock: 1,
+				}
+				if (offlineEditNonce) {
+					invoiceData.grand_total = grandTotal.value
+					Object.assign(invoiceData, createSaleIdentity(invoiceData, offlineEditNonce))
 				}
 
 				// "Pay on Receivable Account": route the invoice's debit_to to a chosen AR

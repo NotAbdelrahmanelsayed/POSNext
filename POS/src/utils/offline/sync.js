@@ -5,6 +5,7 @@ import { db } from "./db";
 import { offlineState } from "./offlineState";
 import { removeOfflineReceiptPayload } from "./offlineReceiptCache";
 import { generateOfflineId } from "./uuid";
+import { createSaleIdentity, verifySaleIdentity } from "./identity";
 import { clampSerializedStock } from "../stockQuantities";
 
 // Re-export for backwards compatibility
@@ -24,7 +25,13 @@ const SYNC_CONFIG = {
 	MAX_RETRY_COUNT: 3,
 	CLEANUP_AGE_DAYS: 7,
 	PING_TIMEOUT_MS: 3000,
+	// Browsers can throttle background-tab timers for roughly a minute. Keep
+	// enough silence before takeover that a live hidden sender can renew first.
+	LEASE_TTL_MS: 120000,
+	LEASE_RENEW_MS: 5000,
 };
+
+const SYNC_LEASE_KEY = "offline_invoice_sync_lease";
 
 // Duplicate error patterns to detect already-synced invoices
 const DUPLICATE_ERROR_PATTERNS = ["DUPLICATE_OFFLINE_INVOICE", "already been synced"];
@@ -89,11 +96,13 @@ export const saveOfflineInvoice = async (invoiceData) => {
 
 	// Clean data (remove reactive properties) and add offline_id
 	const cleanData = JSON.parse(JSON.stringify(invoiceData));
-	const offlineId = generateOfflineId();
-	cleanData.offline_id = offlineId;
+	const identity = createSaleIdentity(cleanData);
+	const offlineId = identity.offline_id;
+	Object.assign(cleanData, identity);
 
 	const id = await db.invoice_queue.add({
 		offline_id: offlineId,
+		identity_text: identity.identity_text,
 		data: cleanData,
 		timestamp: Date.now(),
 		synced: false,
@@ -174,18 +183,46 @@ export const deleteOfflineInvoice = async (id) => {
  * @param {string} offlineId - The offline_id to check
  * @returns {Promise<{synced: boolean, sales_invoice?: string}>}
  */
-export const checkOfflineIdSynced = async (offlineId) => {
+export const checkOfflineIdSynced = async (offlineId, invoiceData = {}) => {
 	if (!offlineId) return { synced: false };
+	if (invoiceData.identity_text) {
+		verifySaleIdentity({ offline_id: offlineId, identity_text: invoiceData.identity_text, data: invoiceData });
+	}
 
 	try {
 		const response = await call("pos_next.api.invoices.check_offline_invoice_synced", {
 			offline_id: offlineId,
+			pos_profile: invoiceData.pos_profile,
+			customer: invoiceData.customer,
+			invoice: invoiceData,
+			identity_text: invoiceData.identity_text,
 		});
 		return response || { synced: false };
 	} catch (error) {
 		// If check fails, assume not synced - server will still deduplicate
 		log.warn("Failed to check sync status", { offline_id: offlineId, error });
 		return { synced: false };
+	}
+};
+
+export const confirmQueuedEditOnServer = async (context, offline = false) => {
+	if (offline) return { allowed: false, reason: "offline" };
+	try {
+		const invoice = context.originalData;
+		if (invoice?.identity_text) {
+			verifySaleIdentity({ offline_id: context.originalOfflineId, identity_text: invoice.identity_text, data: invoice });
+		}
+		const result = await call("pos_next.api.invoices.check_offline_invoice_synced", {
+			offline_id: context.originalOfflineId,
+			identity_text: invoice?.identity_text,
+			invoice,
+		});
+		if (result?.synced) return { allowed: false, reason: "saved" };
+		if (!result || result.reason || result.status === "Pending") return { allowed: false, reason: "unavailable" };
+		return { allowed: true };
+	} catch (error) {
+		log.warn("Could not verify queued sale before edit", error);
+		return { allowed: false, reason: "unavailable" };
 	}
 };
 
@@ -220,6 +257,86 @@ const isSyncInProgressError = (error) => {
  * @returns {Promise<void>}
  */
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const withIndexedDbSyncLease = async (operation) => {
+	const owner = generateOfflineId();
+	const leaseTable = db.settings;
+	const claim = async () => db.transaction("rw", leaseTable, async () => {
+		const current = await leaseTable.get(SYNC_LEASE_KEY);
+		if (current && current.owner !== owner) return false;
+		await leaseTable.put({ key: SYNC_LEASE_KEY, owner, renewal: 0 });
+		return true;
+	});
+
+	const waitForClaim = async () => {
+		let observedOwner;
+		let observedRenewal;
+		let unchangedSince = performance.now();
+		while (true) {
+			const current = await leaseTable.get(SYNC_LEASE_KEY);
+			if (!current || current.owner === owner) {
+				if (await claim()) return true;
+				continue;
+			}
+			if (current.owner !== observedOwner || current.renewal !== observedRenewal) {
+				observedOwner = current.owner;
+				observedRenewal = current.renewal;
+				unchangedSince = performance.now();
+			}
+			if (performance.now() - unchangedSince >= SYNC_CONFIG.LEASE_TTL_MS) {
+				const taken = await db.transaction("rw", leaseTable, async () => {
+					const latest = await leaseTable.get(SYNC_LEASE_KEY);
+					if (latest?.owner !== observedOwner || latest?.renewal !== observedRenewal) return false;
+					await leaseTable.put({ key: SYNC_LEASE_KEY, owner, renewal: 0 });
+					return true;
+				});
+				if (taken) return true;
+				observedOwner = undefined;
+				continue;
+			}
+			await sleep(SYNC_CONFIG.LEASE_RENEW_MS);
+		}
+	};
+
+	if (!(await claim()) && !(await waitForClaim())) {
+		return { success: 0, failed: 0, skipped: 0, errors: [] };
+	}
+
+	let renewing = false;
+	const renewTimer = setInterval(async () => {
+		if (renewing) return;
+		renewing = true;
+		try {
+			await db.transaction("rw", leaseTable, async () => {
+				const current = await leaseTable.get(SYNC_LEASE_KEY);
+				if (current?.owner === owner) {
+					await leaseTable.put({ ...current, renewal: (current.renewal || 0) + 1 });
+				}
+			});
+		} catch (error) {
+			log.warn("Failed to renew invoice sync lease", error);
+		} finally {
+			renewing = false;
+		}
+	}, SYNC_CONFIG.LEASE_RENEW_MS);
+
+	try {
+		return await operation();
+	} finally {
+		clearInterval(renewTimer);
+		await db.transaction("rw", leaseTable, async () => {
+			const current = await leaseTable.get(SYNC_LEASE_KEY);
+			if (current?.owner === owner) await leaseTable.delete(SYNC_LEASE_KEY);
+		});
+	}
+};
+
+export const withOfflineSyncLease = (operation) => {
+	if (typeof navigator !== "undefined" && navigator.locks?.request) {
+		return navigator.locks.request("pos-next-offline-invoice-sync", operation);
+	}
+	return withIndexedDbSyncLease(operation);
+};
 
 // ============================================================================
 // SYNC OPERATIONS
@@ -306,10 +423,14 @@ const syncInvoiceToServer = async (invoice, retryCount = 0) => {
 	const IN_PROGRESS_WAIT_MS = 2000; // Wait 2 seconds between retries
 
 	const offlineId = invoice.offline_id || invoice.data?.offline_id;
+	verifySaleIdentity(invoice);
 
 	// Pre-sync deduplication check
 	if (offlineId) {
-		const syncStatus = await checkOfflineIdSynced(offlineId);
+		const syncStatus = await checkOfflineIdSynced(offlineId, invoice.data);
+		if (syncStatus.reason === "identity_conflict") {
+			throw new Error("OFFLINE_IDENTITY_CONFLICT");
+		}
 		if (syncStatus.synced) {
 			await markInvoiceSynced(invoice.id, syncStatus.sales_invoice, offlineId);
 			log.debug("Invoice already synced, skipping", {
@@ -323,6 +444,7 @@ const syncInvoiceToServer = async (invoice, retryCount = 0) => {
 
 	// Prepare and submit
 	const invoiceData = normalizeInvoiceForSync(invoice.data, offlineId);
+		verifySaleIdentity(invoice);
 
 	try {
 		const response = await call("pos_next.api.invoices.submit_invoice", {
@@ -371,7 +493,8 @@ export const syncOfflineInvoices = async () => {
 	}
 
 	return await syncMutex.withLock(async () => {
-		const pendingInvoices = await getOfflineInvoices();
+		const runSync = async () => {
+		const pendingInvoices = (await getOfflineInvoices()).filter((inv) => !inv.needs_attention);
 
 		if (!pendingInvoices.length) {
 			return { success: 0, failed: 0, skipped: 0, errors: [] };
@@ -393,17 +516,33 @@ export const syncOfflineInvoices = async () => {
 			} catch (error) {
 				log.error("Failed to sync invoice", { id: invoice.id, error });
 
+				const errorText = [error?.message, error?.exc, error?.title, error?._server_messages].filter(Boolean).join(" ");
+				if (errorText.includes("OFFLINE_IDENTITY_CONFLICT")) {
+					await db.invoice_queue.update(invoice.id, {
+						needs_attention: true,
+						sync_failed: true,
+						error: "OFFLINE_IDENTITY_CONFLICT",
+					});
+					result.errors.push({ invoiceId: invoice.id, offlineId: invoice.offline_id, error });
+					result.failed++;
+					continue;
+				}
+
 				// Check for duplicate error from server
 				const { isDuplicate, invoiceName } = checkDuplicateError(error);
 				if (isDuplicate) {
-					await markInvoiceSynced(
-						invoice.id,
-						invoiceName,
-						invoice.offline_id || invoice.data?.offline_id
-					);
-					log.debug("Invoice is duplicate, marked as synced", { id: invoice.id });
-					result.skipped++;
-					continue;
+					const offlineId = invoice.offline_id || invoice.data?.offline_id;
+					const syncStatus = await checkOfflineIdSynced(offlineId, invoice.data);
+					if (syncStatus.synced) {
+						await markInvoiceSynced(invoice.id, syncStatus.sales_invoice || invoiceName, offlineId);
+						log.debug("Server confirmed duplicate invoice", { id: invoice.id, offline_id: offlineId });
+						result.skipped++;
+						continue;
+					}
+					log.warn("Duplicate error was not confirmed by server; keeping invoice pending", {
+						id: invoice.id,
+						offline_id: offlineId,
+					});
 				}
 
 				// Handle genuine failure
@@ -429,6 +568,12 @@ export const syncOfflineInvoices = async () => {
 		});
 
 		return result;
+		};
+
+		// Web Locks are shared by same-origin tabs and survive overlapping startup,
+		// reconnect, and manual sync triggers. Keep the existing mutex for callers
+		// within this tab and retain compatibility where Web Locks are unavailable.
+		return withOfflineSyncLease(runSync);
 	}, log.debug.bind(log));
 };
 
