@@ -147,6 +147,23 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		wrapper.unmount()
 	})
 
+	it("lets a swipe start on the undo text while the frame stays click-through", async () => {
+		const { wrapper, cart } = await mountCart([line()])
+		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")
+		await flushPromises()
+		const undo = wrapper.get('[role="status"]')
+		expect(undo.classes()).toContain("pointer-events-none")
+		const body = [...undo.element.querySelectorAll("span")].find((el) => el.textContent.includes("تم حذف الصنف"))
+		expect(body.className).toContain("pointer-events-auto")
+		body.dispatchEvent(pointer("pointerdown", { x: 0, y: 0 }))
+		body.dispatchEvent(pointer("pointermove", { x: -90, y: 0 }))
+		body.dispatchEvent(pointer("pointerup", { x: -90, y: 0 }))
+		await flushPromises()
+		expect(wrapper.find('[role="status"]').exists()).toBe(false)
+		expect(cart.invoiceItems).toHaveLength(0)
+		wrapper.unmount()
+	})
+
 	it("applies quantity and percentage/amount discounts through the cart store, with permission and free-row guards", async () => {
 		const { wrapper, cart, settings } = await mountCart([line()])
 		const updateDetails = vi.spyOn(cart, "updateItemDetails")

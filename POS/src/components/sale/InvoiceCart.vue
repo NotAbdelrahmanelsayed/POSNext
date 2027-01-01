@@ -859,7 +859,7 @@
 				class="pointer-events-none relative shrink-0 min-w-0 flex items-center justify-between gap-3 rounded-lg bg-gray-900 px-4 py-3 text-white shadow-xl touch-none select-none"
 				role="status" aria-live="polite"
 			>
-				<span class="text-sm flex-1 min-w-0">{{ __('تم حذف الصنف') }}</span>
+				<span class="pointer-events-auto text-sm flex-1 min-w-0">{{ __('تم حذف الصنف') }}</span>
 				<button type="button" class="pointer-events-auto min-h-11 px-3 font-semibold text-blue-200 hover:text-white" :aria-label="__('تراجع')" @click="undoRemoval">{{ __('تراجع') }}</button>
 				<button type="button" class="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-gray-300 hover:text-white" :aria-label="__('إغلاق')" @click="clearUndo">
 					<svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18" /></svg>
