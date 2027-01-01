@@ -13,6 +13,7 @@ let toastTimer = null;
 let toastStartedAt = 0;
 let toastRemaining = 0;
 let toastGeneration = 0;
+let toastSequence = 0;
 
 // For backward compatibility
 const toastNotification = computed(() => currentToast.value);
@@ -122,6 +123,7 @@ export function useToast() {
 		const action = options?.action || null;
 		const invoice = options?.invoice || null;
 		const toast = {
+			id: ++toastSequence,
 			title,
 			message,
 			type,

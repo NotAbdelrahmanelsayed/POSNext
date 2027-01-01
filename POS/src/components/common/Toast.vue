@@ -9,10 +9,10 @@
 					role="status"
 					aria-live="polite"
 					:style="swipeStyle"
-					@pointerdown="onPointerDown"
+					@pointerdown="handlePointerDown"
 					@pointermove="onPointerMove"
 					@pointerup="onPointerUp"
-					@pointercancel="onPointerCancel"
+					@pointercancel="handlePointerCancel"
 					:class="[
 					'pointer-events-auto rounded-lg shadow-xl flex touch-none select-none',
 						isCompactSuccess
@@ -71,7 +71,7 @@
 					</div>
 					<button
 						type="button"
-						@click="hideToast"
+						@click="handleCloseClick"
 						:aria-label="__('إغلاق')"
 						:class="[
 						'pointer-events-auto flex-shrink-0 flex items-center justify-center',
@@ -103,10 +103,10 @@ onBeforeUnmount(stopNoteListener);
 const { isRTL } = useLocale();
 const {
 	style: swipeStyle,
-	onPointerDown,
+	onPointerDown: swipePointerDown,
 	onPointerMove,
 	onPointerUp,
-	onPointerCancel,
+	onPointerCancel: swipePointerCancel,
 } = useSwipeAway({
 	onDismiss: hideToast,
 	onStart: pauseToast,
@@ -164,7 +164,32 @@ const toastStyles = computed(() => {
 const isCompactSuccess = computed(() => isCompactPhoneToast(toastNotification.value, true));
 const hideTitleOnPhone = computed(() => shouldHideToastTitle(toastNotification.value, true));
 
+let pressedMessageId = null;
+
+function currentMessageId() {
+	return toastNotification.value?.id ?? null;
+}
+
+function handlePointerDown(event) {
+	pressedMessageId = currentMessageId();
+	swipePointerDown(event);
+}
+
+// A press belongs to the message that was on screen at pointerdown. A click
+// without a pointerdown (keyboard, screen reader) acts on the current message.
+function pressMatches() {
+	return pressedMessageId === null || pressedMessageId === currentMessageId();
+}
+
+function handlePointerCancel(event) {
+	pressedMessageId = null;
+	swipePointerCancel(event);
+}
+
 function handleActionClick() {
+	const allowed = pressMatches();
+	pressedMessageId = null;
+	if (!allowed) return;
 	const action = toastNotification.value?.action;
 	if (!action) return;
 	// Take the action out before running it so a fast second tap finds nothing.
@@ -173,6 +198,13 @@ function handleActionClick() {
 	if (typeof action.onClick === "function") {
 		action.onClick();
 	}
+}
+
+function handleCloseClick() {
+	const allowed = pressMatches();
+	pressedMessageId = null;
+	if (!allowed) return;
+	hideToast();
 }
 </script>
 

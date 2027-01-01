@@ -193,6 +193,46 @@ describe("Toast gesture dismissal", () => {
 		expect(onClick).not.toHaveBeenCalled();
 	});
 
+	it("does not run the action of a message that replaced the pressed one", async () => {
+		const first = vi.fn();
+		const second = vi.fn();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("م1", { action: { label: "أول", onClick: first } });
+		await nextTick();
+		const actionButton = (label) => [...document.body.querySelectorAll("button")].find((button) => button.textContent.includes(label));
+		actionButton("أول").dispatchEvent(pointerEvent("pointerdown", { x: 10, y: 10 }));
+		useToast().showSuccess("م2", { action: { label: "ثاني", onClick: second } });
+		await nextTick();
+		actionButton("ثاني").dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+		await nextTick();
+		expect(first).not.toHaveBeenCalled();
+		expect(second).not.toHaveBeenCalled();
+		expect(card().textContent).toContain("م2");
+
+		actionButton("ثاني").dispatchEvent(pointerEvent("pointerdown", { x: 10, y: 10 }));
+		actionButton("ثاني").dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+		await nextTick();
+		expect(second).toHaveBeenCalledOnce();
+	});
+
+	it("does not close a message that replaced the pressed one", async () => {
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("م1");
+		await nextTick();
+		card().querySelector('[aria-label="إغلاق"]').dispatchEvent(pointerEvent("pointerdown"));
+		useToast().showSuccess("م2");
+		await nextTick();
+		card().querySelector('[aria-label="إغلاق"]').dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+		await nextTick();
+		expect(toastEl()).not.toBeNull();
+		expect(card().textContent).toContain("م2");
+
+		card().querySelector('[aria-label="إغلاق"]').dispatchEvent(pointerEvent("pointerdown"));
+		card().querySelector('[aria-label="إغلاق"]').dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+		await nextTick();
+		expect(toastEl()).toBeNull();
+	});
+
 	it("does not swallow a click on an outside button after a swipe", async () => {
 		const outside = document.createElement("button");
 		const onOutside = vi.fn();
