@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-	SCAN_FAB_LEFT_KEY,
 	defaultViewMode,
-	readScanFabLeft,
 	shouldAutoFocusSearch,
 	shouldShowScanFab,
 	shouldShowSuccessDialog,
 	tabAfterSale,
-	writeScanFabLeft,
 } from "@/utils/phoneLayout";
 
 describe("defaultViewMode", () => {
@@ -95,37 +92,3 @@ describe("shouldShowScanFab", () => {
 	});
 });
 
-describe("scan fab left preference storage", () => {
-	it("defaults to false and persists under pos-scan-fab-left", () => {
-		const backing = new Map();
-		const storage = {
-			getItem: (k) => (backing.has(k) ? backing.get(k) : null),
-			setItem: (k, v) => backing.set(k, String(v)),
-		};
-
-		expect(SCAN_FAB_LEFT_KEY).toBe("pos-scan-fab-left");
-		expect(readScanFabLeft(storage)).toBe(false);
-
-		writeScanFabLeft(true, storage);
-		expect(backing.get("pos-scan-fab-left")).toBe("1");
-		expect(readScanFabLeft(storage)).toBe(true);
-
-		writeScanFabLeft(false, storage);
-		expect(backing.get("pos-scan-fab-left")).toBe("0");
-		expect(readScanFabLeft(storage)).toBe(false);
-	});
-
-	it("handles throwing storage safely via try/catch", () => {
-		const brokenStorage = {
-			getItem: () => {
-				throw new Error("SecurityError");
-			},
-			setItem: () => {
-				throw new Error("QuotaExceededError");
-			},
-		};
-
-		expect(readScanFabLeft(brokenStorage)).toBe(false);
-		expect(() => writeScanFabLeft(true, brokenStorage)).not.toThrow();
-	});
-});

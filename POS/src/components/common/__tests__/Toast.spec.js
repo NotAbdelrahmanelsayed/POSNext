@@ -28,8 +28,8 @@ describe("Toast placement", () => {
 		await nextTick(); await nextTick();
 		const slots = () => wrapper.findAll('[data-pos-toast-slot]');
 		expect(slots()[0].text()).toContain("تم التحديث");
-		expect(slots()[0].find('.fixed').exists()).toBe(false);
-		expect(slots()[0].get('.relative.w-full').classes()).toContain('pointer-events-none');
+		expect(slots()[0].find('.fixed').exists()).toBe(true);
+		expect(slots()[0].get('.fixed').classes()).toContain('pointer-events-none');
 		open.value = true; await nextTick(); await nextTick();
 		expect(slots()[0].text()).toBe('');
 		expect(slots()[1].text()).toContain("تم التحديث");
@@ -46,7 +46,7 @@ describe("Toast placement", () => {
 			const toast = document.body.querySelector(".fixed");
 			expect(toast.textContent).toContain("تم تحديث السلة");
 			expect(toast.classList).toContain("pointer-events-none");
-			expect(toast.classList).toContain("bottom-4");
+			expect(toast.className).toContain("bottom-[calc(var(--pos-footer-h,24px)+env(safe-area-inset-bottom)+52px)]");
 		},
 	);
 
@@ -66,5 +66,23 @@ describe("Toast placement", () => {
 		await nextTick();
 		expect(onClick).toHaveBeenCalledOnce();
 		expect(document.body.querySelector(".fixed")).toBeNull();
+	});
+
+	it("dismisses with horizontal and upward swipes", async () => {
+		vi.useFakeTimers();
+		wrapper = mount(Toast, { global: { mocks: { __: (text) => text } } });
+		useToast().showSuccess("تمت الإضافة");
+		await nextTick();
+		const card = document.body.querySelector('.fixed > div');
+		const down = new Event('pointerdown', { bubbles: true });
+		Object.defineProperty(down, 'clientX', { value: 120 });
+		Object.defineProperty(down, 'clientY', { value: 120 });
+		card.dispatchEvent(down);
+		const up = new Event('pointerup', { bubbles: true });
+		Object.defineProperty(up, 'clientX', { value: 60 });
+		Object.defineProperty(up, 'clientY', { value: 120 });
+		card.dispatchEvent(up);
+		await nextTick();
+		expect(document.body.querySelector('.fixed')).toBeNull();
 	});
 });

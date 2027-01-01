@@ -62,7 +62,7 @@
   ============================================================================
 -->
 <template>
-	<div class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white">
+	<div :class="['flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white', isPhoneLayout && quantityPadItem ? 'max-h-[calc(100dvh_-_var(--pos-footer-h,24px)_-_3.5rem)]' : '']">
 		<!-- Header with Customer -->
 		<div class="shrink-0 px-2.5 py-2 border-b border-gray-200 bg-gray-50">
 			<!-- Inline Customer Search/Selection -->
@@ -1212,9 +1212,9 @@
 						<div class="flex-1 min-w-0 flex flex-col justify-center">
 							<!-- Header: Item Name, Badges & Desktop Delete / Phone Line Total -->
 							<div class="cart-line-header flex items-start justify-between gap-1.5 sm:gap-0.5 mb-1 sm:mb-0.5">
-								<div class="flex items-start sm:items-center gap-1.5 flex-1 min-w-0 flex-wrap sm:flex-nowrap">
+								<div class="flex items-start sm:items-center gap-1.5 flex-1 min-w-0 flex-nowrap">
 									<h4
-										class="min-w-0 break-words text-[13px] sm:text-sm font-extrabold text-gray-900 line-clamp-2 leading-tight"
+										class="min-w-0 flex-1 basis-0 break-words text-[13px] sm:text-sm font-extrabold text-gray-900 line-clamp-2 leading-tight"
 									>
 										{{ item.item_name }}
 									</h4>
@@ -1267,6 +1267,14 @@
 											])
 										}}
 									</div>
+									<button
+										v-if="canQuickDiscount(item)"
+										type="button"
+										@click.stop="toggleQuickDiscount(item)"
+										class="min-h-11 min-w-11 shrink-0 rounded-md border border-gray-200 px-2 text-sm text-blue-700 hover:bg-blue-50 touch-manipulation"
+										:aria-label="__('تعديل الخصم')"
+										:aria-expanded="quickDiscountKey === `${item.item_code}-${item.uom}`"
+									>{{ __('خصم') }}</button>
 								</div>
 								<!-- Phone-only Line Total on Row 1 -->
 								<div class="sm:hidden text-end flex-shrink-0">
@@ -1401,14 +1409,15 @@
 											</svg>
 										</button>
 										<input
-											:value="formatQuantity(item.quantity)"
-											@click.stop
+							:value="formatQuantity(item.quantity)"
+										@click.stop="isPhoneLayout ? openQuantityPad(item) : null"
 											@focus="$event.target.select()"
 											@input="updateQuantity(item, $event.target.value)"
 											@blur="handleQuantityBlur(item)"
 											@keydown.enter="$event.target.blur()"
-											type="text"
-											inputmode="decimal"
+							type="text"
+										:inputmode="isPhoneLayout ? 'none' : 'decimal'"
+										:readonly="isPhoneLayout"
 											:disabled="item.is_resolved_barcode"
 											:class="[
 												'w-12 min-w-[48px] sm:w-20 sm:min-w-0 h-11 sm:h-7 text-center border-0 text-sm font-bold focus:outline-none',
@@ -1454,9 +1463,8 @@
 												/>
 											</svg>
 										</button>
-									</div>
-
-									<!-- UOM Selector Dropdown (on phones, shown only when item has >1 unit) -->
+						</div>
+						<!-- UOM Selector Dropdown (on phones, shown only when item has >1 unit) -->
 									<div
 										class="relative group/uom flex-shrink-0"
 										:class="{ 'max-sm:hidden': !hasMultipleUoms(item) }"
@@ -1620,9 +1628,8 @@
 								</div>
 							</div>
 
-							<div v-if="canQuickDiscount(item)" class="mt-1 flex flex-wrap items-center gap-2" @click.stop>
-								<button type="button" @click="toggleQuickDiscount(item)" class="min-h-11 min-w-11 rounded-md border border-gray-200 px-2 text-sm text-blue-700 hover:bg-blue-50 touch-manipulation" :aria-label="__('تعديل الخصم')" :aria-expanded="quickDiscountKey === `${item.item_code}-${item.uom}`">{{ __('خصم') }}</button>
-								<div v-if="quickDiscountKey === `${item.item_code}-${item.uom}`" class="flex w-full min-w-0 flex-col gap-1">
+							<div v-if="quickDiscountKey === `${item.item_code}-${item.uom}`" class="mt-1 flex flex-wrap items-center gap-2" @click.stop>
+								<div class="flex w-full min-w-0 flex-col gap-1">
 									<div class="flex min-w-0 items-center gap-2">
 										<select v-model="quickDiscountType" class="min-h-11 w-20 shrink-0 rounded-md border border-gray-300 bg-white px-2 text-sm" :aria-label="__('نوع الخصم')"><option value="percentage">%</option><option value="amount">{{ __('مبلغ') }}</option></select>
 										<input v-model.number="quickDiscountValue" type="number" min="0" :max="quickDiscountType === 'percentage' ? 100 : undefined" step="0.01" inputmode="decimal" class="min-h-11 min-w-0 flex-1 rounded-md border border-gray-300 px-3 text-sm" :aria-label="__('قيمة الخصم')" @keydown.enter="applyQuickDiscount(item)" />
@@ -1667,8 +1674,21 @@
 			</div>
 		</div>
 
+		<!-- Keep the phone keypad outside the item row and above the cart totals. -->
+		<div
+			v-if="isPhoneLayout && quantityPadItem"
+			class="shrink-0 border-t border-gray-200 bg-white px-2 py-2"
+			@click.stop
+		>
+			<div class="mb-1.5 flex min-w-0 items-center justify-between gap-2 text-sm font-semibold">
+				<span class="min-w-0 truncate text-gray-800">{{ quantityPadItem.item_name }}</span>
+				<span class="shrink-0 text-gray-600">{{ __('Quantity') }}</span>
+			</div>
+			<NumberPad v-model="quantityPadValue" @done="applyQuantityPad(quantityPadItem)" />
+		</div>
+
 		<!-- Totals Summary -->
-		<div class="shrink-0 p-1.5 sm:p-2 bg-white border-t border-gray-200">
+		<div v-if="!isPhoneLayout || !quantityPadItem" class="shrink-0 p-1.5 sm:p-2 bg-white border-t border-gray-200">
 			<!-- Summary Details -->
 			<div v-if="items.length > 0" class="mb-1.5">
 				<div class="flex items-center justify-between text-xs text-gray-600 mb-0.5">
@@ -1894,6 +1914,7 @@ import { isDefaultCustomer } from "@/utils/defaultCustomer"
 import { formatSerialNumbers } from "@/utils/imei"
 import { manualDiscountError } from "@/utils/manualDiscount"
 import EditItemDialog from "./EditItemDialog.vue"
+import NumberPad from "../common/NumberPad.vue"
 
 /**
  * ============================================================================
@@ -2215,6 +2236,39 @@ function undoIdentity() {
 		cartStore.customer?.name || cartStore.customer || props.customer?.name || null,
 	]);
 }
+
+const quantityPadItemIdentity = ref(null);
+const quantityPadValue = ref(1);
+function getQuantityPadIdentity(item) {
+	return item ? JSON.stringify([item.item_code, item.uom]) : null;
+}
+const quantityPadItem = computed(() =>
+	props.items.find((row) => getQuantityPadIdentity(row) === quantityPadItemIdentity.value) || null,
+);
+
+watch(
+	() => {
+		const item = props.items.find((row) => getQuantityPadIdentity(row) === quantityPadItemIdentity.value);
+		return item?.quantity;
+	},
+	(quantity) => {
+		if (quantity !== undefined) quantityPadValue.value = quantity;
+	},
+);
+
+function openQuantityPad(item) {
+	if (item.is_resolved_barcode) return;
+	quantityPadItemIdentity.value = getQuantityPadIdentity(item);
+	quantityPadValue.value = item.quantity;
+}
+
+function applyQuantityPad(item) {
+	updateQuantity(item, quantityPadValue.value);
+	quantityPadItemIdentity.value = null;
+}
+watch(() => props.cartVisible, (visible) => {
+	if (!visible) quantityPadItemIdentity.value = null;
+});
 const undoIdentitySnapshot = ref(null);
 watch(undoIdentity, clearUndo);
 watch(() => cartStore.isSubmitting, (submitting) => { if (submitting) clearUndo(); });

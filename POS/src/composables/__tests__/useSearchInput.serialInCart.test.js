@@ -124,3 +124,38 @@ describe("useSearchInput — duplicate serial in cart", () => {
 		cleanup();
 	});
 });
+
+describe("useSearchInput — Enter routing", () => {
+	beforeEach(() => { globalThis.__ = (str) => str; });
+
+	it.each([
+		{ label: "visible result with scanner off", query: "widget", scanner: false, result: true },
+		{ label: "exact barcode with scanner off", query: "123456789012", scanner: false, result: false },
+		{ label: "unknown barcode with scanner off", query: "999999999999", scanner: false, result: false },
+		{ label: "visible result with scanner on", query: "widget", scanner: true, result: true },
+		{ label: "exact barcode with scanner on", query: "123456789012", scanner: true, result: false },
+		{ label: "unknown barcode with scanner on", query: "999999999999", scanner: true, result: false },
+	])("handles Enter on $label", async ({ query, scanner, result }) => {
+		const item = { item_code: "ITEM-1" };
+		const itemStore = {
+			searchTerm: query,
+			filteredItems: result ? [item] : [],
+			clearSearch: vi.fn(),
+			searchByBarcode: vi.fn().mockResolvedValue(result ? null : item),
+		};
+		const onItemFound = vi.fn();
+		const composable = useSearchInput({
+			itemStore, onItemFound, showWarning: vi.fn(), isAnyDialogOpen: ref(false),
+			isDesktop: false, initialScannerEnabled: scanner,
+		});
+		composable.searchInputRef.value = { value: query, focus: vi.fn() };
+
+		expect(() => composable.handleKeyDown({ key: "Enter", preventDefault: vi.fn() })).not.toThrow();
+		if (result && !scanner) {
+			expect(onItemFound).toHaveBeenCalledWith(item, false, query);
+		} else {
+			await vi.waitFor(() => expect(itemStore.searchByBarcode).toHaveBeenCalledWith(query));
+		}
+		composable.cleanup();
+	});
+});

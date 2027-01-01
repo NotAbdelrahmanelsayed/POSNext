@@ -181,3 +181,57 @@ describe("InvoiceCart customer balance", () => {
 		expect(wrapper.find('[data-testid="cart-customer-balance"]').exists()).toBe(false);
 	});
 });
+
+describe("InvoiceCart phone quantity pad", () => {
+	it.each([
+		["BOX", "Nos", 2, 7],
+		["Nos", "BOX", 7, 2],
+	])("targets the selected UOM when duplicate item lines exist (%s first)", async (firstUom, secondUom, firstQty, secondQty) => {
+		const items = [
+			{ item_code: "ITEM-1", item_name: "قلم", quantity: firstQty, rate: 10, uom: firstUom },
+			{ item_code: "ITEM-1", item_name: "قلم", quantity: secondQty, rate: 10, uom: secondUom },
+		];
+		const wrapper = mountCart({ items, isPhoneLayout: true });
+		const quantityInputs = wrapper.findAll('input[aria-label="Quantity"]');
+		await quantityInputs[1].trigger("click");
+		const pad = wrapper.get('[data-testid="number-pad"]');
+		expect(pad.get('[data-testid="number-pad-value"]').text()).toBe(String(secondQty));
+		await pad.get('[data-key="3"]').trigger("click");
+		await pad.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity").at(-1)).toEqual(["ITEM-1", 3, secondUom]);
+		wrapper.unmount();
+	});
+
+	it("drops the unfinished quantity entry when its cart is hidden", async () => {
+		const item = { item_code: "ITEM-1", item_name: "قلم", quantity: 2, rate: 10, uom: "Nos" };
+		const wrapper = mountCart({ items: [item], isPhoneLayout: true, cartVisible: true });
+		await wrapper.get('input[aria-label="Quantity"]').trigger("click");
+		await wrapper.get('[data-testid="number-pad"] [data-key="4"]').trigger("click");
+		await wrapper.setProps({ cartVisible: false });
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(false);
+		await wrapper.setProps({ cartVisible: true });
+		await wrapper.get('input[aria-label="Quantity"]').trigger("click");
+		expect(wrapper.get('[data-testid="number-pad-value"]').text()).toBe("2");
+		wrapper.unmount();
+	});
+
+	it("keeps the pad outside the row and follows a quantity changed by the plus button", async () => {
+		const item = { item_code: "ITEM-1", item_name: "قلم", quantity: 2, rate: 10, uom: "Nos" };
+		const wrapper = mountCart({ items: [item], isPhoneLayout: true });
+		await wrapper.get('input[aria-label="Quantity"]').trigger("click");
+		const pad = wrapper.get('[data-testid="number-pad"]');
+		expect(pad.element.closest('[class*="cursor-pointer group"]')).toBeNull();
+		expect(pad.element.parentElement.textContent).toContain("قلم");
+		expect(pad.get('[data-testid="number-pad-value"]').text()).toBe("2");
+		expect(wrapper.text()).not.toContain("Grand Total");
+		await wrapper.get('button[aria-label="Increase quantity"]').trigger("click");
+		expect(wrapper.emitted("update-quantity").at(-1)).toEqual(["ITEM-1", 3, "Nos"]);
+		await wrapper.setProps({ items: [{ ...item, quantity: 3 }] });
+		expect(pad.get('[data-testid="number-pad-value"]').text()).toBe("3");
+		await pad.get('[data-key="4"]').trigger("click");
+		expect(pad.get('[data-testid="number-pad-value"]').text()).toBe("4");
+		await pad.get('[data-key="done"]').trigger("click");
+		expect(wrapper.text()).toContain("Grand Total");
+		wrapper.unmount();
+	});
+});
