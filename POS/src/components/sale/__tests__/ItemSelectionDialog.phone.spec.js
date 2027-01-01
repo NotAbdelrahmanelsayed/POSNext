@@ -675,3 +675,33 @@ describe("item selection dialog trailing decimal from the pad", () => {
 		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 2 });
 	});
 });
+
+describe("item selection dialog after a cleared quantity field", () => {
+	async function clearOnKeyboard(typed = "") {
+		await open("simple", { stock_uom: "Nos", uom: "Nos", uom_whole_map: { Nos: 1 } });
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		const input = wrapper.get('[data-testid="quantity-input"]');
+		input.element.value = typed;
+		await input.trigger("input");
+		await input.trigger("blur");
+		return input;
+	}
+
+	for (const typed of ["", ".", "abc"]) {
+		it(`never confirms the old quantity after typing "${typed}" and blurring`, async () => {
+			await clearOnKeyboard(typed);
+			await footerConfirm().trigger("click");
+
+			expect(wrapper.emitted("option-selected")).toBeUndefined();
+			expect(wrapper.get('[data-testid="whole-number-warning"]').text()).toBe(
+				"Enter a quantity greater than zero",
+			);
+			expect(wrapper.find('[data-key="5"]').exists()).toBe(true);
+
+			// The pad starts a fresh number, not the old one with a 5 appended.
+			await wrapper.get('[data-key="5"]').trigger("click");
+			await footerConfirm().trigger("click");
+			expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 5 });
+		});
+	}
+});

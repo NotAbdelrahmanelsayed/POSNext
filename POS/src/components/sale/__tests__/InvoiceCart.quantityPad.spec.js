@@ -387,3 +387,72 @@ describe("InvoiceCart quantity pad trailing decimal", () => {
 		expect(wrapper.find('[data-testid="quantity-pad-input"]').exists()).toBe(false);
 	});
 });
+
+describe("InvoiceCart quantity pad after a cleared field", () => {
+	let wrapper;
+
+	const lineAtThree = { ...metreLine, quantity: 3 };
+
+	afterEach(() => {
+		wrapper?.unmount();
+		wrapper = null;
+	});
+
+	async function openWithKeyboard() {
+		wrapper = mountCart({ items: [lineAtThree], subtotal: 300 });
+		await flushPromises();
+		wrapper.vm.$.setupState.openQuantityPad(lineAtThree);
+		await wrapper.vm.$nextTick();
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		const input = wrapper.get('[data-testid="quantity-pad-input"]');
+		input.element.value = "";
+		await input.trigger("input");
+		return input;
+	}
+
+	for (const typed of ["", ".", "abc"]) {
+		it(`never confirms the old line quantity after typing "${typed}" and blurring`, async () => {
+			const input = await openWithKeyboard();
+			if (typed) {
+				input.element.value = typed;
+				await input.trigger("input");
+			}
+			await input.trigger("blur");
+			expect(wrapper.get('[data-testid="quantity-pad-input"]').element.value).toBe("0");
+
+			await wrapper.get('[data-key="done"]').trigger("click");
+			expect(wrapper.emitted("update-quantity")).toBeUndefined();
+			expect(wrapper.vm.$.setupState.quantityPadLineId).toBe("line-metre");
+			expect(wrapper.get('[data-testid="quantity-pad-warning"]').text()).toBe(
+				"Enter a quantity greater than zero",
+			);
+			expect(wrapper.get('[data-testid="number-pad"]').exists()).toBe(true);
+			expect(wrapper.props("items")[0].quantity).toBe(3);
+
+			// The pad starts a fresh number, not the old one with a 5 appended.
+			await wrapper.get('[data-key="5"]').trigger("click");
+			await wrapper.get('[data-key="done"]').trigger("click");
+			expect(wrapper.emitted("update-quantity").at(-1)).toEqual([
+				"FABRIC-1",
+				5,
+				"Meter",
+				"line-metre",
+			]);
+		});
+	}
+
+	it("confirms a typed 2.5 after the blur", async () => {
+		const input = await openWithKeyboard();
+		input.element.value = "2.5";
+		await input.trigger("input");
+		await input.trigger("blur");
+
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity").at(-1)).toEqual([
+			"FABRIC-1",
+			2.5,
+			"Meter",
+			"line-metre",
+		]);
+	});
+});

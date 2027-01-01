@@ -2372,6 +2372,9 @@ watch(
 // only when the text no longer says the same number.
 watch(quantityPadValue, (value) => {
 	if (!Number.isFinite(value)) return;
+	// The phone keyboard owns the text: rewriting it under the seller's finger
+	// would turn a cleared field into a zero before the blur.
+	if (quantityPadNative.value) return;
 	if (parseQuantity(quantityPadDraft.value, getPrecision().float) === value) return;
 	quantityPadDraft.value = normaliseQuantityText(value);
 });
@@ -2426,12 +2429,17 @@ function onQuantityPadInput(event) {
 	if (limited !== event.target.value) event.target.value = limited;
 	quantityPadDraft.value = limited;
 	const value = parseQuantity(limited, getPrecision().float);
-	// Half-typed text ("0.", "") keeps the last value instead of becoming NaN.
-	if (Number.isFinite(value)) quantityPadValue.value = value;
+	// Half-typed text ("0.", "") is not a quantity: forget the old number so a
+	// confirm after the blur cannot bring it back.
+	quantityPadValue.value = Number.isFinite(value) ? value : 0;
 }
 
 function onQuantityPadBlur() {
 	quantityPadNative.value = false;
+	// Show the seller what a confirm will judge: an unusable text reads as 0.
+	if (!Number.isFinite(parseQuantity(quantityPadDraft.value, getPrecision().float))) {
+		quantityPadDraft.value = "0";
+	}
 }
 
 function openQuantityPad(item) {
