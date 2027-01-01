@@ -5,6 +5,7 @@ import { db } from "./db";
 import { offlineState } from "./offlineState";
 import { removeOfflineReceiptPayload } from "./offlineReceiptCache";
 import { generateOfflineId } from "./uuid";
+import { createSaleIdentity, verifySaleIdentity } from "./identity";
 import { clampSerializedStock } from "../stockQuantities";
 
 // Re-export for backwards compatibility
@@ -95,11 +96,13 @@ export const saveOfflineInvoice = async (invoiceData) => {
 
 	// Clean data (remove reactive properties) and add offline_id
 	const cleanData = JSON.parse(JSON.stringify(invoiceData));
-	const offlineId = generateOfflineId();
-	cleanData.offline_id = offlineId;
+	const identity = createSaleIdentity(cleanData);
+	const offlineId = identity.offline_id;
+	Object.assign(cleanData, identity);
 
 	const id = await db.invoice_queue.add({
 		offline_id: offlineId,
+		identity_text: identity.identity_text,
 		data: cleanData,
 		timestamp: Date.now(),
 		synced: false,
@@ -182,6 +185,9 @@ export const deleteOfflineInvoice = async (id) => {
  */
 export const checkOfflineIdSynced = async (offlineId, invoiceData = {}) => {
 	if (!offlineId) return { synced: false };
+	if (invoiceData.identity_text) {
+		verifySaleIdentity({ offline_id: offlineId, identity_text: invoiceData.identity_text, data: invoiceData });
+	}
 
 	try {
 		const response = await call("pos_next.api.invoices.check_offline_invoice_synced", {
@@ -189,12 +195,34 @@ export const checkOfflineIdSynced = async (offlineId, invoiceData = {}) => {
 			pos_profile: invoiceData.pos_profile,
 			customer: invoiceData.customer,
 			invoice: invoiceData,
+			identity_text: invoiceData.identity_text,
 		});
 		return response || { synced: false };
 	} catch (error) {
 		// If check fails, assume not synced - server will still deduplicate
 		log.warn("Failed to check sync status", { offline_id: offlineId, error });
 		return { synced: false };
+	}
+};
+
+export const confirmQueuedEditOnServer = async (context, offline = false) => {
+	if (offline) return { allowed: false, reason: "offline" };
+	try {
+		const invoice = context.originalData;
+		if (invoice?.identity_text) {
+			verifySaleIdentity({ offline_id: context.originalOfflineId, identity_text: invoice.identity_text, data: invoice });
+		}
+		const result = await call("pos_next.api.invoices.check_offline_invoice_synced", {
+			offline_id: context.originalOfflineId,
+			identity_text: invoice?.identity_text,
+			invoice,
+		});
+		if (result?.synced) return { allowed: false, reason: "saved" };
+		if (!result || result.reason || result.status === "Pending") return { allowed: false, reason: "unavailable" };
+		return { allowed: true };
+	} catch (error) {
+		log.warn("Could not verify queued sale before edit", error);
+		return { allowed: false, reason: "unavailable" };
 	}
 };
 
@@ -303,6 +331,13 @@ const withIndexedDbSyncLease = async (operation) => {
 	}
 };
 
+export const withOfflineSyncLease = (operation) => {
+	if (typeof navigator !== "undefined" && navigator.locks?.request) {
+		return navigator.locks.request("pos-next-offline-invoice-sync", operation);
+	}
+	return withIndexedDbSyncLease(operation);
+};
+
 // ============================================================================
 // SYNC OPERATIONS
 // ============================================================================
@@ -388,6 +423,7 @@ const syncInvoiceToServer = async (invoice, retryCount = 0) => {
 	const IN_PROGRESS_WAIT_MS = 2000; // Wait 2 seconds between retries
 
 	const offlineId = invoice.offline_id || invoice.data?.offline_id;
+	verifySaleIdentity(invoice);
 
 	// Pre-sync deduplication check
 	if (offlineId) {
@@ -408,6 +444,7 @@ const syncInvoiceToServer = async (invoice, retryCount = 0) => {
 
 	// Prepare and submit
 	const invoiceData = normalizeInvoiceForSync(invoice.data, offlineId);
+		verifySaleIdentity(invoice);
 
 	try {
 		const response = await call("pos_next.api.invoices.submit_invoice", {
@@ -536,10 +573,7 @@ export const syncOfflineInvoices = async () => {
 		// Web Locks are shared by same-origin tabs and survive overlapping startup,
 		// reconnect, and manual sync triggers. Keep the existing mutex for callers
 		// within this tab and retain compatibility where Web Locks are unavailable.
-		if (typeof navigator !== "undefined" && navigator.locks?.request) {
-			return navigator.locks.request("pos-next-offline-invoice-sync", runSync);
-		}
-		return withIndexedDbSyncLease(runSync);
+		return withOfflineSyncLease(runSync);
 	}, log.debug.bind(log));
 };
 

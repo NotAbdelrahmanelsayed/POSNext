@@ -20,6 +20,7 @@
 import { logger } from "../utils/logger";
 import { getCachedBarcodeMappings } from "../utils/offline/barcodeLookup";
 import { generateOfflineId } from "../utils/offline/uuid";
+import { createSaleIdentity } from "../utils/offline/identity";
 import { clampSerializedStock } from "../utils/stockQuantities";
 
 const log = logger.create("OfflineWorker");
@@ -407,15 +408,15 @@ async function saveOfflineInvoice(invoiceData) {
 			throw new Error("Cannot save empty invoice");
 		}
 
-		// Generate unique offline_id for deduplication
-		const offlineId = generateOfflineId();
-
-		// Store offline_id in the invoice data for server-side tracking
-		invoiceData.offline_id = offlineId;
+		const cleanData = JSON.parse(JSON.stringify(invoiceData));
+		const identity = createSaleIdentity(cleanData);
+		const offlineId = identity.offline_id;
+		Object.assign(cleanData, identity);
 
 		const id = await db.table("invoice_queue").add({
 			offline_id: offlineId,
-			data: invoiceData,
+			identity_text: identity.identity_text,
+			data: cleanData,
 			timestamp: Date.now(),
 			synced: false,
 			retry_count: 0,

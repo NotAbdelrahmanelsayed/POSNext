@@ -34,7 +34,8 @@ vi.mock("../db", () => {
 	} };
 });
 
-import { syncOfflineInvoices } from "../sync";
+import { confirmQueuedEditOnServer, syncOfflineInvoices } from "../sync";
+import { createSaleIdentity } from "../identity";
 
 const row = { id: 1, offline_id: "OFFLINE-1", data: { offline_id: "OFFLINE-1", pos_profile: "PROFILE-1", customer: "CUSTOMER-1", grand_total: 25, items: [{ item_code: "A", qty: 1 }] }, synced: false, retry_count: 0, timestamp: Date.now() };
 
@@ -149,6 +150,46 @@ describe("offline invoice sync deduplication", () => {
 });
 
 describe("identity conflicts", () => {
+	it("blocks editing when offline, saved, pending, or server status is unknown", async () => {
+		const context = { originalOfflineId: row.offline_id, originalData: row.data };
+		expect(await confirmQueuedEditOnServer(context, true)).toEqual({ allowed: false, reason: "offline" });
+		expect(api.call).not.toHaveBeenCalled();
+		for (const [response, reason] of [
+			[{ synced: true, sales_invoice: "INV-1" }, "saved"],
+			[{ synced: false, status: "Pending" }, "unavailable"],
+			[{ synced: false, reason: "identity_conflict" }, "unavailable"],
+		]) {
+			api.call.mockResolvedValueOnce(response);
+			expect(await confirmQueuedEditOnServer(context)).toEqual({ allowed: false, reason });
+		}
+		api.call.mockRejectedValueOnce(new Error("network"));
+		expect(await confirmQueuedEditOnServer(context)).toEqual({ allowed: false, reason: "unavailable" });
+		api.call.mockResolvedValueOnce({ synced: false });
+		expect(await confirmQueuedEditOnServer(context)).toEqual({ allowed: true });
+	});
+
+	it("quarantines a changed queued amount before contacting the server", async () => {
+		const identity = createSaleIdentity(state.rows[0].data);
+		Object.assign(state.rows[0], identity);
+		Object.assign(state.rows[0].data, identity);
+		state.rows[0].data.grand_total = 99;
+		const result = await syncOfflineInvoices();
+		expect(result.failed).toBe(1);
+		expect(state.rows[0]).toMatchObject({ synced: false, needs_attention: true });
+		expect(api.call).not.toHaveBeenCalled();
+	});
+
+	it("sends text and ID together for a new queued sale", async () => {
+		const identity = createSaleIdentity(state.rows[0].data);
+		Object.assign(state.rows[0], identity);
+		Object.assign(state.rows[0].data, identity);
+		const result = await syncOfflineInvoices();
+		expect(result.success).toBe(1);
+		const confirmation = api.call.mock.calls.find(([method]) => method.endsWith("check_offline_invoice_synced"))[1];
+		expect(confirmation.identity_text).toBe(identity.identity_text);
+		const sent = JSON.parse(api.call.mock.calls.find(([method]) => method.endsWith("submit_invoice"))[1].data);
+		expect(sent.invoice.identity_text).toBe(identity.identity_text);
+	});
 	it("keeps a conflicting sale for attention and continues to the next sale", async () => {
 		state.rows.push({ ...structuredClone(row), id: 2, offline_id: "OFFLINE-2", data: { ...row.data, offline_id: "OFFLINE-2" } });
 		api.call.mockImplementation(async (method, args) => {
