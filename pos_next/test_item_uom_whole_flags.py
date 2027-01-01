@@ -42,6 +42,11 @@ class _FakeQB:
 	def from_(self, table):
 		return _FakeQuery(next(self._batches))
 
+	def DocType(self, *args, **kwargs):
+		# items.py builds table columns (`.name.as_()`, `==`, `.isin()`) before
+		# it reaches `from_`; a MagicMock absorbs all of them.
+		return mock.MagicMock()
+
 
 class TestUomWholeFlags(unittest.TestCase):
 	whole = "_PNXT_TEST_WHOLE_UOM"
