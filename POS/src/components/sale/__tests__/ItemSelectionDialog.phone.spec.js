@@ -1,0 +1,297 @@
+import { flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ItemSelectionDialog from "../ItemSelectionDialog.vue";
+import dialogSource from "../ItemSelectionDialog.vue?raw";
+import { canAutoFocus } from "@/utils/phoneLayout";
+
+vi.mock("frappe-ui", () => ({
+	Dialog: {
+		props: ["modelValue", "options"],
+		emits: ["update:modelValue"],
+		template: '<div><slot name="body-content"/><slot name="actions"/></div>',
+	},
+	Button: { props: ["disabled"], template: '<button :disabled="disabled"><slot/></button>' },
+	createResource: () => ({ reload: vi.fn(), data: null }),
+}));
+vi.mock("@/utils/phoneLayout", () => ({ canAutoFocus: vi.fn(() => false) }));
+vi.mock("@/utils/offline/offlineState", () => ({ offlineState: { isOffline: false } }));
+vi.mock("@/utils/offline/items", () => ({ getCachedVariants: vi.fn(async () => []), cacheItems: vi.fn() }));
+
+const translate = (text, args) => String(text).replace(/\{(\d+)\}/g, (_, i) => args?.[i] ?? "");
+const item = {
+	item_name: "شاي",
+	item_code: "ITEM-1",
+	rate: 10,
+	actual_qty: 50,
+	stock_uom: "Nos",
+	item_uoms: [],
+};
+
+let wrapper;
+
+afterEach(() => {
+	wrapper?.unmount();
+	wrapper = undefined;
+	vi.unstubAllGlobals();
+});
+
+beforeEach(() => {
+	canAutoFocus.mockReturnValue(false);
+	vi.stubGlobal("__", translate);
+});
+
+async function open(mode, itemOverrides = {}) {
+	wrapper = mount(ItemSelectionDialog, {
+		props: { modelValue: false, item: { ...item, ...itemOverrides }, mode, currency: "EGP" },
+		global: { mocks: { __: translate } },
+	});
+	await wrapper.setProps({ modelValue: true });
+	await flushPromises();
+	return wrapper.vm.$.setupState;
+}
+
+function footerConfirm() {
+	return wrapper.findAll("button").find((button) => button.text().includes("Add to Cart"));
+}
+
+const variantOption = (attributes, code) => ({
+	type: "variant",
+	item_code: code,
+	label: `variant ${code}`,
+	description: code,
+	attributes,
+	rate: 10,
+	stock: 5,
+	data: {},
+});
+
+// Four attributes, two values each: far too tall for a 360x640 sheet.
+const fourAttributeVariants = [
+	variantOption({ Size: "S", Color: "Red", Type: "Paper", Weight: "100" }, "V-1"),
+	variantOption({ Size: "L", Color: "Blue", Type: "Paper", Weight: "200" }, "V-2"),
+];
+
+async function openVariantWithChoices() {
+	const state = await open("variant");
+	state.loading = false;
+	state.options = fourAttributeVariants;
+	await flushPromises();
+	return state;
+}
+
+describe("item selection dialog on a phone with the pad on", () => {
+	it("shows one quantity value and one confirm button in simple mode", async () => {
+		await open("simple");
+		expect(wrapper.find('[data-testid="number-pad-value"]').exists()).toBe(false);
+		expect(wrapper.find('[data-key="done"]').exists()).toBe(false);
+		expect(wrapper.find('[data-key="5"]').exists()).toBe(true);
+		expect(wrapper.findAll("button").filter((b) => b.text().trim() === "تم")).toHaveLength(0);
+		expect(wrapper.findAll("button").filter((b) => b.text().includes("Add to Cart"))).toHaveLength(1);
+	});
+
+	it("keeps the footer confirm disabled without a selected option", async () => {
+		const state = await open("simple");
+		state.selectedOption = null;
+		await wrapper.vm.$nextTick();
+		expect(footerConfirm().attributes("disabled")).toBeDefined();
+	});
+
+	it("validates then confirms once from the footer in every padded mode", async () => {
+		for (const mode of ["uom", "simple", "cart-edit"]) {
+			const state = await open(mode);
+			state.quantity = 0;
+			await wrapper.vm.$nextTick();
+			await footerConfirm().trigger("click");
+			const emitted = wrapper.emitted("option-selected");
+			expect(emitted).toHaveLength(1);
+			expect(emitted[0][0]).toMatchObject({ quantity: 1 });
+			expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+			wrapper.unmount();
+			wrapper = undefined;
+		}
+	});
+
+	it("puts the total on the footer button and hides the body total box", async () => {
+		const state = await open("simple");
+		state.quantity = 3;
+		await wrapper.vm.$nextTick();
+		expect(wrapper.get('[data-testid="footer-total"]').text()).toContain("30");
+		const totalBox = wrapper.findAll("div").find((div) => div.text().startsWith("Total"));
+		expect(totalBox.classes()).toContain("hidden");
+		expect(totalBox.classes()).toContain("sm:flex");
+	});
+
+	it("uses 44px targets and one low quick-choice row", async () => {
+		await open("simple");
+		const quick = wrapper
+			.findAll("button")
+			.filter((b) => ["1", "5", "10", "20"].includes(b.text()) && !b.attributes("data-key"));
+		expect(quick).toHaveLength(4);
+		for (const button of quick) expect(button.classes()).toContain("min-h-[44px]");
+		const minus = wrapper.findAll("button").find((b) => b.text() === "−");
+		expect(minus.classes()).toEqual(expect.arrayContaining(["w-11", "h-11"]));
+	});
+
+	it("keeps the variant description and desktop-style order in variant mode", async () => {
+		await open("variant");
+		const description = wrapper.get("p.text-xs.text-gray-600");
+		expect(description.classes()).not.toContain("hidden");
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(false);
+	});
+
+	it("leaves phones with the pad off unchanged", async () => {
+		canAutoFocus.mockReturnValue(true);
+		await open("simple");
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(false);
+		expect(wrapper.find('[data-testid="footer-total"]').exists()).toBe(false);
+		const cancel = wrapper.findAll("button").find((b) => b.text().trim() === "Cancel");
+		expect(cancel.classes()).not.toContain("hidden");
+		expect(wrapper.findAll("button").filter((b) => b.text().includes("Add to Cart"))).toHaveLength(1);
+	});
+
+	it("sizes the phone sheet in dvh and keeps only the options list scrolling", () => {
+		expect(dialogSource).toContain("height: 100dvh");
+		expect(dialogSource).not.toMatch(/\d+vh\b/);
+		expect(dialogSource).toContain("min-h-0 flex-1 overflow-y-auto");
+		expect(dialogSource).toContain("flex: 1 1 auto");
+	});
+
+	it("scrolls the variant choices between the title and the footer", async () => {
+		await openVariantWithChoices();
+		const scrollers = wrapper.findAll(".overflow-y-auto");
+		expect(scrollers).toHaveLength(1);
+		const scroller = scrollers[0];
+		expect(scroller.classes()).toEqual(
+			expect.arrayContaining(["min-h-0", "flex-1", "overscroll-contain"])
+		);
+		const choices = scroller.findAll("button").map((button) => button.text());
+		expect(choices).toHaveLength(7);
+		expect(choices).toEqual(
+			expect.arrayContaining(["S", "L", "Red", "Blue", "Paper", "100", "200"])
+		);
+		expect(scroller.element.contains(footerConfirm().element)).toBe(false);
+		expect(scroller.html()).not.toContain("Choose a variant of this item:");
+	});
+
+	it("keeps the unit list as the only scroller when the pad is on", async () => {
+		await open("uom", {
+			item_uoms: [
+				{ uom: "Kg", conversion_factor: 1 },
+				{ uom: "Box", conversion_factor: 12 },
+				{ uom: "Pack", conversion_factor: 6 },
+			],
+		});
+		const scrollers = wrapper.findAll(".overflow-y-auto");
+		expect(scrollers).toHaveLength(1);
+		expect(scrollers[0].find('[data-testid="number-pad"]').exists()).toBe(false);
+		expect(wrapper.get(".pos-item-selection-dialog").classes()).toEqual(
+			expect.arrayContaining(["flex", "min-h-0", "flex-1", "flex-col"])
+		);
+	});
+
+	it("leaves the simple quantity sheet without a scroll container", async () => {
+		await open("simple");
+		expect(wrapper.findAll(".overflow-y-auto")).toHaveLength(0);
+		expect(wrapper.get(".pos-item-selection-dialog").classes()).toEqual(
+			expect.arrayContaining(["flex", "min-h-0", "flex-1", "flex-col"])
+		);
+	});
+
+	it("gives the loading and empty bodies a reachable scroller", async () => {
+		await open("variant");
+		const loading = wrapper.get(".animate-spin").element.closest(".overflow-y-auto");
+		expect(loading).not.toBeNull();
+		const state = wrapper.vm.$.setupState;
+		state.loading = false;
+		await flushPromises();
+		const empty = wrapper.findAll(".overflow-y-auto");
+		expect(empty).toHaveLength(1);
+		expect(empty[0].text()).toContain("No Variants Available");
+	});
+
+	it("leaves the desktop variant body unscrolled", async () => {
+		canAutoFocus.mockReturnValue(true);
+		await openVariantWithChoices();
+		expect(wrapper.findAll(".overflow-y-auto")).toHaveLength(0);
+		const root = wrapper.get(".pos-item-selection-dialog");
+		expect(root.classes()).toContain("py-4");
+		expect(root.classes()).not.toContain("flex-1");
+	});
+});
+
+// Twelve sellable units plus the stock unit: far more than fits a 360x640 sheet.
+const twelveUnits = {
+	item_uoms: Array.from({ length: 12 }, (_, index) => ({
+		uom: `U${index + 1}`,
+		conversion_factor: index + 2,
+	})),
+};
+
+function unitLabels() {
+	return wrapper
+		.findAll("button")
+		.map((button) => button.text())
+		.filter((text) => /(^|\s)U\d+/.test(text));
+}
+
+async function openMode(mode, itemOverrides = {}) {
+	return open(mode, itemOverrides);
+}
+
+describe("item selection dialog mode switches on a phone", () => {
+	it("switches into unit mode with everything a direct open shows", async () => {
+		const state = await openMode("variant", twelveUnits);
+		state.loading = false;
+		await wrapper.setProps({ mode: "uom" });
+		await flushPromises();
+		const scrollers = wrapper.findAll(".overflow-y-auto");
+		expect(scrollers).toHaveLength(1);
+		expect(scrollers[0].findAll("button")).toHaveLength(13);
+		expect(unitLabels()).toHaveLength(12);
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(true);
+		expect(wrapper.find('[data-testid="footer-total"]').exists()).toBe(true);
+		expect(wrapper.get(".pos-item-selection-dialog").classes()).toEqual(
+			expect.arrayContaining(["flex", "min-h-0", "flex-1", "flex-col"])
+		);
+	});
+
+	it("switches into unit mode with the pad off and still scrolls the units", async () => {
+		canAutoFocus.mockReturnValue(true);
+		vi.stubGlobal("matchMedia", () => ({ matches: true }));
+		const state = await openMode("variant", twelveUnits);
+		state.loading = false;
+		await wrapper.setProps({ mode: "uom" });
+		await flushPromises();
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(false);
+		expect(wrapper.find('[data-testid="footer-total"]').exists()).toBe(false);
+		const scrollers = wrapper.findAll(".overflow-y-auto");
+		expect(scrollers).toHaveLength(1);
+		expect(scrollers[0].findAll("button")).toHaveLength(13);
+	});
+
+	it("returns to the same unit screen after passing through variant mode", async () => {
+		const state = await openMode("uom", twelveUnits);
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(true);
+		await wrapper.setProps({ mode: "variant" });
+		await flushPromises();
+		state.loading = false;
+		await wrapper.setProps({ mode: "uom" });
+		await flushPromises();
+		const scrollers = wrapper.findAll(".overflow-y-auto");
+		expect(scrollers).toHaveLength(1);
+		expect(scrollers[0].findAll("button")).toHaveLength(13);
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(true);
+	});
+
+	it("loads the quantity on a mode switch the way a direct open does", async () => {
+		await openMode("uom", { ...twelveUnits, resolved_qty: 3 });
+		expect(wrapper.vm.$.setupState.quantity).toBe(3);
+		wrapper.vm.$.setupState.quantity = 9;
+		await wrapper.setProps({ mode: "variant" });
+		await flushPromises();
+		await wrapper.setProps({ mode: "uom" });
+		await flushPromises();
+		expect(wrapper.vm.$.setupState.quantity).toBe(3);
+		expect(wrapper.get('[data-testid="footer-total"]').text()).toContain("30");
+	});
+});
