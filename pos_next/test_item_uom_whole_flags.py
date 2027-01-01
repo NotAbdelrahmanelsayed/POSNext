@@ -9,13 +9,14 @@ as `uom_whole_map` on every item it returns; these tests pin the helper that
 builds it.
 """
 
+import unittest
+
 import frappe
-from frappe.tests.utils import FrappeTestCase
 
 from pos_next.api.items import _item_uom_whole_map, _uom_whole_flags
 
 
-class TestUomWholeFlags(FrappeTestCase):
+class TestUomWholeFlags(unittest.TestCase):
 	whole = "_PNXT_TEST_WHOLE_UOM"
 	fraction = "_PNXT_TEST_FRACTION_UOM"
 
@@ -28,9 +29,9 @@ class TestUomWholeFlags(FrappeTestCase):
 			).insert(ignore_permissions=True, set_name=name)
 
 	def tearDown(self):
-		for name in (self.whole, self.fraction):
-			if frappe.db.exists("UOM", name):
-				frappe.delete_doc("UOM", name, force=True)
+		# A plain transaction test: roll the set-up back instead of deleting, so
+		# ERPNext never boots its own sample records for this class.
+		frappe.db.rollback()
 
 	def test_flags_follow_the_uom_master(self):
 		flags = _uom_whole_flags([self.whole, self.fraction, "not-a-uom"])
