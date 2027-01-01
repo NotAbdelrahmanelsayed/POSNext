@@ -218,3 +218,80 @@ describe("item selection dialog on a phone with the pad on", () => {
 		expect(root.classes()).not.toContain("flex-1");
 	});
 });
+
+// Twelve sellable units plus the stock unit: far more than fits a 360x640 sheet.
+const twelveUnits = {
+	item_uoms: Array.from({ length: 12 }, (_, index) => ({
+		uom: `U${index + 1}`,
+		conversion_factor: index + 2,
+	})),
+};
+
+function unitLabels() {
+	return wrapper
+		.findAll("button")
+		.map((button) => button.text())
+		.filter((text) => /(^|\s)U\d+/.test(text));
+}
+
+async function openMode(mode, itemOverrides = {}) {
+	return open(mode, itemOverrides);
+}
+
+describe("item selection dialog mode switches on a phone", () => {
+	it("switches into unit mode with everything a direct open shows", async () => {
+		const state = await openMode("variant", twelveUnits);
+		state.loading = false;
+		await wrapper.setProps({ mode: "uom" });
+		await flushPromises();
+		const scrollers = wrapper.findAll(".overflow-y-auto");
+		expect(scrollers).toHaveLength(1);
+		expect(scrollers[0].findAll("button")).toHaveLength(13);
+		expect(unitLabels()).toHaveLength(12);
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(true);
+		expect(wrapper.find('[data-testid="footer-total"]').exists()).toBe(true);
+		expect(wrapper.get(".pos-item-selection-dialog").classes()).toEqual(
+			expect.arrayContaining(["flex", "min-h-0", "flex-1", "flex-col"])
+		);
+	});
+
+	it("switches into unit mode with the pad off and still scrolls the units", async () => {
+		canAutoFocus.mockReturnValue(true);
+		vi.stubGlobal("matchMedia", () => ({ matches: true }));
+		const state = await openMode("variant", twelveUnits);
+		state.loading = false;
+		await wrapper.setProps({ mode: "uom" });
+		await flushPromises();
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(false);
+		expect(wrapper.find('[data-testid="footer-total"]').exists()).toBe(false);
+		const scrollers = wrapper.findAll(".overflow-y-auto");
+		expect(scrollers).toHaveLength(1);
+		expect(scrollers[0].findAll("button")).toHaveLength(13);
+	});
+
+	it("returns to the same unit screen after passing through variant mode", async () => {
+		const state = await openMode("uom", twelveUnits);
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(true);
+		await wrapper.setProps({ mode: "variant" });
+		await flushPromises();
+		state.loading = false;
+		await wrapper.setProps({ mode: "uom" });
+		await flushPromises();
+		const scrollers = wrapper.findAll(".overflow-y-auto");
+		expect(scrollers).toHaveLength(1);
+		expect(scrollers[0].findAll("button")).toHaveLength(13);
+		expect(wrapper.find('[data-testid="number-pad"]').exists()).toBe(true);
+	});
+
+	it("loads the quantity on a mode switch the way a direct open does", async () => {
+		await openMode("uom", { ...twelveUnits, resolved_qty: 3 });
+		expect(wrapper.vm.$.setupState.quantity).toBe(3);
+		wrapper.vm.$.setupState.quantity = 9;
+		await wrapper.setProps({ mode: "variant" });
+		await flushPromises();
+		await wrapper.setProps({ mode: "uom" });
+		await flushPromises();
+		expect(wrapper.vm.$.setupState.quantity).toBe(3);
+		expect(wrapper.get('[data-testid="footer-total"]').text()).toContain("30");
+	});
+});

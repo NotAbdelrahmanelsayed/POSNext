@@ -145,9 +145,9 @@
 				</div>
 
 				<!-- UOM Options (Fast Cashier UI) -->
-				<div v-else-if="mode === 'uom' && options.length > 0" class="flex flex-col" :class="keypadOn ? 'min-h-0 flex-1 gap-2' : 'gap-4'">
-					<!-- UOM Selection Buttons -->
-					<div :class="keypadOn ? 'min-h-0 flex-1 overflow-y-auto' : ''">
+				<div v-else-if="mode === 'uom' && options.length > 0" class="flex flex-col" :class="keypadOn || bodyScrolls ? 'min-h-0 flex-1 gap-2' : 'gap-4'">
+					<!-- UOM Selection Buttons: on a phone the units scroll even when the pad is off -->
+					<div :class="keypadOn || bodyScrolls ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : ''">
 						<label class="block text-sm font-medium text-gray-700 text-start" :class="keypadOn ? 'mb-1' : 'mb-2'">{{
 							__("Unit of Measure")
 						}}</label>
@@ -522,12 +522,35 @@ const selectedOption = ref(null);
 const quantity = ref(1);
 const selectedAttributes = ref({}); // For variant attribute selection
 const quantityInput = ref(null);
-const keypadOn = ref(false);
+
+// The pad layout belongs to the current mode, not to the moment the dialog
+// opened: a cashier can enter unit mode by picking a variant and the screen has
+// to match a direct open in unit mode.
+const keypadOn = computed(() => {
+	if (!props.modelValue) return false;
+	const usesPad =
+		props.mode === "uom" || props.mode === "simple" || props.mode === "cart-edit";
+	return usesPad && !canAutoFocus();
+});
+
+// Phone sheet detection kept apart from the pad so the unit list also scrolls
+// when the pad is off: a coarse pointer or a narrow viewport is a phone even if
+// the soft keyboard is allowed.
+const phoneSheet = computed(() => {
+	if (!canAutoFocus()) return true;
+	if (typeof window === "undefined") return false;
+	try {
+		if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) return true;
+	} catch {
+		// matchMedia can be missing in tests or old webviews.
+	}
+	return Boolean(window.innerWidth) && window.innerWidth < 1024;
+});
 
 // Phone sheet: the dialog already fills the viewport (100dvh), so every body
 // that is not the pad-driven quantity body has to scroll between the title and
-// the footer. Otherwise a short phone clips the lower variant choices.
-const bodyScrolls = computed(() => !keypadOn.value && !canAutoFocus());
+// the footer. Otherwise a short phone clips the lower choices.
+const bodyScrolls = computed(() => !keypadOn.value && phoneSheet.value);
 const bodyScrollClasses = computed(() =>
 	bodyScrolls.value ? "min-h-0 flex-1 overflow-y-auto overscroll-contain" : ""
 );
@@ -725,11 +748,6 @@ const variantsResource = createResource({
 watch(
 	() => props.modelValue,
 	(isOpen) => {
-		if (isOpen) {
-			const usesPad =
-				props.mode === "uom" || props.mode === "simple" || props.mode === "cart-edit";
-			keypadOn.value = usesPad && !canAutoFocus();
-		}
 		if (isOpen && props.item) {
 			loadOptions();
 		}
