@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ItemSelectionDialog from "../ItemSelectionDialog.vue";
+import dialogSource from "../ItemSelectionDialog.vue?raw";
 import { canAutoFocus } from "@/utils/phoneLayout";
 
 vi.mock("frappe-ui", () => ({
@@ -121,5 +122,12 @@ describe("item selection dialog on a phone with the pad on", () => {
 		const cancel = wrapper.findAll("button").find((b) => b.text().trim() === "Cancel");
 		expect(cancel.classes()).not.toContain("hidden");
 		expect(wrapper.findAll("button").filter((b) => b.text().includes("Add to Cart"))).toHaveLength(1);
+	});
+
+	it("sizes the phone sheet in dvh and keeps only the options list scrolling", () => {
+		expect(dialogSource).toContain("height: 100dvh");
+		expect(dialogSource).not.toMatch(/\d+vh\b/);
+		expect(dialogSource).toContain("min-h-0 flex-1 overflow-y-auto");
+		expect(dialogSource).toContain("flex: 1 1 auto");
 	});
 });

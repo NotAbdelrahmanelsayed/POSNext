@@ -905,12 +905,14 @@ useDialogSubmit({
 @media (max-width: 639px) {
 	:global(.dialog-overlay:has(.pos-item-selection-dialog)) > div {
 		align-items: stretch;
+		min-height: 100dvh;
 		padding: 0;
 	}
 
 	:global(.dialog-content:has(.pos-item-selection-dialog)) {
 		display: flex;
 		flex-direction: column;
+		height: 100dvh;
 		max-height: 100dvh;
 		margin: 0 !important;
 		border-radius: 0;
@@ -919,6 +921,7 @@ useDialogSubmit({
 	:global(.dialog-content:has(.pos-item-selection-dialog) > .bg-surface-modal) {
 		display: flex;
 		flex-direction: column;
+		flex: 1 1 auto;
 		min-height: 0;
 		max-height: 100dvh;
 		padding: 0.5rem 0.75rem 0;
