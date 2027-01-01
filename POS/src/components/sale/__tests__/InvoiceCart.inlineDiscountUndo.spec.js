@@ -13,9 +13,13 @@ vi.mock("frappe-ui", () => ({
 	call: vi.fn(async () => ({})),
 }))
 vi.mock("@/utils/apiWrapper", () => ({ call: vi.fn(async () => ({})) }))
-vi.mock("@/composables/useToast", () => ({
-	useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn(), showWarning: vi.fn(), showInfo: vi.fn() }),
-}))
+vi.mock("@/composables/useToast", async () => {
+	const { ref } = await import("vue")
+	const showToast = ref(false)
+	return {
+		useToast: () => ({ showToast, showSuccess: vi.fn(), showError: vi.fn(), showWarning: vi.fn(), showInfo: vi.fn() }),
+	}
+})
 vi.mock("@/utils/offline", () => ({ isOffline: () => false, getCachedItem: vi.fn() }))
 vi.mock("@/utils/offline/workerClient", () => ({
 	offlineWorker: new Proxy({}, { get: () => vi.fn(async () => []) }),
@@ -23,6 +27,7 @@ vi.mock("@/utils/offline/workerClient", () => ({
 
 import MobileCartSheet from "../MobileCartSheet.vue"
 import ToastSlot from "@/components/common/ToastSlot.vue"
+import { useToast } from "@/composables/useToast"
 
 const { default: InvoiceCart } = await import("../InvoiceCart.vue")
 const { usePOSCartStore } = await import("@/stores/posCart")
@@ -77,7 +82,10 @@ async function mountCart(items = [line()], props = {}, inSheet = false) {
 }
 
 describe("InvoiceCart inline discounts and Undo", () => {
-	beforeEach(() => vi.useFakeTimers())
+	beforeEach(() => {
+		vi.useFakeTimers()
+		useToast().showToast.value = false
+	})
 	afterEach(() => vi.useRealTimers())
 
 	it.each(["undo", "expire"])("keeps Undo visible in the page notification slot after closing the real sheet: %s", async (action) => {
@@ -159,6 +167,22 @@ describe("InvoiceCart inline discounts and Undo", () => {
 		body.dispatchEvent(pointer("pointermove", { x: -90, y: 0 }))
 		body.dispatchEvent(pointer("pointerup", { x: -90, y: 0 }))
 		await flushPromises()
+		expect(wrapper.find('[role="status"]').exists()).toBe(false)
+		expect(cart.invoiceItems).toHaveLength(0)
+		wrapper.unmount()
+	})
+
+	it("ends a replaced undo at once and never shows it again", async () => {
+		const { wrapper, cart } = await mountCart([line()])
+		await wrapper.get('[aria-label="Remove Item One"]').trigger("click")
+		expect(wrapper.get('[role="status"]').exists()).toBe(true)
+		useToast().showToast.value = true
+		await flushPromises()
+		expect(wrapper.find('[role="status"]').exists()).toBe(false)
+		useToast().showToast.value = false
+		await flushPromises()
+		expect(wrapper.find('[role="status"]').exists()).toBe(false)
+		await vi.advanceTimersByTimeAsync(6000)
 		expect(wrapper.find('[role="status"]').exists()).toBe(false)
 		expect(cart.invoiceItems).toHaveLength(0)
 		wrapper.unmount()

@@ -2326,6 +2326,8 @@ watch(undoIdentity, clearUndo);
 watch(() => cartStore.isSubmitting, (submitting) => { if (submitting) clearUndo(); });
 watch(() => props.customer?.name, clearUndo);
 watch(() => props.checkoutOpen, (open) => { if (open) clearUndo(); });
+// A new message replaces the undo message: it ends for good, never to return.
+watch(toastVisible, (visible) => { if (visible) clearUndo(); });
 
 // UOM dropdown state - tracks which item's UOM dropdown is open (by item_code)
 const openUomDropdown = ref(null)
