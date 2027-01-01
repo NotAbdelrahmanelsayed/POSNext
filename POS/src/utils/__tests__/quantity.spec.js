@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { normaliseQuantityText, parseQuantity, uomMustBeWhole } from "../quantity";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { normaliseQuantityText, parseQuantity } from "../quantity";
+
+const STORAGE_KEY = "pos_next_uom_whole_rules";
+
+beforeEach(() => {
+	globalThis.localStorage.clear();
+	vi.resetModules();
+});
 
 describe("quantity text helpers", () => {
 	it("accepts Arabic-Indic digits and both decimal signs", () => {
@@ -20,11 +27,51 @@ describe("quantity text helpers", () => {
 		expect(Number.isNaN(parseQuantity(""))).toBe(true);
 		expect(Number.isNaN(parseQuantity("abc"))).toBe(true);
 	});
+});
 
-	it("reads the whole-unit rule from the item's UOM map", () => {
-		expect(uomMustBeWhole({ uom: "Nos", uom_whole_map: { Nos: 1, Meter: 0 } })).toBe(true);
-		expect(uomMustBeWhole({ uom: "Meter", uom_whole_map: { Nos: 1, Meter: 0 } })).toBe(false);
-		expect(uomMustBeWhole({ uom: "Meter" })).toBe(false);
-		expect(uomMustBeWhole(null)).toBe(false);
+describe("UOM whole-number rules", () => {
+	it("reads the whole-unit rule from the item's UOM map", async () => {
+		const { uomMustBeWhole: whole } = await import("../quantity");
+		expect(whole({ uom: "Nos", uom_whole_map: { Nos: 1, Meter: 0 } })).toBe(true);
+		expect(whole({ uom: "Meter", uom_whole_map: { Nos: 1, Meter: 0 } })).toBe(false);
+		expect(whole(null)).toBe(false);
+	});
+
+	it("treats an unknown unit as whole numbers only", async () => {
+		const { uomMustBeWhole: whole } = await import("../quantity");
+		expect(whole({ uom: "Meter" })).toBe(true);
+		expect(whole({ uom: "Nos" })).toBe(true);
+	});
+
+	it("lets the item's own map win over device memory", async () => {
+		const { rememberUomRules: remember, uomMustBeWhole: whole } = await import("../quantity");
+		remember({ Meter: 1 });
+		expect(whole({ uom: "Meter", uom_whole_map: { Meter: 0 } })).toBe(false);
+	});
+
+	it("uses device memory for an item without a map", async () => {
+		const { rememberUomRules: remember, uomMustBeWhole: whole } = await import("../quantity");
+		remember({ Meter: 0, Nos: 1 });
+		expect(whole({ uom: "Meter" })).toBe(false);
+		expect(whole({ uom: "Nos" })).toBe(true);
+	});
+
+	it("refuses a fraction on a unit nobody has seen yet", async () => {
+		const { uomMustBeWhole: whole } = await import("../quantity");
+		expect(whole({ uom: "Box" })).toBe(true);
+	});
+
+	it("ignores bad stored data without throwing", async () => {
+		globalThis.localStorage.setItem(STORAGE_KEY, "{not json");
+		const { uomMustBeWhole: whole } = await import("../quantity");
+		expect(whole({ uom: "Box" })).toBe(true);
+	});
+
+	it("keeps the memory across a module reload", async () => {
+		const { rememberUomRules: remember } = await import("../quantity");
+		remember({ Meter: 0 });
+		vi.resetModules();
+		const reloaded = await import("../quantity");
+		expect(reloaded.uomMustBeWhole({ uom: "Meter" })).toBe(false);
 	});
 });

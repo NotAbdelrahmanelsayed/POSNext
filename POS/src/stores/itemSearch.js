@@ -3,6 +3,7 @@ import { isOffline } from "@/utils/offline";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { updateItemBatchSerialData } from "@/utils/offline/items";
 import { findCachedBarcodeItem } from "@/utils/offline/barcodeLookup";
+import { rememberUomRules } from "@/utils/quantity";
 import { performanceConfig } from "@/utils/performanceConfig";
 import { logger } from "@/utils/logger";
 import { createResource } from "frappe-ui";
@@ -393,6 +394,9 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 	 */
 	function registerItems(items, registrySet) {
 		if (!Array.isArray(items) || items.length === 0) return;
+
+		// Learn each unit's whole-number rule from the payload once per response.
+		items.forEach((item) => rememberUomRules(item?.uom_whole_map));
 
 		// Initialize stock (smart & simple!)
 		stockStore.init(items);
@@ -1873,6 +1877,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 			});
 
 			const item = result?.message || result;
+			rememberUomRules(item?.uom_whole_map);
 			return item;
 		} catch (error) {
 			log.error("Store searchByBarcode error", error);

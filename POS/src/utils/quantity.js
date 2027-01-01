@@ -33,13 +33,58 @@ export function applyFraction(current, fraction, precision = 3, untouched = fals
 	return parseQuantity(String(base + fraction), precision);
 }
 
+const UOM_RULES_STORAGE_KEY = "pos_next_uom_whole_rules";
+
+function loadRememberedUomRules() {
+	try {
+		const raw = globalThis.localStorage?.getItem(UOM_RULES_STORAGE_KEY);
+		if (!raw) return {};
+		const parsed = JSON.parse(raw);
+		return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+	} catch {
+		return {};
+	}
+}
+
+// Unit rules from items seen on this device, also used by lines saved before
+// `uom_whole_map` existed.
+const rememberedUomRules = loadRememberedUomRules();
+
+/**
+ * Merge a server UOM map into this device's memory. Storage writes happen only
+ * when the map actually changed; storage errors never break a sale.
+ */
+export function rememberUomRules(map) {
+	if (!map || typeof map !== "object" || Array.isArray(map)) return;
+	let changed = false;
+	for (const [uom, value] of Object.entries(map)) {
+		if (rememberedUomRules[uom] !== value) {
+			rememberedUomRules[uom] = value;
+			changed = true;
+		}
+	}
+	if (!changed) return;
+	try {
+		globalThis.localStorage?.setItem(UOM_RULES_STORAGE_KEY, JSON.stringify(rememberedUomRules));
+	} catch {
+		// Storage is best effort, never a reason to fail the sale.
+	}
+}
+
 /**
  * True when the line's current unit may not take a fraction.
- * Items cached without the rule stay permissive: the server still refuses.
+ * The item's own map wins; otherwise a rule learned from another item on this
+ * device applies; a still-unknown unit is treated as whole-number only.
  */
 export function uomMustBeWhole(item) {
 	const uom = item?.uom || item?.stock_uom;
-	const rule = item?.uom_whole_map;
-	if (!uom || !rule) return false;
-	return Number(rule[uom]) === 1;
+	if (!uom) return false;
+	const own = item?.uom_whole_map;
+	if (own && Object.prototype.hasOwnProperty.call(own, uom)) {
+		return Number(own[uom]) === 1;
+	}
+	if (Object.prototype.hasOwnProperty.call(rememberedUomRules, uom)) {
+		return Number(rememberedUomRules[uom]) === 1;
+	}
+	return true;
 }
