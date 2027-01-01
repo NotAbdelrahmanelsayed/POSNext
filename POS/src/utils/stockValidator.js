@@ -69,10 +69,11 @@ export async function getItemStock(itemCode, warehouse) {
 			fieldname: "actual_qty",
 		});
 
-		return Number.parseFloat(result?.actual_qty || 0);
+		if (result?.actual_qty === undefined || result?.actual_qty === null) return null;
+		return Number.parseFloat(result.actual_qty);
 	} catch (error) {
 		console.warn("Failed to fetch stock:", error);
-		return 0;
+		return null;
 	}
 }
 

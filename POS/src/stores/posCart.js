@@ -3,7 +3,7 @@ import { usePOSOffersStore } from "@/stores/posOffers";
 import { usePOSSettingsStore } from "@/stores/posSettings";
 import { usePOSShiftStore } from "@/stores/posShift";
 import { parseError } from "@/utils/errorHandler";
-import { shouldValidateItemStock, checkStockAvailability } from "@/utils/stockValidator";
+import { shouldValidateItemStock, checkStockAvailability, getItemStock } from "@/utils/stockValidator";
 import { isDefaultCustomer } from "@/utils/defaultCustomer";
 import { offlineState } from "@/utils/offline/offlineState";
 import { useToast } from "@/composables/useToast";
@@ -245,7 +245,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 
 	function getTotalStockQuantity(targetItem, targetQuantity, targetConversionFactor, warehouse = targetItem.warehouse) {
 		return invoiceItems.value
-			.filter((row) => row.item_code === targetItem.item_code && (row.warehouse || "") === (warehouse || ""))
+			.filter((row) => row.item_code === targetItem.item_code && (row === targetItem || (row.warehouse || "") === (warehouse || "")))
 			.reduce((total, row) => {
 				const quantity = row === targetItem ? targetQuantity : Number(row.quantity) || 0;
 				const conversionFactor = row === targetItem
@@ -1412,19 +1412,37 @@ export const usePOSCartStore = defineStore("posCart", () => {
 				? cartItem.conversion_factor
 				: cartItem.item_uoms?.find((u) => u.uom === requestedUom)?.conversion_factor || 1;
 			const requestedQuantity = updates.quantity ?? cartItem.quantity;
+			const requestedWarehouse = updates.warehouse ?? cartItem.warehouse;
+			const warehouseChanged = (requestedWarehouse || "") !== (cartItem.warehouse || "");
 			const raisesStockQuantity = requestedQuantity * (Number(requestedConversionFactor) || 1) >
 				cartItem.quantity * (Number(cartItem.conversion_factor) || 1);
 			if (
-				raisesStockQuantity &&
+				(warehouseChanged || raisesStockQuantity) &&
 				settingsStore.shouldEnforceStockValidation() &&
 				shouldValidateItemStock(cartItem)
 			) {
-				const check = checkStockAvailability(
+				const totalRequested = getTotalStockQuantity(
 					cartItem,
-					getTotalStockQuantity(cartItem, requestedQuantity, requestedConversionFactor),
-					cartItem.warehouse,
+					requestedQuantity,
+					requestedConversionFactor,
+					requestedWarehouse,
 				);
-				if (!check.available) throw new Error(check.error);
+				const available = warehouseChanged
+					? await getItemStock(itemCode, requestedWarehouse)
+					: cartItem.actual_qty ?? cartItem.stock_qty;
+				// If destination stock is unavailable locally, let the server decide.
+				if (available !== null && available !== undefined) {
+					const check = checkStockAvailability(
+						{ ...cartItem, actual_qty: available },
+						totalRequested,
+						requestedWarehouse,
+					);
+					if (!check.available) throw new Error(check.error);
+					if (warehouseChanged) cartItem.actual_qty = available;
+				} else if (warehouseChanged) {
+					cartItem.actual_qty = undefined;
+					cartItem.stock_qty = undefined;
+				}
 			}
 
 			// Handle UOM change with potential merge

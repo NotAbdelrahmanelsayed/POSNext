@@ -1164,6 +1164,7 @@
 				<div
 					v-for="(item, index) in sortedItems"
 					:key="item._cart_line_id"
+					:data-cart-line-id="item._cart_line_id"
 					@click="item.is_free_item ? null : openEditDialog(item)"
 					:class="[
 						'border min-w-0 p-1 sm:p-2 transition-all duration-200',

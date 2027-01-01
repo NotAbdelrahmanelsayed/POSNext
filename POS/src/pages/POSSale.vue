@@ -1188,6 +1188,7 @@ import { useItemSearchStore } from "@/stores/itemSearch";
 import { useStockStore } from "@/stores/stock";
 // Pinia Stores
 import { usePOSCartStore } from "@/stores/posCart";
+import { getLastEditableCartItem } from "@/utils/cartShortcuts";
 import { usePOSDraftsStore } from "@/stores/posDrafts";
 import { usePOSSettingsStore } from "@/stores/posSettings";
 import { usePOSShiftStore } from "@/stores/posShift";
@@ -1475,8 +1476,8 @@ onMounted(async () => {
 				itemsSelectorRef.value?.clearSearchAndResetInput();
 			}
 		} else if (isAltQ && cartStore.invoiceItems.length > 0) {
-			const lastItem = cartStore.invoiceItems[cartStore.invoiceItems.length - 1];
-			if (lastItem && !lastItem.is_free_item) {
+			const lastItem = getLastEditableCartItem(cartStore.invoiceItems);
+			if (lastItem) {
 				event.preventDefault();
 				cartStore.setPendingItem(lastItem, lastItem.quantity, "cart-edit");
 				uiStore.showItemSelectionDialog = true;

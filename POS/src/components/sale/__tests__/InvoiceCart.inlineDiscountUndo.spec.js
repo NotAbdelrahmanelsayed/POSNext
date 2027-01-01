@@ -23,6 +23,8 @@ vi.mock("@/utils/offline/workerClient", () => ({
 
 import MobileCartSheet from "../MobileCartSheet.vue"
 import ToastSlot from "@/components/common/ToastSlot.vue"
+import { call } from "frappe-ui"
+import { getLastEditableCartItem } from "@/utils/cartShortcuts"
 
 const { default: InvoiceCart } = await import("../InvoiceCart.vue")
 const { usePOSCartStore } = await import("@/stores/posCart")
@@ -60,7 +62,7 @@ async function mountCart(items = [line()], props = {}, inSheet = false) {
 	if (inSheet) {
 		const open = ref(false)
 		const root = mount({
-			render: () => h("main", [h(ToastSlot), h(MobileCartSheet, { onOpenChange: (value) => { open.value = value } }, { default: () => h(InvoiceCart, { cartVisible: open.value, items: cart.invoiceItems, currency: "USD", isPhoneLayout: true, onRemoveItem: (code, uom) => cart.removeItem(code, uom) }) })]),
+				render: () => h("main", [h(ToastSlot), h(MobileCartSheet, { onOpenChange: (value) => { open.value = value } }, { default: () => h(InvoiceCart, { cartVisible: open.value, items: cart.invoiceItems, currency: "USD", isPhoneLayout: true, onRemoveItem: (code, uom, lineId) => cart.removeItem(code, uom, lineId), onUpdateQuantity: (code, qty, uom, lineId) => cart.updateItemQuantity(code, qty, uom, lineId) }) })]),
 		}, { attachTo: document.body, global: { mocks: { __: globalThis.__ }, stubs: { EditItemDialog: true } } })
 		return { root, wrapper: root.findComponent(InvoiceCart), sheet: root.findComponent(MobileCartSheet), cart }
 	}
@@ -409,6 +411,70 @@ describe("InvoiceCart inline discounts and Undo", () => {
 })
 
 describe("cart line identity", () => {
+	it("Alt+Q targets the last of two repeated cart lines", () => {
+		const first = line({ rate: 100 })
+		const last = line({ rate: 10 })
+		expect(getLastEditableCartItem([first, last])).toBe(last)
+	})
+
+	it("keeps phone edit, quantity changes, and removal on the selected repeated line", async () => {
+		const { root, wrapper, sheet, cart } = await mountCart([
+			line({ quantity: 1, rate: 100, price_list_rate: 100 }),
+			line({ quantity: 1, rate: 10, price_list_rate: 10 }),
+		], {}, true)
+		sheet.vm.open()
+		await flushPromises()
+		const [first, second] = cart.invoiceItems
+		await wrapper.findAll('[aria-label="Increase quantity"]')[1].trigger("click")
+		expect(first.quantity).toBe(1)
+		expect(second.quantity).toBe(2)
+		await wrapper.findAll('[class*="hover:border-blue-300"]').at(-1).trigger("click")
+		const dialog = wrapper.findComponent({ name: "EditItemDialog" })
+		dialog.vm.$emit("update-item", { ...second, quantity: 3 })
+		await flushPromises()
+		expect(first.quantity).toBe(1)
+		expect(second.quantity).toBe(3)
+		await wrapper.get(`[data-cart-line-id="${second._cart_line_id}"] [aria-label="Remove Item One"]`).trigger("click")
+		expect(cart.invoiceItems).toHaveLength(1)
+		expect(cart.invoiceItems[0].rate).toBe(10)
+		root.unmount()
+	})
+
+	it("checks moved lines against destination stock and destination cart totals", async () => {
+		setActivePinia(createPinia())
+		const cart = usePOSCartStore()
+		const settings = usePOSSettingsStore()
+		settings.settings = { enabled: 1, allow_negative_stock: 0 }
+		cart.addItem(line({ quantity: 1, actual_qty: 10, warehouse: "A" }), 1)
+		cart.addItem(line({ quantity: 2, actual_qty: 10, warehouse: "B", rate: 10 }), 2)
+		const [moving] = cart.invoiceItems
+		call.mockResolvedValueOnce({ actual_qty: 10 })
+		expect(await cart.updateItemDetails("ITEM-1", { warehouse: "B", quantity: 2 }, "Nos", moving._cart_line_id)).toBe(true)
+		expect(moving.warehouse).toBe("B")
+		setActivePinia(createPinia())
+		const limitedCart = usePOSCartStore()
+		const limitedSettings = usePOSSettingsStore()
+		limitedSettings.settings = { enabled: 1, allow_negative_stock: 0 }
+		limitedCart.addItem(line({ quantity: 1, actual_qty: 10, warehouse: "A" }), 1)
+		limitedCart.addItem(line({ quantity: 2, actual_qty: 10, warehouse: "B", rate: 10 }), 2)
+		const limitedMoving = limitedCart.invoiceItems[0]
+		call.mockResolvedValueOnce({ actual_qty: 3 })
+		expect(await limitedCart.updateItemDetails("ITEM-1", { warehouse: "B", quantity: 2 }, "Nos", limitedMoving._cart_line_id)).toBe(false)
+		expect(limitedMoving.warehouse).toBe("A")
+		expect(limitedCart.invoiceItems[1].quantity).toBe(2)
+
+		setActivePinia(createPinia())
+		const warehouseOnlyCart = usePOSCartStore()
+		const warehouseOnlySettings = usePOSSettingsStore()
+		warehouseOnlySettings.settings = { enabled: 1, allow_negative_stock: 0 }
+		warehouseOnlyCart.addItem(line({ quantity: 1, actual_qty: 10, warehouse: "A" }), 1)
+		warehouseOnlyCart.addItem(line({ quantity: 2, actual_qty: 10, warehouse: "B", rate: 10 }), 2)
+		const warehouseOnlyMoving = warehouseOnlyCart.invoiceItems[0]
+		call.mockResolvedValueOnce({ actual_qty: 3 })
+		expect(await warehouseOnlyCart.updateItemDetails("ITEM-1", { warehouse: "B" }, "Nos", warehouseOnlyMoving._cart_line_id)).toBe(true)
+		expect(warehouseOnlyMoving.warehouse).toBe("B")
+	})
+
 	it("keeps repeated item lines independently editable, quantity-updatable, and removable", async () => {
 		setActivePinia(createPinia())
 		const cart = usePOSCartStore()

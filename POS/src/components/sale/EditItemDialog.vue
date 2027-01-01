@@ -903,6 +903,10 @@ async function handleWarehouseChange() {
 	try {
 		// Check stock availability in the new warehouse
 		const availableStock = await getItemStock(localItem.value.item_code, localWarehouse.value);
+		if (availableStock === null) {
+			hasStock.value = true; // Unknown stock is left for the server to validate.
+			return;
+		}
 
 		if (availableStock === 0) {
 			hasStock.value = false;
