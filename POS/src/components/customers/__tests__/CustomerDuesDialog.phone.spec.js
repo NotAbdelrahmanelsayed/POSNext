@@ -138,6 +138,35 @@ describe("customer dues filter counts on a phone", () => {
 		expect(state.filteredInvoices.map((i) => i.name)).toEqual(["ACC-SINV-RET-00003"])
 	})
 
+	// Every status ERPNext gives a shop invoice lands in exactly one chip, so
+	// the status chips add up to «All». Not covered: the "... and Discounted"
+	// statuses of invoice discounting, which shops do not use.
+	it("puts every invoice in exactly one status chip, so the chips add up to All", async () => {
+		const state = await open(statement({
+			due_invoices: [
+				invoice({ name: "A-UNPAID", status: "Unpaid", outstanding_amount: 300 }),
+				invoice({ name: "A-PART", status: "Partly Paid", outstanding_amount: 100 }),
+				invoice({ name: "A-LATE", status: "Overdue", outstanding_amount: 300 }),
+			],
+			settled_invoices: [
+				invoice({ name: "A-PAID", status: "Paid", outstanding_amount: 0 }),
+				invoice({ name: "A-CREDIT-NOTE", status: "Credit Note Issued", outstanding_amount: 0 }),
+				invoice({ name: "A-RET", status: "Return", grand_total: -50, outstanding_amount: 0, is_return: true }),
+			],
+		}))
+		const statusChips = state.filterChips.filter((chip) => chip.value !== "all")
+		const seen = new Map()
+		for (const chip of statusChips) {
+			state.activeFilter = chip.value
+			for (const inv of state.filteredInvoices) seen.set(inv.name, [...(seen.get(inv.name) || []), chip.value])
+		}
+		expect([...seen.keys()].sort()).toEqual(state.allInvoices.map((i) => i.name).sort())
+		for (const chips of seen.values()) expect(chips).toHaveLength(1)
+		const count = (label) => Number(label.match(/\((\d+)\)/)[1])
+		const sum = statusChips.reduce((total, chip) => total + count(chip.label), 0)
+		expect(sum).toBe(count(state.filterChips[0].label))
+	})
+
 	it("hides the return chip when the customer has no returns", async () => {
 		const state = await open(statement())
 		expect(state.filterChips.map((chip) => chip.label)).not.toContain("Return (0)")
