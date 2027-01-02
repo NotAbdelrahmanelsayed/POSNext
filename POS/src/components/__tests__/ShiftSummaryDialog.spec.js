@@ -72,6 +72,8 @@ describe("ShiftSummaryDialog", () => {
 		expect(wrapper.get('[data-testid="shift-summary-sales"]').text()).toContain("920")
 		expect(wrapper.get('[data-testid="shift-summary-net"]').text()).toContain("770")
 		expect(wrapper.get('[data-testid="shift-summary-cash"]').text()).toContain("530")
+		// A number never breaks in the middle on a narrow phone.
+		expect(wrapper.get('[data-testid="shift-summary-sales"]').text()).not.toMatch(/\d \d/)
 		expect(wrapper.text()).toContain("3 invoices")
 		expect(wrapper.text()).toContain("1 returns")
 		// Arabic start time: Arabic month name, Western digits, no seconds.
@@ -139,6 +141,8 @@ describe("ShiftSummaryDialog", () => {
 		pending[0]({ ...preview, sales_total: 111 })
 		await flushPromises()
 		expect(wrapper.find('[data-testid="shift-summary-sales"]').exists()).toBe(false)
+		// The newer request is still running, so the old answer must not end the wait either.
+		expect(wrapper.find('[data-testid="shift-summary-loading"]').exists()).toBe(true)
 		pending[1](preview)
 		await flushPromises()
 		expect(wrapper.get('[data-testid="shift-summary-sales"]').text()).toContain("920")

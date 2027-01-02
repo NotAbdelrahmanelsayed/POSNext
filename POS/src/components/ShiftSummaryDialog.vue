@@ -5,7 +5,7 @@
 				<div v-if="isOffline" class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800 text-start">
 					{{ __("Connect to the internet to see the shift numbers.") }}
 				</div>
-				<div v-else-if="loading" class="text-center py-8">
+				<div v-else-if="loading" class="text-center py-8" data-testid="shift-summary-loading">
 					<div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
 				</div>
 				<div v-else-if="errorMessage" class="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700 text-start">
@@ -26,22 +26,22 @@
 					<div v-else class="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
 						<div class="rounded-lg border border-blue-200 bg-blue-50 p-3 text-start">
 							<div class="text-xs font-medium text-blue-700">{{ __("Sales") }}</div>
-							<div class="text-lg font-bold text-blue-900 tabular-nums break-all" data-testid="shift-summary-sales">{{ money(summary.sales) }}</div>
+							<div class="text-base font-bold text-blue-900 tabular-nums break-words" data-testid="shift-summary-sales">{{ money(summary.sales) }}</div>
 							<div class="text-xs text-blue-700">{{ __("{0} invoices", [summary.salesCount]) }}</div>
 						</div>
 						<div class="rounded-lg border border-green-200 bg-green-50 p-3 text-start">
 							<div class="text-xs font-medium text-green-700">{{ __("Net Sales") }}</div>
-							<div class="text-lg font-bold text-green-900 tabular-nums break-all" data-testid="shift-summary-net">{{ money(summary.netSales) }}</div>
+							<div class="text-base font-bold text-green-900 tabular-nums break-words" data-testid="shift-summary-net">{{ money(summary.netSales) }}</div>
 							<div class="text-xs text-green-700">{{ __("After returns") }}</div>
 						</div>
 						<div v-if="summary.returnsCount > 0" class="rounded-lg border border-red-200 bg-red-50 p-3 text-start">
 							<div class="text-xs font-medium text-red-700">{{ __("Returns") }}</div>
-							<div class="text-lg font-bold text-red-800 tabular-nums break-all">{{ money(-summary.returns) }}</div>
+							<div class="text-base font-bold text-red-800 tabular-nums break-words">{{ money(-summary.returns) }}</div>
 							<div class="text-xs text-red-700">{{ __("{0} returns", [summary.returnsCount]) }}</div>
 						</div>
 						<div v-if="summary.expensesCount > 0" class="rounded-lg border border-orange-200 bg-orange-50 p-3 text-start">
 							<div class="text-xs font-medium text-orange-700">{{ __("Expenses") }}</div>
-							<div class="text-lg font-bold text-orange-800 tabular-nums break-all">{{ money(-summary.expenses) }}</div>
+							<div class="text-base font-bold text-orange-800 tabular-nums break-words">{{ money(-summary.expenses) }}</div>
 							<div class="text-xs text-orange-700">{{ __("{0} expenses", [summary.expensesCount]) }}</div>
 						</div>
 					</div>
@@ -128,8 +128,9 @@ function formatStart(value) {
 	return date.toLocaleString(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
+// The number never breaks in the middle; only the space before the currency can wrap.
 function money(amount) {
-	return `${formatAmount(amount)} ${__("EGP")}`;
+	return `${formatAmount(amount).replace(/ /g, "\u00a0")} ${__("EGP")}`;
 }
 
 async function load() {
@@ -165,7 +166,7 @@ watch(open, (isOpen) => {
 		load();
 	} else {
 		request++;
-		loading.value = false;
+		if (mine === request) loading.value = false;
 	}
 }, { immediate: true });
 </script>
