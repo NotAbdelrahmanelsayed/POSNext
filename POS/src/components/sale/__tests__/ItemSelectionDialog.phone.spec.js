@@ -735,6 +735,34 @@ describe("item selection dialog pad sessions", () => {
 		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 2.5 });
 	});
 
+	it("keeps an unchanged quick amount of 1 when Half follows", async () => {
+		await open("simple", metre);
+		await wrapper.findAll("button").filter((button) => button.text().trim() === "1").at(-1).trigger("click");
+		await half().trigger("click");
+		await footerConfirm().trigger("click");
+		expect(wrapper.emitted("option-selected")?.[0][0]).toMatchObject({ quantity: 1.5 });
+	});
+
+	it("confirms quick 1 plus Half with Enter", async () => {
+		await open("simple", metre);
+		await wrapper.findAll("button").filter((button) => button.text().trim() === "1").at(-1).trigger("click");
+		await half().trigger("click");
+		await wrapper.get('[data-testid="quantity-input"]').trigger("keydown", { key: "Enter" });
+		expect(wrapper.emitted("option-selected")?.[0][0]).toMatchObject({ quantity: 1.5 });
+	});
+
+	it("replaces a pad 2 after retyping the same 2 on the keyboard", async () => {
+		await open("simple", metre);
+		await wrapper.get('[data-key="2"]').trigger("click");
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		const input = wrapper.get('[data-testid="quantity-input"]');
+		await input.setValue("2");
+		await input.trigger("blur");
+		await wrapper.get('[data-key="3"]').trigger("click");
+		await input.trigger("keydown", { key: "Enter" });
+		expect(wrapper.emitted("option-selected")?.[0][0]).toMatchObject({ quantity: 3 });
+	});
+
 	it("keeps a quick amount when a half follows", async () => {
 		const state = await open("simple", metre);
 		await quantityButton("5").trigger("click");

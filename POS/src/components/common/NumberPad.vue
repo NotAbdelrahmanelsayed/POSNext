@@ -58,6 +58,8 @@ const props = defineProps({
 	showFractions: { type: Boolean, default: false },
 	showKeyboard: { type: Boolean, default: false },
 	collapsed: { type: Boolean, default: false },
+	// Increment for an external choice even when its numeric value is unchanged.
+	selection: { type: Number, default: 0 },
 	// Changes whenever the pad starts for a new item or a new dialog open.
 	session: { type: [String, Number], default: "" },
 });
@@ -75,12 +77,17 @@ let fresh = true;
 let untouched = true;
 let lastEmittedValue;
 let lastSession = props.session;
+let lastSelection = props.selection;
+let lastCollapsed = props.collapsed;
 
 // One watcher for both, so a dialog that resets the quantity and starts a new
 // session in the same tick ends up fresh and untouched.
 watch(
-	() => [props.modelValue, props.session],
-	([value, session]) => {
+	() => [props.modelValue, props.session, props.selection, props.collapsed],
+	([value, session, selection, collapsed]) => {
+		const externalChoice = selection !== lastSelection || collapsed !== lastCollapsed;
+		lastSelection = selection;
+		lastCollapsed = collapsed;
 		if (session !== lastSession) {
 			lastSession = session;
 			text.value = normaliseQuantityText(value ?? "");
@@ -90,24 +97,16 @@ watch(
 			return;
 		}
 		const numeric = parseQuantity(value, getPrecision().float);
-		if (lastEmittedValue !== undefined && numeric === lastEmittedValue) {
+		if (!externalChoice && lastEmittedValue !== undefined && numeric === lastEmittedValue) {
 			lastEmittedValue = undefined;
 			return;
 		}
+		lastEmittedValue = undefined;
 		// A value chosen outside the keys (phone keyboard, quick amount, plus,
 		// minus) is the seller's own choice: a fraction keeps its whole part.
 		text.value = normaliseQuantityText(value ?? "");
 		fresh = true;
 		untouched = false;
-	},
-);
-
-// Opening the phone keyboard means the seller is choosing by hand, even if the
-// number they type happens to equal the one already shown.
-watch(
-	() => props.collapsed,
-	(collapsed) => {
-		if (collapsed) untouched = false;
 	},
 );
 

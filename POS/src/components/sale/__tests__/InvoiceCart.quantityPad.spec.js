@@ -598,6 +598,38 @@ describe("InvoiceCart quantity pad sessions", () => {
 		await wrapper.vm.$nextTick();
 	}
 
+	it("replaces a pad 2 after retyping the same 2 on the keyboard", async () => {
+		await openPad(metreLine);
+		await wrapper.get('[data-key="2"]').trigger("click");
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		const input = wrapper.get('[data-testid="quantity-pad-input"]');
+		await input.setValue("2");
+		await input.trigger("blur");
+		await wrapper.get('[data-key="3"]').trigger("click");
+		await input.trigger("keydown", { key: "Enter" });
+		expect(wrapper.emitted("update-quantity")?.at(-1)).toEqual([
+			"FABRIC-1", 3, "Meter", "line-metre",
+		]);
+	});
+
+	it("forgets 0 decimal after clearing the keyboard, warning, and confirming 5", async () => {
+		await openPad(metreLine);
+		await wrapper.get('[data-key="0"]').trigger("click");
+		await wrapper.get('[data-key="."]').trigger("click");
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		const input = wrapper.get('[data-testid="quantity-pad-input"]');
+		await input.setValue("");
+		await input.trigger("blur");
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity")).toBeUndefined();
+		expect(wrapper.get('[data-testid="quantity-pad-warning"]').text()).toBe("Enter a quantity greater than zero");
+		await wrapper.get('[data-key="5"]').trigger("click");
+		await input.trigger("keydown", { key: "Enter" });
+		expect(wrapper.emitted("update-quantity")?.at(-1)).toEqual([
+			"FABRIC-1", 5, "Meter", "line-metre",
+		]);
+	});
+
 	it("keeps a typed 2 when a half follows the phone keyboard", async () => {
 		await openPad(metreLine);
 		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");

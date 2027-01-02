@@ -229,12 +229,12 @@
 						>
 							{{ wholeNumberWarning }}
 						</p>
-						<NumberPad v-if="keypadOn" v-model="quantity" :session="padSession" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :session="padSession" :selection="padSelection" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
 								:key="qty"
-								@pointerdown="holdFocus" @mousedown="holdFocus" @click="quantity = qty"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="selectQuickQuantity(qty)"
 								:class="[
 									'flex-1 min-h-[44px] rounded-xl text-sm font-bold transition-all touch-manipulation',
 									quantity === qty
@@ -322,12 +322,12 @@
 						>
 							{{ wholeNumberWarning }}
 						</p>
-						<NumberPad v-if="keypadOn" v-model="quantity" :session="padSession" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :session="padSession" :selection="padSelection" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
 								:key="qty"
-								@pointerdown="holdFocus" @mousedown="holdFocus" @click="quantity = qty"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="selectQuickQuantity(qty)"
 								:class="[
 									'flex-1 min-h-[44px] rounded-xl text-sm font-bold transition-all touch-manipulation',
 									quantity === qty ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 active:bg-gray-300'
@@ -388,12 +388,12 @@
 						>
 							{{ wholeNumberWarning }}
 						</p>
-						<NumberPad v-if="keypadOn" v-model="quantity" :session="padSession" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
+						<NumberPad v-if="keypadOn" v-model="quantity" :session="padSession" :selection="padSelection" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
 								:key="qty"
-								@pointerdown="holdFocus" @mousedown="holdFocus" @click="quantity = qty"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="selectQuickQuantity(qty)"
 								:class="[
 									'flex-1 min-h-[44px] rounded-xl text-sm font-bold transition-all touch-manipulation',
 									quantity === qty ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 active:bg-gray-300'
@@ -554,6 +554,12 @@ const allowsFraction = computed(
 	() => !uomMustBeWhole({ ...(props.item || {}), uom: currentUom.value }),
 );
 const quantity = ref(1);
+const padSelection = ref(0);
+
+function selectQuickQuantity(value) {
+	quantity.value = value;
+	padSelection.value += 1;
+}
 // Bumped on every open and every item change: a new pad session starts
 // untouched, so a fraction there stands alone.
 const padSession = ref(0);
@@ -672,7 +678,10 @@ function onQuantityBlur() {
 // The field is plain text, so the arrows drive the same step functions as the
 // counter buttons instead of the browser's native number stepper.
 function onQuantityKeydown(event) {
-	if (event.key === "ArrowUp") {
+	if (event.key === "Enter") {
+		event.preventDefault();
+		onKeypadDone();
+	} else if (event.key === "ArrowUp") {
 		event.preventDefault();
 		incrementQuantity();
 	} else if (event.key === "ArrowDown") {
