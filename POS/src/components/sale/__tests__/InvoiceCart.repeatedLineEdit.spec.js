@@ -103,9 +103,10 @@ describe("#822 edit dialog saves to the opened repeated line", () => {
 	})
 
 	it("changes the price of the opened line only", async () => {
-		const { wrapper, cart, stop } = await mountCart([line({ rate: 10, price_list_rate: 10 }), line()])
-		await editRow(wrapper, cart, 0, { rate: 12, is_rate_manually_edited: 1, original_rate: 10 })
-		expect(cart.invoiceItems.map((row) => row.rate)).toEqual([12, 100])
+		// Row 1, not row 0: the first row is also the first match by item and unit.
+		const { wrapper, cart, stop } = await mountCart([line(), line({ rate: 10, price_list_rate: 10 })])
+		await editRow(wrapper, cart, 1, { rate: 12, is_rate_manually_edited: 1, original_rate: 10 })
+		expect(cart.invoiceItems.map((row) => row.rate)).toEqual([100, 12])
 		stop()
 		wrapper.unmount()
 	})
