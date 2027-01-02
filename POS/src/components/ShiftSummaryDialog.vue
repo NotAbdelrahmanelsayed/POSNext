@@ -14,7 +14,7 @@
 				<template v-else-if="summary">
 					<p class="text-sm text-gray-500 text-start">
 						{{ formatProfileLabel(summary.profile, __("POS Branch")) }}
-						<span v-if="summary.startedAt"> · {{ __("Started {0}", [formatDateTime(summary.startedAt)]) }}</span>
+						<span v-if="summary.startedAt"> · {{ __("Started {0}", [formatStart(summary.startedAt)]) }}</span>
 					</p>
 					<!-- Blind count: the shop hides the expected cash, so no money figure shows here either;
 					     opening + sales - expenses would give it away. Counts only, like the close screen. -->
@@ -87,6 +87,7 @@ import { Button, Dialog } from "frappe-ui";
 import { storeToRefs } from "pinia";
 import { computed, ref, watch } from "vue";
 import { useFormatters } from "../composables/useFormatters";
+import { useLocale } from "../composables/useLocale";
 import { useOfflineStatus } from "../composables/useOfflineStatus";
 import { useShift } from "../composables/useShift";
 import { usePOSSettingsStore } from "../stores/posSettings";
@@ -105,7 +106,8 @@ const open = computed({
 });
 
 const { getClosingShiftData } = useShift();
-const { formatCurrency: formatAmount, formatDateTime } = useFormatters();
+const { formatCurrency: formatAmount } = useFormatters();
+const { locale: posLocale } = useLocale();
 const { isOffline } = useOfflineStatus();
 const settingsStore = usePOSSettingsStore();
 const { hideExpectedAmount } = storeToRefs(settingsStore);
@@ -116,6 +118,15 @@ const errorMessage = ref("");
 let request = 0;
 
 const summary = computed(() => summarizeShift(data.value, { hideExpectedAmount: hideExpectedAmount.value }));
+
+// Arabic POS: Arabic month names with Western digits and no seconds, like the
+// customer account screen; other languages use the device format.
+function formatStart(value) {
+	const date = new Date(String(value).replace(" ", "T"));
+	if (Number.isNaN(date.getTime())) return "";
+	const locale = posLocale.value?.startsWith("ar") ? "ar-EG-u-nu-latn" : undefined;
+	return date.toLocaleString(locale, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
 
 function money(amount) {
 	return `${formatAmount(amount)} ${__("EGP")}`;

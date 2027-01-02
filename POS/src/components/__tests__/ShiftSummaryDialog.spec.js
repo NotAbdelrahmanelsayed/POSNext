@@ -22,6 +22,7 @@ vi.mock("../../composables/useOfflineStatus", async () => {
 	mocks.offline = ref(false)
 	return { useOfflineStatus: () => ({ isOffline: mocks.offline }) }
 })
+vi.mock("../../composables/useLocale", () => ({ useLocale: () => ({ locale: { value: "ar" } }) }))
 vi.mock("../../stores/posSettings", async () => {
 	const { reactive } = await import("vue")
 	const store = reactive(mocks.settings)
@@ -73,6 +74,9 @@ describe("ShiftSummaryDialog", () => {
 		expect(wrapper.get('[data-testid="shift-summary-cash"]').text()).toContain("530")
 		expect(wrapper.text()).toContain("3 invoices")
 		expect(wrapper.text()).toContain("1 returns")
+		// Arabic start time: Arabic month name, Western digits, no seconds.
+		expect(wrapper.text()).toMatch(/Started .*يناير/)
+		expect(wrapper.text()).not.toContain(":00:00")
 		expect(wrapper.text()).not.toContain("Existing Shift Found")
 		expect(wrapper.text()).not.toContain("Close & Open New")
 	})
