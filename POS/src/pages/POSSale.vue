@@ -35,7 +35,7 @@
 				<template #menu-items>
 					<button
 						v-if="shiftStore.hasOpenShift"
-						@click="uiStore.showOpenShiftDialog = true"
+						@click="openViewShift"
 						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-blue-50 flex items-center gap-3 transition-colors"
 					>
 						<svg
@@ -462,7 +462,7 @@
 											offersDialogRef.value
 										)
 								"
-								@view-shift="uiStore.showOpenShiftDialog = true"
+								@view-shift="openViewShift"
 								@show-drafts="openDraftDialog"
 								@show-history="openHistoryDialog"
 								@show-return="openReturnDialog"
@@ -580,6 +580,13 @@
 			<ShiftOpeningDialog
 				v-model="uiStore.showOpenShiftDialog"
 				@shift-opened="handleShiftOpened"
+			/>
+
+			<!-- «عرض الوردية»: the open shift so far, read only -->
+			<ShiftSummaryDialog
+				v-model="showShiftSummary"
+				:opening-shift="shiftStore.currentShift?.name"
+				@close-shift="uiStore.showCloseShiftDialog = true"
 			/>
 
 			<!-- Shift Closing Dialog -->
@@ -1122,6 +1129,7 @@ import { canSubmitQuickCash, protectQuickCashSubmit } from "@/utils/quickCashSal
 import ToastSlot from "@/components/common/ToastSlot.vue";
 import ShiftClosingDialog from "@/components/ShiftClosingDialog.vue";
 import ShiftOpeningDialog from "@/components/ShiftOpeningDialog.vue";
+import ShiftSummaryDialog from "@/components/ShiftSummaryDialog.vue";
 import ClearCacheOverlay from "@/components/common/ClearCacheOverlay.vue";
 import SessionLockScreen from "@/components/common/SessionLockScreen.vue";
 import LoadingSpinner from "@/components/common/LoadingSpinner.vue";
@@ -3633,6 +3641,17 @@ function handlePromotionSaved(data) {
 }
 
 // Optimized tab switching for mobile with RAF for smooth transitions
+// «عرض الوردية» shows the open shift so far. Without an open shift it
+// keeps opening the shift dialog, as before.
+const showShiftSummary = ref(false);
+function openViewShift() {
+	if (shiftStore.hasOpenShift && shiftStore.currentShift?.name) {
+		showShiftSummary.value = true;
+	} else {
+		uiStore.showOpenShiftDialog = true;
+	}
+}
+
 function handleTabSwitch(tab) {
 	// Use requestAnimationFrame to ensure smooth transitions
 	requestAnimationFrame(() => {
@@ -3644,7 +3663,7 @@ for (const dialog of ["showPaymentDialog", "showCustomerDialog", "showSuccessDia
 }
 useBackToClose(() => uiStore.showLogoutDialog, () => { uiStore.showLogoutDialog = false; }, { dismissible: () => !session.logout.loading });
 useBackToClose(() => uiStore.showErrorDialog, () => uiStore.clearError());
-for (const dialog of [showClearCacheDialog, showPromotionManagement, showProductManagement, showPOSSettings, showStockLookup, showInvoiceManagement, showInvoiceDetail, showShiftHistoryDialog]) {
+for (const dialog of [showShiftSummary, showClearCacheDialog, showPromotionManagement, showProductManagement, showPOSSettings, showStockLookup, showInvoiceManagement, showInvoiceDetail, showShiftHistoryDialog]) {
 	useBackToClose(dialog, () => { dialog.value = false; });
 }
 </script>
