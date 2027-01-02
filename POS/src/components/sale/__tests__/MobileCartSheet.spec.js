@@ -1,57 +1,23 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
 import saleSource from '@/pages/POSSale.vue?raw';
 import { tabAfterSale, shouldShowSuccessDialog } from '@/utils/phoneLayout';
 import MobileCartSheet from '../MobileCartSheet.vue';
 import { acquireBodyScrollLock, releaseBodyScrollLock } from '../bodyScrollLock';
+import { fakeBackHistory } from '@/composables/__tests__/backHistory';
+import { __resetBackToCloseForTests } from '@/composables/useBackToClose';
 import { formatCurrency } from '@/utils/currency';
 
 const mounted = [];
-function simulateBrowserHistory({ deferBack = false } = {}) {
-	const history = window.history;
-	const nativePushState = history.pushState.bind(history);
-	const nativeReplaceState = history.replaceState.bind(history);
-	const nativePush = history.pushState;
-	const nativeBack = history.back;
-	const lengthDescriptor = Object.getOwnPropertyDescriptor(history, 'length');
-	let entries = [history.state];
-	let index = 0;
-	let backCalls = 0;
-	const pendingBacks = [];
-	const completeBack = () => {
-		if (index === 0) return;
-		index -= 1;
-		nativeReplaceState(entries[index], '');
-		window.dispatchEvent(new PopStateEvent('popstate', { state: entries[index] }));
-	};
-
-	history.replaceState(null, '');
-	entries = [null];
-	Object.defineProperty(history, 'length', { configurable: true, get: () => entries.length });
-	history.pushState = (state, title, url) => {
-		entries = entries.slice(0, index + 1);
-		entries.push(state);
-		index += 1;
-		nativePushState(state, title, url);
-	};
-	history.back = () => {
-		backCalls += 1;
-		if (deferBack) pendingBacks.push(completeBack);
-		else completeBack();
-	};
-
-	return {
-		get backCalls() { return backCalls; },
-		completeNextBack() { pendingBacks.shift()?.(); },
-		goBack: completeBack,
-		restore() {
-			history.pushState = nativePush;
-			history.back = nativeBack;
-			if (lengthDescriptor) Object.defineProperty(history, 'length', lengthDescriptor);
-		},
-	};
+let history;
+beforeEach(() => { history = fakeBackHistory(); });
+async function pressBack() {
+	const pops = history.pops;
+	window.history.back();
+	await vi.waitFor(() => expect(history.pops).toBeGreaterThan(pops));
+	await nextTick();
 }
 
 function render(props = {}) {
@@ -64,8 +30,11 @@ function render(props = {}) {
 	return wrapper;
 }
 
-afterEach(() => {
+afterEach(async () => {
 	for (const wrapper of mounted.splice(0)) wrapper.unmount();
+	await nextTick();
+	__resetBackToCloseForTests();
+	history.restore();
 	document.body.style.overflow = '';
 });
 
@@ -141,7 +110,6 @@ describe('MobileCartSheet', () => {
 	});
 
 	it.each([false, true])('closes the sheet and restores scrolling after sale success (offline=%s)', async (isOffline) => {
-		const simulatedHistory = simulateBrowserHistory();
 		document.body.style.overflow = 'clip';
 		const wrapper = render({ itemCount: 1, total: 10 });
 		await wrapper.get('button[aria-label="View cart"]').trigger('click');
@@ -191,10 +159,10 @@ describe('MobileCartSheet', () => {
 			await nextTick();
 			expect(document.body.querySelector('[role="dialog"]')).toBeNull();
 			expect(document.body.style.overflow).toBe('clip');
-			expect(simulatedHistory.backCalls).toBe(1);
+			await vi.waitFor(() => expect(history.index).toBe(1));
+			expect(window.location.pathname).toBe('/pos');
 		} finally {
 			paymentDialog.remove();
-			simulatedHistory.restore();
 		}
 	});
 
@@ -244,15 +212,13 @@ describe('MobileCartSheet', () => {
 	});
 
 	it('retires its owned history entry on unmount', async () => {
-		const simulatedHistory = simulateBrowserHistory();
 		const initialState = window.history.state;
 		const wrapper = render();
 		await wrapper.get('button[aria-label="View cart"]').trigger('click');
-		expect(window.history.state?.mobileCartSheet).toBeTruthy();
+		expect(window.history.state?.__posOverlayBack).toBeTruthy();
 		wrapper.unmount();
+		await vi.waitFor(() => expect(history.index).toBe(1));
 		expect(window.history.state).toEqual(initialState);
-		expect(simulatedHistory.backCalls).toBe(1);
-		simulatedHistory.restore();
 	});
 
 	it('releases coordinated locks without restoring a stale hidden overflow', async () => {
@@ -320,22 +286,23 @@ describe('MobileCartSheet', () => {
 	);
 
 	it('ignores a retired history popstate after the sheet has reopened', async () => {
-		const simulatedHistory = simulateBrowserHistory({ deferBack: true });
 		const wrapper = render();
+		const pops = history.pops;
 		await wrapper.get('button[aria-label="View cart"]').trigger('click');
 		document.body.querySelector('section button[aria-label="Close cart"]').click();
 		await wrapper.get('button[aria-label="View cart"]').trigger('click');
-		const reopenedToken = window.history.state?.mobileCartSheet;
 
-		simulatedHistory.completeNextBack();
+		// The close's own traversal lands after the sheet is already open again.
+		await vi.waitFor(() => expect(history.pops).toBeGreaterThan(pops));
 		await nextTick();
-		expect(window.history.state?.mobileCartSheet).not.toBe(reopenedToken);
+		await nextTick();
+		expect(window.history.state?.__posOverlayBack).toMatchObject({ depth: 1 });
 		expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
 		expect(wrapper.get('button[aria-label="View cart"]').attributes('aria-expanded')).toBe('true');
-		simulatedHistory.goBack();
-		await nextTick();
+
+		await pressBack();
 		expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-		simulatedHistory.restore();
+		expect(window.location.pathname).toBe('/pos');
 	});
 
 	it('ignores hidden dialogs and empty scroll lock markers when restoring body scrolling', () => {
@@ -357,27 +324,22 @@ describe('MobileCartSheet', () => {
 	});
 
 	it('does not leave redundant Back stops after repeated close and resize cycles', async () => {
-		const simulatedHistory = simulateBrowserHistory();
 		const wrapper = render();
-		const startingLength = window.history.length;
 
 		for (let cycle = 0; cycle < 3; cycle += 1) {
 			await wrapper.get('button[aria-label="View cart"]').trigger('click');
-			const token = window.history.state?.mobileCartSheet;
-			expect(token).toMatch(/^mobileCartSheet:/);
+			expect(window.history.state?.__posOverlayBack).toMatchObject({ depth: 1 });
 			if (cycle % 2 === 0) {
 				document.body.querySelector('section button[aria-label="Close cart"]').click();
 			} else {
 				await wrapper.setProps({ isDesktop: true });
 				await wrapper.setProps({ isDesktop: false });
 			}
-			expect(window.history.state?.mobileCartSheet).toBeUndefined();
+			await vi.waitFor(() => expect(history.index).toBe(1));
 		}
 
-		// A new push after each back replaces the prior forward entry.
-		expect(window.history.length).toBe(startingLength + 1);
-		expect(simulatedHistory.backCalls).toBe(3);
-		simulatedHistory.restore();
+		await pressBack();
+		expect(window.location.pathname).toBe('/before-pos');
 	});
 
 	it('can suppress its sticky button when the quick sale bar already provides cart access', () => {
