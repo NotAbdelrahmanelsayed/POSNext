@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
 	submit: vi.fn(),
 	settings: { hideExpectedAmount: false },
-	offline: { value: false },
+	reload: vi.fn(async () => {}),
+	offline: null,
 }))
 vi.hoisted(() => {
 	globalThis.__ = (s, args) => String(s).replace(/\{(\d+)\}/g, (_, i) => args?.[i] ?? "")
@@ -18,17 +19,19 @@ vi.mock("frappe-ui", () => ({
 vi.mock("../../composables/useShift", () => ({ useShift: () => ({ getClosingShiftData: { submit: mocks.submit } }) }))
 vi.mock("../../composables/useOfflineStatus", async () => {
 	const { ref } = await import("vue")
-	return { useOfflineStatus: () => ({ isOffline: ref(mocks.offline.value) }) }
+	mocks.offline = ref(false)
+	return { useOfflineStatus: () => ({ isOffline: mocks.offline }) }
 })
 vi.mock("../../stores/posSettings", async () => {
 	const { reactive } = await import("vue")
 	const store = reactive(mocks.settings)
+	store.reloadSettings = mocks.reload
 	return { usePOSSettingsStore: () => store }
 })
 vi.mock("pinia", async (orig) => {
 	const actual = await orig()
-	const { toRefs } = await import("vue")
-	return { ...actual, storeToRefs: (store) => toRefs(store) }
+	const { toRef } = await import("vue")
+	return { ...actual, storeToRefs: (store) => ({ hideExpectedAmount: toRef(store, "hideExpectedAmount") }) }
 })
 
 const { default: ShiftSummaryDialog } = await import("../ShiftSummaryDialog.vue")
@@ -54,6 +57,7 @@ function mountDialog(props = {}) {
 
 afterEach(() => {
 	mocks.submit.mockReset()
+	mocks.reload.mockClear()
 	mocks.settings.hideExpectedAmount = false
 	mocks.offline.value = false
 })
@@ -73,20 +77,31 @@ describe("ShiftSummaryDialog", () => {
 		expect(wrapper.text()).not.toContain("Close & Open New")
 	})
 
-	it("hides the expected cash when the shop counts the drawer blind", async () => {
+	it("shows no money at all when the shop counts the drawer blind", async () => {
 		mocks.settings.hideExpectedAmount = true
 		mocks.submit.mockResolvedValue(preview)
 		const wrapper = mountDialog()
 		await flushPromises()
+		expect(mocks.reload).toHaveBeenCalled()
 		expect(wrapper.find('[data-testid="shift-summary-cash"]').exists()).toBe(false)
+		expect(wrapper.find('[data-testid="shift-summary-sales"]').exists()).toBe(false)
+		expect(wrapper.find('[data-testid="shift-summary-net"]').exists()).toBe(false)
+		const text = wrapper.get('[data-testid="shift-summary"]').text()
+		for (const amount of ["920", "770", "150", "530", "40"]) expect(text).not.toContain(amount)
+		expect(text).toContain("3 invoices")
 	})
 
-	it("asks for internet instead of calling the server when offline", async () => {
+	it("asks for internet instead of calling the server when offline, then loads once back online", async () => {
 		mocks.offline.value = true
+		mocks.submit.mockResolvedValue(preview)
 		const wrapper = mountDialog()
 		await flushPromises()
 		expect(mocks.submit).not.toHaveBeenCalled()
 		expect(wrapper.text()).toContain("Connect to the internet to see the shift numbers.")
+		mocks.offline.value = false
+		await flushPromises()
+		expect(mocks.submit).toHaveBeenCalledTimes(1)
+		expect(wrapper.get('[data-testid="shift-summary-sales"]').text()).toContain("920")
 	})
 
 	it("shows a short message when the preview fails", async () => {
@@ -108,14 +123,20 @@ describe("ShiftSummaryDialog", () => {
 		expect(wrapper.emitted("close-shift")).toHaveLength(1)
 	})
 
-	it("ignores a slow answer that arrives after the dialog closed", async () => {
-		let finish
-		mocks.submit.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+	it("ignores a slow answer that arrives after the dialog was closed and opened again", async () => {
+		const pending = []
+		mocks.submit.mockImplementation(() => new Promise((resolve) => pending.push(resolve)))
 		const wrapper = mountDialog()
-		await wrapper.setProps({ modelValue: false })
-		finish(preview)
 		await flushPromises()
+		await wrapper.setProps({ modelValue: false })
 		await wrapper.setProps({ modelValue: true })
+		await flushPromises()
+		expect(pending).toHaveLength(2)
+		pending[0]({ ...preview, sales_total: 111 })
+		await flushPromises()
 		expect(wrapper.find('[data-testid="shift-summary-sales"]').exists()).toBe(false)
+		pending[1](preview)
+		await flushPromises()
+		expect(wrapper.get('[data-testid="shift-summary-sales"]').text()).toContain("920")
 	})
 })

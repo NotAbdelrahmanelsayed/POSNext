@@ -3640,7 +3640,6 @@ function handlePromotionSaved(data) {
 	showSuccess(data.message || __("Promotion saved successfully"));
 }
 
-// Optimized tab switching for mobile with RAF for smooth transitions
 // «عرض الوردية» shows the open shift so far. Without an open shift it
 // keeps opening the shift dialog, as before.
 const showShiftSummary = ref(false);
@@ -3652,6 +3651,7 @@ function openViewShift() {
 	}
 }
 
+// Optimized tab switching for mobile with RAF for smooth transitions
 function handleTabSwitch(tab) {
 	// Use requestAnimationFrame to ensure smooth transitions
 	requestAnimationFrame(() => {

@@ -16,25 +16,32 @@
 						{{ formatProfileLabel(summary.profile, __("POS Branch")) }}
 						<span v-if="summary.startedAt"> · {{ __("Started {0}", [formatDateTime(summary.startedAt)]) }}</span>
 					</p>
-					<div class="grid grid-cols-2 gap-2">
+					<!-- Blind count: the shop hides the expected cash, so no money figure shows here either;
+					     opening + sales - expenses would give it away. Counts only, like the close screen. -->
+					<div v-if="hideExpectedAmount" class="rounded-lg border border-gray-200 bg-white p-3 text-start" data-testid="shift-summary-blind">
+						<div class="text-sm font-medium text-gray-800">{{ __("{0} invoices", [summary.salesCount]) }}</div>
+						<div v-if="summary.returnsCount > 0" class="text-sm text-gray-600 mt-1">{{ __("{0} returns", [summary.returnsCount]) }}</div>
+						<div v-if="summary.expensesCount > 0" class="text-sm text-gray-600 mt-1">{{ __("{0} expenses", [summary.expensesCount]) }}</div>
+					</div>
+					<div v-else class="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
 						<div class="rounded-lg border border-blue-200 bg-blue-50 p-3 text-start">
 							<div class="text-xs font-medium text-blue-700">{{ __("Sales") }}</div>
-							<div class="text-lg font-bold text-blue-900 tabular-nums truncate" data-testid="shift-summary-sales">{{ money(summary.sales) }}</div>
+							<div class="text-lg font-bold text-blue-900 tabular-nums break-all" data-testid="shift-summary-sales">{{ money(summary.sales) }}</div>
 							<div class="text-xs text-blue-700">{{ __("{0} invoices", [summary.salesCount]) }}</div>
 						</div>
 						<div class="rounded-lg border border-green-200 bg-green-50 p-3 text-start">
 							<div class="text-xs font-medium text-green-700">{{ __("Net Sales") }}</div>
-							<div class="text-lg font-bold text-green-900 tabular-nums truncate" data-testid="shift-summary-net">{{ money(summary.netSales) }}</div>
+							<div class="text-lg font-bold text-green-900 tabular-nums break-all" data-testid="shift-summary-net">{{ money(summary.netSales) }}</div>
 							<div class="text-xs text-green-700">{{ __("After returns") }}</div>
 						</div>
 						<div v-if="summary.returnsCount > 0" class="rounded-lg border border-red-200 bg-red-50 p-3 text-start">
 							<div class="text-xs font-medium text-red-700">{{ __("Returns") }}</div>
-							<div class="text-lg font-bold text-red-800 tabular-nums truncate">{{ money(-summary.returns) }}</div>
+							<div class="text-lg font-bold text-red-800 tabular-nums break-all">{{ money(-summary.returns) }}</div>
 							<div class="text-xs text-red-700">{{ __("{0} returns", [summary.returnsCount]) }}</div>
 						</div>
 						<div v-if="summary.expensesCount > 0" class="rounded-lg border border-orange-200 bg-orange-50 p-3 text-start">
 							<div class="text-xs font-medium text-orange-700">{{ __("Expenses") }}</div>
-							<div class="text-lg font-bold text-orange-800 tabular-nums truncate">{{ money(-summary.expenses) }}</div>
+							<div class="text-lg font-bold text-orange-800 tabular-nums break-all">{{ money(-summary.expenses) }}</div>
 							<div class="text-xs text-orange-700">{{ __("{0} expenses", [summary.expensesCount]) }}</div>
 						</div>
 					</div>
@@ -100,7 +107,8 @@ const open = computed({
 const { getClosingShiftData } = useShift();
 const { formatCurrency: formatAmount, formatDateTime } = useFormatters();
 const { isOffline } = useOfflineStatus();
-const { hideExpectedAmount } = storeToRefs(usePOSSettingsStore());
+const settingsStore = usePOSSettingsStore();
+const { hideExpectedAmount } = storeToRefs(settingsStore);
 
 const data = ref(null);
 const loading = ref(false);
@@ -119,6 +127,8 @@ async function load() {
 	loading.value = true;
 	errorMessage.value = "";
 	try {
+		// Same as the close screen: read the newest blind-count setting first.
+		await settingsStore.reloadSettings?.();
 		const result = await getClosingShiftData.submit({ opening_shift: props.openingShift });
 		if (mine === request) data.value = result;
 	} catch {
@@ -132,6 +142,11 @@ function closeShift() {
 	open.value = false;
 	emit("close-shift");
 }
+
+// Load as soon as the connection comes back while the dialog is open.
+watch(isOffline, (offline) => {
+	if (!offline && open.value && !data.value && !loading.value) load();
+});
 
 watch(open, (isOpen) => {
 	if (isOpen) {
