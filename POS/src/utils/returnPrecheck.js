@@ -2,9 +2,12 @@
  * Pure helper for deciding initial item selection in the Return Invoice dialog.
  *
  * When an invoice has exactly ONE returnable line (returnable qty > 0),
- * pre-check that line with its full returnable quantity so phone cashiers
- * don't need an extra tap. With 0 or 2+ returnable lines, leave nothing
- * pre-checked.
+ * pre-check that line so phone cashiers don't need an extra tap. With 0 or
+ * 2+ returnable lines, leave nothing pre-checked.
+ *
+ * A return starts at ONE unit, not the whole line: a customer usually brings
+ * back one piece of what they bought. The cashier taps + for more. A line
+ * with less than one unit left (half a metre) starts at what is left.
  */
 
 export function getReturnableQty(item) {
@@ -34,6 +37,25 @@ export function shouldPrecheckReturnItems(items) {
 	return returnableCount === 1;
 }
 
+export function getStartingReturnQty(item) {
+	const returnableQty = getReturnableQty(item);
+	return returnableQty > 0 ? Math.min(1, returnableQty) : 0;
+}
+
+/**
+ * Keep a return quantity between the smallest allowed amount (one unit, or
+ * what is left when less than one unit is left) and the returnable amount.
+ * A missing or broken value becomes the starting amount.
+ */
+export function clampReturnQty(value, maxQuantity) {
+	const max = Number(maxQuantity) || 0;
+	const qty = Number(value);
+	if (max <= 0) return Number.isFinite(qty) && qty > 0 ? qty : 1;
+	const min = Math.min(1, max);
+	if (!Number.isFinite(qty)) return min;
+	return Math.max(min, Math.min(qty, max));
+}
+
 export function applyReturnPrecheck(items) {
 	if (!Array.isArray(items)) return [];
 	const precheck = shouldPrecheckReturnItems(items);
@@ -42,7 +64,7 @@ export function applyReturnPrecheck(items) {
 		return {
 			...item,
 			selected: precheck && returnableQty > 0,
-			return_qty: returnableQty,
+			return_qty: getStartingReturnQty(item),
 		};
 	});
 }

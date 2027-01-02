@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
 	applyReturnPrecheck,
+	clampReturnQty,
 	getReturnableQty,
+	getStartingReturnQty,
 	shouldPrecheckReturnItems,
 } from "../returnPrecheck";
 
 describe("returnPrecheck", () => {
-	it("pre-checks the line with full returnable qty when there is 1 returnable line", () => {
+	it("pre-checks the single returnable line, starting at one unit", () => {
 		const items = [
 			{ item_code: "ITEM-1", original_qty: 5, already_returned: 0, remaining_qty: 5 },
 		];
@@ -14,17 +16,17 @@ describe("returnPrecheck", () => {
 		const result = applyReturnPrecheck(items);
 		expect(result).toHaveLength(1);
 		expect(result[0].selected).toBe(true);
-		expect(result[0].return_qty).toBe(5);
+		expect(result[0].return_qty).toBe(1);
 	});
 
-	it("pre-checks a partially-returned single line with its remaining qty only", () => {
+	it("pre-checks a partially-returned single line, starting at one unit", () => {
 		const items = [
 			{ item_code: "ITEM-1", original_qty: 5, already_returned: 2, remaining_qty: 3 },
 		];
 		expect(shouldPrecheckReturnItems(items)).toBe(true);
 		const result = applyReturnPrecheck(items);
 		expect(result[0].selected).toBe(true);
-		expect(result[0].return_qty).toBe(3);
+		expect(result[0].return_qty).toBe(1);
 	});
 
 	it("leaves all lines unchecked when there are 2+ returnable lines", () => {
@@ -35,7 +37,7 @@ describe("returnPrecheck", () => {
 		expect(shouldPrecheckReturnItems(items)).toBe(false);
 		const result = applyReturnPrecheck(items);
 		expect(result.map((i) => i.selected)).toEqual([false, false]);
-		expect(result.map((i) => i.return_qty)).toEqual([2, 4]);
+		expect(result.map((i) => i.return_qty)).toEqual([1, 1]);
 	});
 
 	it("does not pre-check when returnable qty is 0 or empty", () => {
@@ -75,6 +77,23 @@ describe("returnPrecheck", () => {
 		expect(shouldPrecheckReturnItems(items)).toBe(true);
 		const result = applyReturnPrecheck(items);
 		expect(result[0]).toMatchObject({ item_code: "ITEM-1", selected: false, return_qty: 0 });
-		expect(result[1]).toMatchObject({ item_code: "ITEM-2", selected: true, return_qty: 3 });
+		expect(result[1]).toMatchObject({ item_code: "ITEM-2", selected: true, return_qty: 1 });
+	});
+
+	it("starts a line with less than one unit left at what is left", () => {
+		const [half] = applyReturnPrecheck([{ item_code: "CABLE-M", remaining_qty: 0.5 }]);
+		expect(half).toMatchObject({ selected: true, return_qty: 0.5 });
+		expect(getStartingReturnQty({ remaining_qty: 2.5 })).toBe(1);
+		expect(getStartingReturnQty({ remaining_qty: 0 })).toBe(0);
+	});
+
+	it("keeps a return quantity between one unit (or what is left) and what is left", () => {
+		expect(clampReturnQty(5, 2)).toBe(2);
+		expect(clampReturnQty(0, 2)).toBe(1);
+		expect(clampReturnQty(-3, 2)).toBe(1);
+		expect(clampReturnQty(Number.NaN, 2)).toBe(1);
+		expect(clampReturnQty(1, 0.5)).toBe(0.5);
+		expect(clampReturnQty(3, 2.5)).toBe(2.5);
+		expect(clampReturnQty(1.5, 2.5)).toBe(1.5);
 	});
 });

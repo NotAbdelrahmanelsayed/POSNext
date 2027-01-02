@@ -1173,7 +1173,7 @@ import {
 	formatRecentSaleTime,
 	selectRecentReturnSales,
 } from "@/utils/recentReturnSales";
-import { applyReturnPrecheck, getReturnableQty } from "@/utils/returnPrecheck";
+import { applyReturnPrecheck, clampReturnQty, getReturnableQty, getStartingReturnQty } from "@/utils/returnPrecheck";
 import { filterReturnInvoices } from "@/utils/returnInvoiceFilter";
 import { Button, Dialog, FeatherIcon, createResource } from "frappe-ui";
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
@@ -1766,10 +1766,7 @@ function closeErrorDialog() {
 }
 
 function normalizeItemQuantity(item) {
-	const maxQuantity = Number(item.quantity) || 0;
-	const currentQuantity = Number(item.return_qty);
-	const validQuantity = Number.isFinite(currentQuantity) ? currentQuantity : 1;
-	item.return_qty = Math.max(1, Math.min(validQuantity, maxQuantity || validQuantity));
+	item.return_qty = clampReturnQty(item.return_qty, item.quantity);
 }
 
 function validateSelectedItems() {
@@ -1967,8 +1964,8 @@ function deselectAllItems() {
 
 function toggleItemSelection(item) {
 	item.selected = !item.selected;
-	if (item.selected && item.return_qty === 0) {
-		item.return_qty = item.quantity;
+	if (item.selected && !(Number(item.return_qty) > 0)) {
+		item.return_qty = getStartingReturnQty(item);
 	}
 }
 
@@ -1994,15 +1991,16 @@ function handleKeyboardShortcuts(event) {
 	if (event.key === "Escape") closeReturnModal();
 }
 
+// Steps of one unit that never pass what is left to return (2.5 m stops at 2.5).
 function incrementReturnQuantity(item) {
 	if (item.return_qty < item.quantity) {
-		item.return_qty++;
+		item.return_qty = clampReturnQty(Number(item.return_qty) + 1, item.quantity);
 	}
 }
 
 function decrementReturnQuantity(item) {
 	if (item.return_qty > 1) {
-		item.return_qty--;
+		item.return_qty = clampReturnQty(Number(item.return_qty) - 1, item.quantity);
 	}
 }
 
