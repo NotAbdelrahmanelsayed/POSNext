@@ -15,9 +15,11 @@ const stack = [];
 let ownMoves = 0;
 let installed = false;
 let nativePush;
+let originalPush;
 let nextId = 0;
+let pendingNavigation = null;
 // Absolute index of the history entry we stand on. Pushes increment it and our
-// own traversals move it, so a skipped stale entry can tell Back from Forward.
+// own traversals move it, so stale entries can be skipped on Back.
 let cursor = 0;
 
 function mark(state) {
@@ -114,23 +116,23 @@ function settle() {
 function onPopstate(event) {
 	if (ownMoves > 0) {
 		ownMoves -= 1;
+		if (ownMoves === 0 && pendingNavigation) {
+			const navigation = pendingNavigation;
+			pendingNavigation = null;
+			event.stopImmediatePropagation();
+			nativePush(navigation.state, navigation.title, navigation.url);
+			cursor = historyLength() - 1;
+			settle();
+			return;
+		}
 		// A window closed while the traversal was in flight left its entry dead.
 		if (ownMoves === 0) settle();
 		return;
 	}
 	const marker = mark(event.state);
 	if (marker && marker.load !== LOAD_ID) {
-		// We stood on an entry left by an earlier load. Skip it in the direction
-		// the browser is travelling: Forward continues past it (towards Desk)
-		// instead of bouncing back and trapping the user on the POS base.
-		const forward = typeof marker.index === "number" && marker.index > cursor;
-		const ahead =
-			typeof marker.index === "number" && marker.index + 1 < historyLength();
+		// We stood on an entry left by an earlier load. Skip that dead layer.
 		syncCursorToMarker(marker);
-		if (forward && ahead) {
-			ourGo(1);
-			return;
-		}
 		for (const entry of stack) if (!entry.closed) entry.close();
 		for (const entry of stack) entry.pushed = false;
 		stack.length = 0;
@@ -138,16 +140,8 @@ function onPopstate(event) {
 		return;
 	}
 	if (marker && marker.depth > stack.length) {
-		// An entry of this load whose overlay is gone. Skip it the way the
-		// browser is moving, so Forward reaches the page beyond it.
-		const forward = typeof marker.index === "number" && marker.index > cursor;
-		const ahead =
-			typeof marker.index === "number" && marker.index + 1 < historyLength();
+		// An entry of this load whose overlay is gone; skip it on Back.
 		syncCursorToMarker(marker);
-		if (forward && ahead) {
-			ourGo(1);
-			return;
-		}
 		ourGo(stack.length - marker.depth);
 		return;
 	}
@@ -188,7 +182,17 @@ function startup() {
 function ensureListener() {
 	if (installed || typeof window === "undefined") return;
 	installed = true;
-	nativePush = window.history.pushState.bind(window.history);
+	const history = window.history;
+	originalPush = history.pushState;
+	nativePush = originalPush.bind(history);
+	history.pushState = function (...args) {
+		if (ownMoves > 0) {
+			const [state, title, url] = args;
+			pendingNavigation = { state, title, url };
+		}
+		const result = nativePush(...args);
+		return result;
+	};
 	window.addEventListener("popstate", onPopstate, true);
 	cursor = historyLength() - 1;
 	startup();
@@ -216,10 +220,12 @@ export function useBackToClose(openRef, closeFn, { dismissible = true, priority 
 export function __resetBackToCloseForTests() {
 	if (installed) {
 		window.removeEventListener("popstate", onPopstate, true);
+		window.history.pushState = originalPush;
 	}
 	stack.length = 0;
 	ownMoves = 0;
 	installed = false;
+	pendingNavigation = null;
 	nextId = 0;
 	cursor = 0;
 	LOAD_ID = makeLoadId();

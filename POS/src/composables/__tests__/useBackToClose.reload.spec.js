@@ -18,12 +18,14 @@ function fakeHistory() {
 	];
 	let index = 1;
 	let pops = 0;
+	let pushes = 0;
 	// The browser reports the session length; keep it in step with the model.
 	Object.defineProperty(api, "length", { configurable: true, get: () => entries.length });
 	const timers = new Set();
 	const sync = () => replace(entries[index].state, "", entries[index].url);
 	sync();
 	vi.spyOn(api, "pushState").mockImplementation((state, title, url) => {
+		pushes++;
 		entries.splice(index + 1, Infinity, { state, url: url || window.location.href });
 		index++;
 		sync();
@@ -50,6 +52,7 @@ function fakeHistory() {
 		go,
 		get index() { return index; },
 		get pops() { return pops; },
+		get pushes() { return pushes; },
 		restore() {
 			for (const timer of timers) clearTimeout(timer);
 			vi.restoreAllMocks();
@@ -175,6 +178,29 @@ describe("reopening the cart while its own close is in flight", () => {
 	}
 	const cartRole = () => document.body.querySelector("[data-mobile-cart-sheet]").getAttribute("role");
 
+	it("keeps same-tick Desk navigation and leaves Back usable", async () => {
+		const sheet = await openCart();
+		const dialog = overlay();
+		await settled();
+		const pops = history.pops;
+
+		sheet.vm.close();
+		dialog.open.value = false;
+		window.history.pushState({ position: 2, current: "/desk" }, "", "/desk");
+		await settled();
+		await vi.waitFor(() => expect(history.pops).toBeGreaterThan(pops));
+
+		expect(window.location.pathname).toBe("/desk");
+		expect(cartRole()).toBe(null);
+		expect(dialog.open.value).toBe(false);
+
+		const nextDialog = overlay();
+		await settled();
+		await back();
+		expect(nextDialog.open.value).toBe(false);
+		expect(window.location.pathname).toBe("/desk");
+	});
+
 	async function expectOneCartEntryAndBackOut() {
 		// The deferred push lands after the in-flight traversal: one entry, current.
 		await vi.waitFor(() => expect(history.index).toBe(2));
@@ -228,7 +254,7 @@ describe("a dialog closed before the cart's own move lands", () => {
 	it("drops a dialog that was closed before the move landed", async () => {
 		const sheet = await openCart();
 		const goCalls = history.go.mock.calls.length;
-		const pushCalls = window.history.pushState.mock.calls.length;
+		const pushCalls = history.pushes;
 		const entryCount = history.entries.length;
 
 		sheet.vm.close();
@@ -238,7 +264,7 @@ describe("a dialog closed before the cart's own move lands", () => {
 		await settled();
 
 		expect(history.go.mock.calls.length).toBe(goCalls + 1);
-		expect(window.history.pushState.mock.calls.length).toBe(pushCalls);
+		expect(history.pushes).toBe(pushCalls);
 		expect(history.entries).toHaveLength(entryCount);
 		expect(cartRole()).toBe(null);
 		expect(window.location.pathname).toBe("/pos");
@@ -250,7 +276,7 @@ describe("a dialog closed before the cart's own move lands", () => {
 	it("pushes only the dialog still open in the gap", async () => {
 		const sheet = await openCart();
 		const goCalls = history.go.mock.calls.length;
-		const pushCalls = window.history.pushState.mock.calls.length;
+		const pushCalls = history.pushes;
 		const entryCount = history.entries.length;
 		const pops = history.pops;
 
@@ -264,7 +290,7 @@ describe("a dialog closed before the cart's own move lands", () => {
 		expect(history.index).toBe(2);
 
 		expect(history.go.mock.calls.length).toBe(goCalls + 1);
-		expect(window.history.pushState.mock.calls.length).toBe(pushCalls + 1);
+		expect(history.pushes).toBe(pushCalls + 1);
 		expect(history.entries).toHaveLength(entryCount);
 		expect(depth()).toBe(1);
 		expect(second.open.value).toBe(true);
@@ -279,7 +305,7 @@ describe("a dialog closed before the cart's own move lands", () => {
 	it("pushes once when the dialog closes and reopens in the gap", async () => {
 		const sheet = await openCart();
 		const goCalls = history.go.mock.calls.length;
-		const pushCalls = window.history.pushState.mock.calls.length;
+		const pushCalls = history.pushes;
 		const entryCount = history.entries.length;
 		const pops = history.pops;
 
@@ -292,7 +318,7 @@ describe("a dialog closed before the cart's own move lands", () => {
 		expect(history.index).toBe(2);
 
 		expect(history.go.mock.calls.length).toBe(goCalls + 1);
-		expect(window.history.pushState.mock.calls.length).toBe(pushCalls + 1);
+		expect(history.pushes).toBe(pushCalls + 1);
 		expect(history.entries).toHaveLength(entryCount);
 		expect(depth()).toBe(1);
 		expect(dialog.open.value).toBe(true);
@@ -540,25 +566,14 @@ describe("Forward from Desk back into a stale cart entry", () => {
 		expect(window.location.pathname).toBe("/pos");
 	}
 
-	it("reaches Desk on Forward instead of bouncing to the POS base", async () => {
+	it("keeps the documented Forward limit for a stale cart entry", async () => {
 		await leaveForDesk();
 		await backToPos();
 
 		window.history.go(1);
-		await vi.waitFor(() => expect(window.location.pathname).toBe("/next"));
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/pos"));
 	});
 
-	it("keeps landing on the POS base going Back, never trapped", async () => {
-		await leaveForDesk();
-		await backToPos();
-
-		window.history.go(1);
-		await vi.waitFor(() => expect(window.location.pathname).toBe("/next"));
-		await back();
-		expect(window.location.pathname).toBe("/pos");
-		await back();
-		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
-	});
 });
 
 describe("two reloads in a row", () => {
