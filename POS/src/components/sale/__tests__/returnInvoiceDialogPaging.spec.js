@@ -293,15 +293,16 @@ describe("ReturnInvoiceDialog items", () => {
 
 	it("offers and refunds what is left, not the original payment", async () => {
 		await open();
+		// At most what is left (3); a return starts at one unit.
 		expect(quantity().attributes("max")).toBe("3");
-		expect(quantity().element.value).toBe("3");
-		expect(refund()).toBe("270");
+		expect(quantity().element.value).toBe("1");
+		expect(refund()).toBe("90");
 		expect(wrapper.findAll("button").find((button) => button.text() === "Create Return").element.disabled).toBe(false);
 
 		// The payment methods can arrive after the invoice and fill the rows again
 		resources[PROFILE_URL].onSuccess({ payments: [{ mode_of_payment: "Cash" }] });
 		await flushPromises();
-		expect(refund()).toBe("270");
+		expect(refund()).toBe("90");
 	});
 
 	it("names the missing open shift beside the disabled return button in Arabic", async () => {
