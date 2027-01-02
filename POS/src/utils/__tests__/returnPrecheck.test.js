@@ -105,4 +105,13 @@ describe("returnPrecheck", () => {
 	it("rounds away float noise", () => {
 		expect(clampReturnQty(2.3 - 1, 2.3)).toBe(1.3);
 	});
+
+	it("lets the cashier return the full rest when the server sends it unrounded", () => {
+		const rest = 2.3 - 1; // 1.2999999999999998 from the server
+		const [line] = applyReturnPrecheck([{ item_code: "CABLE-M", remaining_qty: rest }]);
+		expect(getReturnableQty(line)).toBe(1.3);
+		const max = getReturnableQty({ remaining_qty: rest });
+		expect(clampReturnQty(1.3, max)).toBeLessThanOrEqual(max);
+		expect(clampReturnQty(0.3 + 1, max)).toBe(max);
+	});
 });

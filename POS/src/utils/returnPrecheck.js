@@ -10,6 +10,9 @@
  * with less than one unit left (half a metre) starts at what is left.
  */
 
+// Float steps like 2.3 - 1 must not show 1.2999999999999998.
+export const roundQty = (qty) => Math.round(qty * 1e6) / 1e6;
+
 export function getReturnableQty(item) {
 	if (!item || typeof item !== "object") return 0;
 
@@ -24,7 +27,9 @@ export function getReturnableQty(item) {
 		return 0;
 	}
 
-	const qty = Number(raw);
+	// The server sends the rest unrounded (2.3 - 1 = 1.2999999999999998);
+	// round it the same way as the amount the cashier picks.
+	const qty = roundQty(Number(raw));
 	return Number.isFinite(qty) && qty > 0 ? qty : 0;
 }
 
@@ -41,9 +46,6 @@ export function getStartingReturnQty(item) {
 	const returnableQty = getReturnableQty(item);
 	return returnableQty > 0 ? Math.min(1, returnableQty) : 0;
 }
-
-// Float steps like 2.3 - 1 must not show 1.2999999999999998.
-const roundQty = (qty) => Math.round(qty * 1e6) / 1e6;
 
 /**
  * Keep a return quantity above zero and at most the returnable amount.
