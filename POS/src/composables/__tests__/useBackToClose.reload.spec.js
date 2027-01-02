@@ -18,6 +18,8 @@ function fakeHistory() {
 	];
 	let index = 1;
 	let pops = 0;
+	// The browser reports the session length; keep it in step with the model.
+	Object.defineProperty(api, "length", { configurable: true, get: () => entries.length });
 	const timers = new Set();
 	const sync = () => replace(entries[index].state, "", entries[index].url);
 	sync();
@@ -51,6 +53,7 @@ function fakeHistory() {
 		restore() {
 			for (const timer of timers) clearTimeout(timer);
 			vi.restoreAllMocks();
+			Reflect.deleteProperty(api, "length");
 			replace(original.state, "", original.url);
 		},
 	};
@@ -499,6 +502,60 @@ describe("Forward onto a stale entry", () => {
 		await settled();
 		expect(window.location.pathname).toBe("/pos");
 
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+});
+
+describe("Forward from Desk back into a stale cart entry", () => {
+	// Chromium keeps [before POS, POS base, cart marker, Desk]. Leaving the POS
+	// for Desk reloads the document, so the cart marker is a leftover entry of a
+	// previous load sitting between the POS base and Desk.
+	async function leaveForDesk() {
+		await boot();
+		const sheet = mount(MobileCartSheet, {
+			props: { itemCount: 1, total: 10, currency: "USD", isDesktop: false },
+			attachTo: document.body,
+			global: { mocks: { __: (value) => value } },
+		});
+		wrappers.push(sheet);
+		sheet.vm.open();
+		await settled();
+		expect(window.location.pathname).toBe("/pos");
+		expect(history.index).toBe(2);
+
+		window.history.pushState({ position: 2, current: "/next" }, "", "/next");
+		await settled();
+		expect(window.location.pathname).toBe("/next");
+	}
+
+	async function backToPos() {
+		// Coming back reloads the POS document on the cart entry; the fresh
+		// document strips the dead marker and lands on the POS base.
+		__resetBackToCloseForTests();
+		window.history.go(-1);
+		await vi.waitFor(() => expect(history.index).toBe(2));
+		await boot();
+		await vi.waitFor(() => expect(history.index).toBe(1));
+		expect(window.location.pathname).toBe("/pos");
+	}
+
+	it("reaches Desk on Forward instead of bouncing to the POS base", async () => {
+		await leaveForDesk();
+		await backToPos();
+
+		window.history.go(1);
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/next"));
+	});
+
+	it("keeps landing on the POS base going Back, never trapped", async () => {
+		await leaveForDesk();
+		await backToPos();
+
+		window.history.go(1);
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/next"));
+		await back();
+		expect(window.location.pathname).toBe("/pos");
 		await back();
 		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
 	});

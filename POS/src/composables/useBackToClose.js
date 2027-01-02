@@ -16,11 +16,22 @@ let ownMoves = 0;
 let installed = false;
 let nativePush;
 let nextId = 0;
+// Absolute index of the history entry we stand on. Pushes increment it and our
+// own traversals move it, so a skipped stale entry can tell Back from Forward.
+let cursor = 0;
 
 function mark(state) {
 	const marker = state?.[STATE_KEY];
 	if (!marker) return null;
-	return { load: marker.load, id: marker.id, depth: marker.depth };
+	return { load: marker.load, id: marker.id, depth: marker.depth, index: marker.index };
+}
+
+function historyLength() {
+	return typeof window !== "undefined" ? window.history.length : 0;
+}
+
+function syncCursorToMarker(marker) {
+	if (marker && typeof marker.index === "number") cursor = marker.index;
 }
 
 // Depth of the entry we are standing on, or null when it is a normal page.
@@ -38,10 +49,18 @@ function countClosedFromTop() {
 	return count;
 }
 
+// A traversal our code starts; its popstate must not be treated as a user move.
+function ourGo(delta) {
+	ownMoves += 1;
+	cursor += delta;
+	window.history.go(delta);
+}
+
 function pushEntry(entry) {
 	entry.pushed = true;
+	cursor += 1;
 	nativePush(
-		{ ...window.history.state, [STATE_KEY]: { load: LOAD_ID, id: entry.id, depth: stack.indexOf(entry) + 1 } },
+		{ ...window.history.state, [STATE_KEY]: { load: LOAD_ID, id: entry.id, depth: stack.indexOf(entry) + 1, index: cursor } },
 		"",
 		window.location.href,
 	);
@@ -89,8 +108,7 @@ function settle() {
 	if (!count || stack.length !== depth) return;
 	for (const entry of stack.slice(stack.length - count)) entry.pushed = false;
 	stack.splice(stack.length - count, count);
-	ownMoves += 1;
-	window.history.go(-count);
+	ourGo(-count);
 }
 
 function onPopstate(event) {
@@ -102,18 +120,35 @@ function onPopstate(event) {
 	}
 	const marker = mark(event.state);
 	if (marker && marker.load !== LOAD_ID) {
-		// Forward onto an entry left by an earlier load: no overlay is live.
-		ownMoves += 1;
-		window.history.go(-marker.depth);
+		// We stood on an entry left by an earlier load. Skip it in the direction
+		// the browser is travelling: Forward continues past it (towards Desk)
+		// instead of bouncing back and trapping the user on the POS base.
+		const forward = typeof marker.index === "number" && marker.index > cursor;
+		const ahead =
+			typeof marker.index === "number" && marker.index + 1 < historyLength();
+		syncCursorToMarker(marker);
+		if (forward && ahead) {
+			ourGo(1);
+			return;
+		}
 		for (const entry of stack) if (!entry.closed) entry.close();
 		for (const entry of stack) entry.pushed = false;
 		stack.length = 0;
+		ourGo(-marker.depth);
 		return;
 	}
 	if (marker && marker.depth > stack.length) {
-		// Forward onto an entry of this load whose overlay is gone.
-		ownMoves += 1;
-		window.history.go(stack.length - marker.depth);
+		// An entry of this load whose overlay is gone. Skip it the way the
+		// browser is moving, so Forward reaches the page beyond it.
+		const forward = typeof marker.index === "number" && marker.index > cursor;
+		const ahead =
+			typeof marker.index === "number" && marker.index + 1 < historyLength();
+		syncCursorToMarker(marker);
+		if (forward && ahead) {
+			ourGo(1);
+			return;
+		}
+		ourGo(stack.length - marker.depth);
 		return;
 	}
 	const landing = marker ? marker.depth : 0;
@@ -121,8 +156,7 @@ function onPopstate(event) {
 	for (let index = stack.length - 1; index >= landing; index--) {
 		const entry = stack[index];
 		if (!entry.closed && !toValue(entry.dismissible)) {
-			ownMoves += 1;
-			window.history.go(stack.length - landing);
+			ourGo(stack.length - landing);
 			return;
 		}
 	}
@@ -144,10 +178,10 @@ function onPopstate(event) {
 
 function startup() {
 	const marker = mark(window.history.state);
+	syncCursorToMarker(marker);
 	if (marker && marker.load !== LOAD_ID) {
 		// The refreshed entry is an overlay of a document that no longer exists.
-		ownMoves += 1;
-		window.history.go(-marker.depth);
+		ourGo(-marker.depth);
 	}
 }
 
@@ -156,6 +190,7 @@ function ensureListener() {
 	installed = true;
 	nativePush = window.history.pushState.bind(window.history);
 	window.addEventListener("popstate", onPopstate, true);
+	cursor = historyLength() - 1;
 	startup();
 }
 
@@ -181,11 +216,11 @@ export function useBackToClose(openRef, closeFn, { dismissible = true, priority 
 export function __resetBackToCloseForTests() {
 	if (installed) {
 		window.removeEventListener("popstate", onPopstate, true);
-		if (nativePush) window.history.pushState = nativePush;
 	}
 	stack.length = 0;
 	ownMoves = 0;
 	installed = false;
 	nextId = 0;
+	cursor = 0;
 	LOAD_ID = makeLoadId();
 }
