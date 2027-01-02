@@ -1,201 +1,232 @@
-import { nextTick, onBeforeUnmount, toValue, watch } from "vue";
+import { onBeforeUnmount, toValue, watch } from "vue";
 
 const STATE_KEY = "__posOverlayBack";
-// Markers identify this document and route generation; depth counts only the
-// synthetic entries above that route's base entry. Router state is copied intact.
-const overlays = [];
+
+function makeLoadId() {
+	return `${Date.now()}-${Math.random()}`;
+}
+
+// One random id per page load; a marker carrying any other id belongs to an
+// earlier document (a refresh left it behind).
+let LOAD_ID = makeLoadId();
+// Entries pushed in this load, bottom to top: { id, close, closed }.
+const stack = [];
+// Traversals started by our own code; their popstate must close nothing.
+let ownMoves = 0;
 let installed = false;
-let owner;
-let route;
-let chain = 0;
-let depth = 0;
-let pending = null;
-let scheduled = false;
-let stale = false;
 let nativePush;
-let nativeReplace;
+let originalPush;
+let nextId = 0;
+let pendingNavigation = null;
+// Absolute index of the history entry we stand on. Pushes increment it and our
+// own traversals move it, so stale entries can be skipped on Back.
+let cursor = 0;
 
-function routeKey() {
-	return JSON.stringify([window.location.href, window.history.state?.position]);
-}
-
-function markerDepth(state) {
+function mark(state) {
 	const marker = state?.[STATE_KEY];
-	return marker?.owner === owner && marker.chain === chain ? marker.depth : 0;
+	if (!marker) return null;
+	return { load: marker.load, id: marker.id, depth: marker.depth, index: marker.index };
 }
 
-function withoutMarker(state) {
-	const copy = { ...state };
-	delete copy[STATE_KEY];
-	return copy;
+function historyLength() {
+	return typeof window !== "undefined" ? window.history.length : 0;
 }
 
-function activeOverlays() {
-	return overlays.filter((entry) => entry.route === route && entry.chain === chain);
+function syncCursorToMarker(marker) {
+	if (marker && typeof marker.index === "number") cursor = marker.index;
 }
 
-// A single deferred reconciliation batches replacements (close A + open B), and
-// waits for model updates from a close callback before restoring a refused close.
-function scheduleReconcile() {
-	if (scheduled) return;
-	scheduled = true;
-	nextTick(() => {
-		scheduled = false;
-		if (!installed || pending) return;
-		const wanted = activeOverlays().length;
-		if (depth > wanted) {
-			pending = { route, target: wanted };
-			window.history.go(wanted - depth);
-		} else {
-			while (depth < wanted) {
-				depth++;
-				nativePush({
-					...window.history.state,
-					[STATE_KEY]: { owner, chain, depth },
-				}, "", window.location.href);
-			}
-		}
-	});
+// Depth of the entry we are standing on, or null when it is a normal page.
+function currentDepth() {
+	const marker = mark(window.history.state);
+	return marker && marker.load === LOAD_ID ? marker.depth : null;
 }
 
-function navigationChanged() {
-	// Start counting above the new page. Unmounting old windows must never
-	// consume entries below it; windows that remain visible get fresh entries.
-	const visible = activeOverlays();
-	route = routeKey();
-	chain++;
-	depth = 0;
-	stale = Boolean(window.history.state?.[STATE_KEY]);
-	for (const entry of visible) {
-		entry.route = route;
-		entry.chain = chain;
+function countClosedFromTop() {
+	let count = 0;
+	for (let index = stack.length - 1; index >= 0; index--) {
+		if (!stack[index].closed) break;
+		count++;
 	}
-	if (pending) pending.navigation = { state: window.history.state, url: window.location.href };
-	scheduleReconcile();
+	return count;
 }
 
-function handlePopState(event) {
-	const destinationDepth = markerDepth(event.state);
-	if (pending) {
-		const own = pending;
-		if (own.navigation) {
-			// A router push raced an already requested traversal. Keep the new page
-			// current and hide the obsolete traversal from the router's pop listener.
+// A traversal our code starts; its popstate must not be treated as a user move.
+function ourGo(delta) {
+	ownMoves += 1;
+	cursor += delta;
+	window.history.go(delta);
+}
+
+function pushEntry(entry) {
+	entry.pushed = true;
+	cursor += 1;
+	nativePush(
+		{ ...window.history.state, [STATE_KEY]: { load: LOAD_ID, id: entry.id, depth: stack.indexOf(entry) + 1, index: cursor } },
+		"",
+		window.location.href,
+	);
+}
+
+function open(entry) {
+	entry.closed = false;
+	if (entry.pushed) return;
+	if (!stack.includes(entry)) stack.push(entry);
+	// One of our own traversals is still in flight; pushing now would leave the
+	// stack deeper than the entry we end up standing on.
+	if (ownMoves > 0) return;
+	pushEntry(entry);
+}
+
+function flushPending() {
+	for (const entry of stack) if (!entry.pushed && !entry.closed) pushEntry(entry);
+}
+
+function closeByUi(id) {
+	const entry = stack.find((candidate) => candidate.id === id);
+	if (!entry || entry.closed) return;
+	entry.closed = true;
+	settle();
+}
+
+// One place that decides whether the stack has to walk history back: only when
+// nothing we started is in flight and we stand on the top entry of the stack.
+function settle() {
+	if (ownMoves > 0) return;
+	// A closed entry that was never pushed has nothing in the browser history to
+	// walk back from; drop it instead of pushing a dead entry below.
+	for (let index = stack.length - 1; index >= 0; index--) {
+		if (stack[index].closed && !stack[index].pushed) stack.splice(index, 1);
+	}
+	let depth = currentDepth() ?? 0;
+	// Entries we already pushed above the one we stand on are dead; a deferred
+	// push has no history entry yet and is landed by flushPending below.
+	while (stack.length > depth && stack[stack.length - 1].pushed) {
+		stack.pop().pushed = false;
+	}
+	flushPending();
+	depth = currentDepth() ?? 0;
+	const count = countClosedFromTop();
+	if (!count || stack.length !== depth) return;
+	for (const entry of stack.slice(stack.length - count)) entry.pushed = false;
+	stack.splice(stack.length - count, count);
+	ourGo(-count);
+}
+
+function onPopstate(event) {
+	if (ownMoves > 0) {
+		ownMoves -= 1;
+		if (ownMoves === 0 && pendingNavigation) {
+			const navigation = pendingNavigation;
+			pendingNavigation = null;
 			event.stopImmediatePropagation();
-			nativePush(own.navigation.state, "", own.navigation.url);
-			pending = null;
-			scheduleReconcile();
+			nativePush(navigation.state, navigation.title, navigation.url);
+			cursor = historyLength() - 1;
+			settle();
 			return;
 		}
-		if (routeKey() === own.route && destinationDepth === own.target) {
-			event.stopImmediatePropagation();
-			pending = null;
-			depth = destinationDepth;
-			scheduleReconcile();
+		// A window closed while the traversal was in flight left its entry dead.
+		if (ownMoves === 0) settle();
+		return;
+	}
+	const marker = mark(event.state);
+	if (marker && marker.load !== LOAD_ID) {
+		// We stood on an entry left by an earlier load. Skip that dead layer.
+		syncCursorToMarker(marker);
+		for (const entry of stack) if (!entry.closed) entry.close();
+		for (const entry of stack) entry.pushed = false;
+		stack.length = 0;
+		ourGo(-marker.depth);
+		return;
+	}
+	if (marker && marker.depth > stack.length) {
+		// An entry of this load whose overlay is gone; skip it on Back.
+		syncCursorToMarker(marker);
+		ourGo(stack.length - marker.depth);
+		return;
+	}
+	const landing = marker ? marker.depth : 0;
+	// A non-dismissible overlay above the landing entry refuses the Back.
+	for (let index = stack.length - 1; index >= landing; index--) {
+		const entry = stack[index];
+		if (!entry.closed && !toValue(entry.dismissible)) {
+			ourGo(stack.length - landing);
 			return;
 		}
-		pending = null;
 	}
-
-	if (routeKey() !== route) {
-		navigationChanged();
-		return;
+	const lifted = [];
+	while (stack.length > landing) {
+		const entry = stack.pop();
+		entry.pushed = false;
+		lifted.unshift(entry);
 	}
-
-	const marker = event.state?.[STATE_KEY];
-	if (depth === 0 && ((marker && !destinationDepth) || stale)) {
-		// Entries surviving a refresh have no live windows. Skip the remaining
-		// copies AND their base page, so Back actually leaves this page once.
-		event.stopImmediatePropagation();
-		stale = false;
-		window.history.go(-((marker?.depth || 0) + 1));
-		return;
+	const refused = [];
+	for (const entry of lifted) {
+		if (entry.closed) continue;
+		entry.close();
+		if (toValue(entry.openRef)) refused.push(entry);
 	}
+	for (const entry of refused) open(entry);
+	settle();
+}
 
-	const previousDepth = depth;
-	depth = destinationDepth;
-	if (previousDepth || destinationDepth) {
-		// Synthetic entries copy vue-router's position. The router must not treat
-		// an overlay traversal as navigation or run its navigation guards.
-		event.stopImmediatePropagation();
-		try {
-			if (destinationDepth < previousDepth) {
-				const top = activeOverlays().at(-1);
-				if (top && toValue(top.dismissible)) top.close();
-			}
-		} finally {
-			scheduleReconcile();
-		}
+function startup() {
+	const marker = mark(window.history.state);
+	syncCursorToMarker(marker);
+	if (marker && marker.load !== LOAD_ID) {
+		// The refreshed entry is an overlay of a document that no longer exists.
+		ourGo(-marker.depth);
 	}
 }
 
 function ensureListener() {
 	if (installed || typeof window === "undefined") return;
 	installed = true;
-	owner = `${Date.now()}-${Math.random()}`;
-	route = routeKey();
-	stale = Boolean(window.history.state?.[STATE_KEY]);
-	nativePush = window.history.pushState.bind(window.history);
-	nativeReplace = window.history.replaceState.bind(window.history);
-	// Observe router writes as well as popstate: pushState emits no popstate.
-	window.history.pushState = (state, title, url) => {
-		nativePush(withoutMarker(state), title, url);
-		navigationChanged();
-	};
-	window.history.replaceState = (state, title, url) => {
-		const marker = window.history.state?.[STATE_KEY];
-		nativeReplace(state, title, url);
-		if (routeKey() !== route) {
-			nativeReplace(withoutMarker(state), title, url);
-			navigationChanged();
-		} else if (marker) {
-			nativeReplace({ ...state, [STATE_KEY]: marker }, title, url);
+	const history = window.history;
+	originalPush = history.pushState;
+	nativePush = originalPush.bind(history);
+	history.pushState = function (...args) {
+		if (ownMoves > 0) {
+			const [state, title, url] = args;
+			pendingNavigation = { state, title, url };
 		}
-		if (pending?.navigation) {
-			pending.navigation = { state: window.history.state, url: window.location.href };
-		}
+		const result = nativePush(...args);
+		return result;
 	};
-	window.addEventListener("popstate", handlePopState, true);
+	window.addEventListener("popstate", onPopstate, true);
+	cursor = historyLength() - 1;
+	startup();
 }
 
 /** Register exactly once per window, using its ordinary X/cancel path. */
 export function useBackToClose(openRef, closeFn, { dismissible = true, priority = 0 } = {}) {
+	void priority;
 	ensureListener();
-	const entry = { close: closeFn, dismissible, priority };
-	function remove() {
-		const index = overlays.indexOf(entry);
-		if (index >= 0) overlays.splice(index, 1);
-		scheduleReconcile();
-	}
+	const entry = { id: ++nextId, close: closeFn, dismissible, openRef, closed: false, pushed: false };
 	const stop = watch(
 		() => toValue(openRef),
-		(open) => {
-			if (!open) return remove();
-			entry.route = route;
-			entry.chain = chain;
-			overlays.push(entry);
-			// The phone cart tab is a fallback beneath every actual window.
-			overlays.sort((a, b) => a.priority - b.priority);
-			scheduleReconcile();
+		(isOpen) => {
+			if (!isOpen) return closeByUi(entry.id);
+			open(entry);
 		},
 		{ immediate: true, flush: "sync" },
 	);
 	onBeforeUnmount(() => {
 		stop();
-		remove();
+		closeByUi(entry.id);
 	});
 }
 
 export function __resetBackToCloseForTests() {
 	if (installed) {
-		window.removeEventListener("popstate", handlePopState, true);
-		window.history.pushState = nativePush;
-		window.history.replaceState = nativeReplace;
+		window.removeEventListener("popstate", onPopstate, true);
+		window.history.pushState = originalPush;
 	}
-	overlays.splice(0);
+	stack.length = 0;
+	ownMoves = 0;
 	installed = false;
-	depth = 0;
-	pending = null;
-	stale = false;
-	chain = 0;
+	pendingNavigation = null;
+	nextId = 0;
+	cursor = 0;
+	LOAD_ID = makeLoadId();
 }

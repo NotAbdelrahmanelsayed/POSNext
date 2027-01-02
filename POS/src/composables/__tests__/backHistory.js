@@ -12,6 +12,8 @@ export function fakeBackHistory() {
 	];
 	let index = 1;
 	let pops = 0;
+	// The browser reports the session length; keep it in step with the model.
+	Object.defineProperty(history, "length", { configurable: true, get: () => entries.length });
 	const timers = new Set();
 	const sync = () => replace(entries[index].state, "", entries[index].url);
 	sync();
@@ -45,6 +47,7 @@ export function fakeBackHistory() {
 		restore() {
 			for (const timer of timers) clearTimeout(timer);
 			vi.restoreAllMocks();
+			Reflect.deleteProperty(history, "length");
 			replace(original.state, "", original.url);
 		},
 	};
