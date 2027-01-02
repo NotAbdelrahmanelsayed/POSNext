@@ -230,6 +230,27 @@ describe("PaymentDialog split payments", () => {
 		expect(payload.outstanding_amount).toBe(450);
 	});
 
+	// A shop also records part cash, part wallet this way: the second part
+	// payment must work on the phone with a non-cash method too.
+	it.each([["Wallet", "Bank"], ["Card", "Bank"], ["Cash", "Cash"]])("records a 700 second part payment by %s on the phone and leaves 450 owed", async (name, type) => {
+		await openDialog({ grandTotal: 1150, allowPartialPayment: true, preventNonCashOverpayment: true });
+		const state = wrapper.vm.$.setupState;
+		state.paymentMethods = [method("Cash"), method(name, type)];
+		state.lastSelectedMethod = state.paymentMethods.find((m) => m.mode_of_payment === name);
+		await enterMobileAmount(700);
+
+		expect(wrapper.get('[data-testid="payment-live-result"]').text()).toContain("Still owed by customer: $ 450.00");
+		const partialButton = wrapper.get('[data-pos-part-payment-button]');
+		expect(partialButton.element.disabled).toBe(false);
+		expect(partialButton.text()).toContain("Record $ 700.00 only");
+		await partialButton.trigger("click");
+		const payload = wrapper.emitted("payment-completed").at(-1)[0];
+		expect(payload.payments).toEqual([expect.objectContaining({ mode_of_payment: name, amount: 700 })]);
+		expect(payload.paid_amount).toBe(700);
+		expect(payload.is_partial_payment).toBe(true);
+		expect(payload.outstanding_amount).toBe(450);
+	});
+
 	it("allows another partial-payment attempt after the parent reports failure", async () => {
 		await openDialog({ grandTotal: 1150, allowPartialPayment: true, preventNonCashOverpayment: true });
 		const state = wrapper.vm.$.setupState;
