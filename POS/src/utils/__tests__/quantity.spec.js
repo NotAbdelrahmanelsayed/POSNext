@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { normaliseQuantityText, parseQuantity } from "../quantity";
+import { limitQuantityText, normaliseQuantityText, parseQuantity } from "../quantity";
 
 const STORAGE_KEY = "pos_next_uom_whole_rules";
 
@@ -33,6 +33,11 @@ describe("quantity text helpers", () => {
 		expect(parseQuantity("٢٫٥", 3)).toBe(2.5);
 		// A real number is not re-read from its printed text: 1e-7 survives.
 		expect(parseQuantity(1e-7, 7)).toBe(1e-7);
+	});
+
+	it.each(["1.234E2", "1.234.5"])("preserves and rejects the whole malformed text %s", (raw) => {
+		expect(limitQuantityText(raw, 3)).toBe(raw);
+		expect(Number.isNaN(parseQuantity(limitQuantityText(raw, 3), 3))).toBe(true);
 	});
 
 	it("returns NaN for unfinished or useless text", () => {

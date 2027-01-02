@@ -624,6 +624,20 @@ describe("item selection dialog typed quantity through real input events", () =>
 		expect(wrapper.emitted("option-selected")[0][0]).toMatchObject({ quantity: 2.5 });
 	});
 
+	it.each(["1.234E2", "1.234.5"])("preserves malformed scanner text %s and warns on confirm", async (text) => {
+		await open("simple", metre);
+		await wrapper.get('[data-testid="number-pad-keyboard"]').trigger("click");
+		const input = wrapper.get('[data-testid="quantity-input"]');
+		await input.setValue(text);
+		expect(wrapper.get('[data-testid="number-pad"]').exists()).toBe(true);
+		await footerConfirm().trigger("click");
+		expect(wrapper.emitted("option-selected")).toBeUndefined();
+		expect(input.element.value).toBe(text);
+		expect(wrapper.get('[data-testid="whole-number-warning"]').text()).toBe(
+			"Enter a quantity greater than zero",
+		);
+	});
+
 	it("warns instead of emitting for scanner text", async () => {
 		await typeOnField("12E2");
 		await footerConfirm().trigger("click");

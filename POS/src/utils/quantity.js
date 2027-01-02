@@ -2,6 +2,8 @@
 
 import { reactive } from "vue";
 
+const PLAIN_DECIMAL = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/;
+
 /** Convert Arabic-Indic digits and both decimal signs into plain ASCII. */
 export function normaliseQuantityText(raw) {
 	return String(raw ?? "")
@@ -23,7 +25,7 @@ export function parseQuantity(raw, precision = 3) {
 	const text = normaliseQuantityText(raw).trim();
 	// Only plain decimal text is a quantity: no exponent ("12E2"), no hex
 	// ("0x10"), no second point ("1.2.3").
-	if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return NaN;
+	if (!PLAIN_DECIMAL.test(text)) return NaN;
 	return round(Number(text));
 }
 
@@ -33,6 +35,8 @@ export function parseQuantity(raw, precision = 3) {
  */
 export function limitQuantityText(raw, precision = 3) {
 	const text = String(raw ?? "");
+	// Validate the whole input before a suffix could be cut into a valid quantity.
+	if (!PLAIN_DECIMAL.test(normaliseQuantityText(text).trim())) return text;
 	const separator = text.search(/[.,\u066b]/);
 	if (separator === -1) return text;
 	return text.slice(0, separator + 1 + Math.max(0, precision));

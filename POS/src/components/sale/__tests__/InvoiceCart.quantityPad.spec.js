@@ -400,6 +400,18 @@ describe("InvoiceCart quantity pad typing", () => {
 		]);
 	});
 
+	it.each(["1.234E2", "1.234.5"])("preserves malformed scanner text %s without changing the cart", async (text) => {
+		const input = await openWithKeyboard();
+		await input.setValue(text);
+		await wrapper.get('[data-key="done"]').trigger("click");
+		expect(wrapper.emitted("update-quantity")).toBeUndefined();
+		expect(input.element.value).toBe(text);
+		expect(wrapper.get('[data-testid="quantity-pad-warning"]').text()).toBe(
+			"Enter a quantity greater than zero",
+		);
+		expect(wrapper.props("items")[0].quantity).toBe(2);
+	});
+
 	it("cuts extra decimal places from the typed quantity instead of rounding", async () => {
 		const input = await openWithKeyboard();
 		input.element.value = "1.2349";
