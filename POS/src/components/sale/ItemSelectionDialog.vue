@@ -191,7 +191,7 @@
 						>
 							<button
 								type="button"
-								@click="decrementQuantity"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="decrementQuantity"
 								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-e border-gray-300 touch-manipulation"
 								style="flex: 0 0 44px"
 							>
@@ -200,19 +200,20 @@
 							<div class="flex-1 h-full flex items-center justify-center px-3">
 								<input
 									ref="quantityInput"
-									v-model.number="quantity"
-									type="number"
-									min="1"
-									step="1"
-									:inputmode="keypadOn ? 'none' : 'numeric'"
-									:readonly="keypadOn"
-									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-									@blur="validateQuantity"
+									data-testid="quantity-input"
+									:value="quantity"
+									type="text"
+									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
+									:readonly="keypadOn && !nativeKeyboard"
+									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent"
+									@input="onQuantityInput"
+									@keydown="onQuantityKeydown"
+									@blur="onQuantityBlur"
 								/>
 							</div>
 							<button
 								type="button"
-								@click="incrementQuantity"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="incrementQuantity"
 								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-s border-gray-300 touch-manipulation"
 								style="flex: 0 0 44px"
 							>
@@ -221,12 +222,19 @@
 						</div>
 
 						<!-- Quick Quantity Buttons -->
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
+						<p
+							v-if="wholeNumberWarning"
+							data-testid="whole-number-warning"
+							class="mt-2 rounded-lg bg-orange-50 p-2 text-xs font-medium text-orange-700"
+						>
+							{{ wholeNumberWarning }}
+						</p>
+						<NumberPad v-if="keypadOn" v-model="quantity" :session="padSession" :selection="padSelection" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
 								:key="qty"
-								@click="quantity = qty"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="selectQuickQuantity(qty)"
 								:class="[
 									'flex-1 min-h-[44px] rounded-xl text-sm font-bold transition-all touch-manipulation',
 									quantity === qty
@@ -282,36 +290,44 @@
 						<div class="w-full h-11 border border-gray-300 rounded-lg bg-white flex items-center overflow-hidden">
 							<button
 								type="button"
-								@click="decrementQuantity"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="decrementQuantity"
 								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-e border-gray-300 touch-manipulation"
 								style="flex: 0 0 44px;"
 							>−</button>
 							<div class="flex-1 h-full flex items-center justify-center px-3">
 								<input
 									ref="quantityInput"
-									v-model.number="quantity"
-									type="number"
-									min="1"
-									step="1"
-									:inputmode="keypadOn ? 'none' : 'numeric'"
-									:readonly="keypadOn"
-									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-									@blur="validateQuantity"
+									data-testid="quantity-input"
+									:value="quantity"
+									type="text"
+									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
+									:readonly="keypadOn && !nativeKeyboard"
+									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent"
+									@input="onQuantityInput"
+									@keydown="onQuantityKeydown"
+									@blur="onQuantityBlur"
 								/>
 							</div>
 							<button
 								type="button"
-								@click="incrementQuantity"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="incrementQuantity"
 								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-s border-gray-300 touch-manipulation"
 								style="flex: 0 0 44px;"
 							>+</button>
 						</div>
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
+						<p
+							v-if="wholeNumberWarning"
+							data-testid="whole-number-warning"
+							class="mt-2 rounded-lg bg-orange-50 p-2 text-xs font-medium text-orange-700"
+						>
+							{{ wholeNumberWarning }}
+						</p>
+						<NumberPad v-if="keypadOn" v-model="quantity" :session="padSession" :selection="padSelection" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
 								:key="qty"
-								@click="quantity = qty"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="selectQuickQuantity(qty)"
 								:class="[
 									'flex-1 min-h-[44px] rounded-xl text-sm font-bold transition-all touch-manipulation',
 									quantity === qty ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 active:bg-gray-300'
@@ -340,36 +356,44 @@
 						<div class="w-full h-11 border border-gray-300 rounded-lg bg-white flex items-center overflow-hidden">
 							<button
 								type="button"
-								@click="decrementQuantity"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="decrementQuantity"
 								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-e border-gray-300 touch-manipulation"
 								style="flex: 0 0 44px;"
 							>−</button>
 							<div class="flex-1 h-full flex items-center justify-center px-3">
 								<input
 									ref="quantityInput"
-									v-model.number="quantity"
-									type="number"
-									min="1"
-									step="1"
-									:inputmode="keypadOn ? 'none' : 'numeric'"
-									:readonly="keypadOn"
-									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-									@blur="validateQuantity"
+									data-testid="quantity-input"
+									:value="quantity"
+									type="text"
+									:inputmode="keypadOn && !nativeKeyboard ? 'none' : (allowsFraction ? 'decimal' : 'numeric')"
+									:readonly="keypadOn && !nativeKeyboard"
+									class="w-full text-center border-0 text-sm font-semibold focus:outline-none focus:ring-0 bg-transparent"
+									@input="onQuantityInput"
+									@keydown="onQuantityKeydown"
+									@blur="onQuantityBlur"
 								/>
 							</div>
 							<button
 								type="button"
-								@click="incrementQuantity"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="incrementQuantity"
 								class="w-11 h-11 min-w-11 bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border-s border-gray-300 touch-manipulation"
 								style="flex: 0 0 44px;"
 							>+</button>
 						</div>
-						<NumberPad v-if="keypadOn" v-model="quantity" :show-decimal="false" :show-value="false" :show-done="false" :class="keypadOn ? 'mt-2' : 'mt-3'" @done="onKeypadDone" />
+						<p
+							v-if="wholeNumberWarning"
+							data-testid="whole-number-warning"
+							class="mt-2 rounded-lg bg-orange-50 p-2 text-xs font-medium text-orange-700"
+						>
+							{{ wholeNumberWarning }}
+						</p>
+						<NumberPad v-if="keypadOn" v-model="quantity" :session="padSession" :selection="padSelection" :show-decimal="allowsFraction" :show-fractions="allowsFraction" :show-value="false" :show-done="false" show-keyboard :collapsed="nativeKeyboard" :class="keypadOn ? 'mt-2' : 'mt-3'" @keyboard="toggleNativeKeyboard" @done="onKeypadDone" />
 						<div class="flex" :class="keypadOn ? 'mt-2 gap-1' : 'mt-3 gap-2'">
 							<button
 								v-for="qty in [1, 5, 10, 20]"
 								:key="qty"
-								@click="quantity = qty"
+								@pointerdown="holdFocus" @mousedown="holdFocus" @click="selectQuickQuantity(qty)"
 								:class="[
 									'flex-1 min-h-[44px] rounded-xl text-sm font-bold transition-all touch-manipulation',
 									quantity === qty ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 active:bg-gray-300'
@@ -473,7 +497,7 @@
 					class="flex-1 min-h-[44px]"
 					variant="solid"
 					theme="blue"
-					@click="confirmFromFooter"
+					@pointerdown="holdFocus" @mousedown="holdFocus" @click="confirmFromFooter"
 					:disabled="!selectedOption"
 				>
 					{{ confirmButtonText }}<span v-if="keypadOn" class="ms-1 font-normal" data-testid="footer-total">· {{ formatCurrency(totalAmount) }}</span>
@@ -494,6 +518,9 @@ import NumberPad from "../common/NumberPad.vue";
 import { offlineState } from "@/utils/offline/offlineState";
 import { getCachedVariants, cacheItems } from "@/utils/offline/items";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
+import { limitQuantityText, parseQuantity, rememberUomRules, uomMustBeWhole } from "@/utils/quantity";
+import { useKeyboardInset } from "@/utils/keyboardInset";
+import { getPrecision } from "@/utils/currency";
 
 const props = defineProps({
 	modelValue: Boolean,
@@ -519,7 +546,23 @@ const isOpen = computed({
 const loading = ref(false);
 const options = ref([]);
 const selectedOption = ref(null);
+// The chosen unit decides whether the pad may offer fractions.
+const currentUom = computed(
+	() => selectedOption.value?.uom || props.item?.uom || props.item?.stock_uom,
+);
+const allowsFraction = computed(
+	() => !uomMustBeWhole({ ...(props.item || {}), uom: currentUom.value }),
+);
 const quantity = ref(1);
+const padSelection = ref(0);
+
+function selectQuickQuantity(value) {
+	quantity.value = value;
+	padSelection.value += 1;
+}
+// Bumped on every open and every item change: a new pad session starts
+// untouched, so a fraction there stands alone.
+const padSession = ref(0);
 const selectedAttributes = ref({}); // For variant attribute selection
 const quantityInput = ref(null);
 
@@ -556,13 +599,95 @@ const bodyScrollClasses = computed(() =>
 );
 
 function onKeypadDone() {
-	validateQuantity();
-	confirm();
+	submitQuantity();
 }
 
 function confirmFromFooter() {
-	validateQuantity();
+	submitQuantity();
+}
+
+// Every confirm path (footer, pad «تم», Enter) stops on an invalid quantity.
+function submitQuantity() {
+	if (!validateQuantity()) {
+		// An empty or zero field is a slip, not a silent no-op: say why.
+		const value = parseQuantity(quantity.value, getPrecision().float);
+		if (!Number.isFinite(value) || value <= 0) {
+			wholeNumberWarning.value = __("Enter a quantity greater than zero");
+		}
+		return;
+	}
 	confirm();
+}
+
+// The phone's own keyboard is an extra option next to the pad, never the
+// default. Tap handler focuses the input synchronously so Android opens it.
+const nativeKeyboard = ref(false);
+useKeyboardInset(nativeKeyboard);
+
+// Every open starts with the pad's own keys, never the phone keyboard.
+watch(
+	() => [props.modelValue, props.item?.item_code],
+	([open]) => {
+		if (open) {
+			nativeKeyboard.value = false;
+			padSession.value += 1;
+		}
+	},
+);
+
+function toggleNativeKeyboard() {
+	nativeKeyboard.value = !nativeKeyboard.value;
+	const input = quantityInput.value;
+	if (nativeKeyboard.value) {
+		if (input) {
+			input.readOnly = false;
+			input.focus();
+			try {
+				input.select();
+			} catch (error) {
+				// select() can be missing in old webviews.
+			}
+		}
+	} else if (input) {
+		input.blur();
+	}
+}
+
+/**
+ * Keep the seller's own keyboard open while the press lands: a mousedown
+ * would blur the input, which puts the pad back under the finger and the tap
+ * never reaches the button. Only keyboard mode needs the guard.
+ */
+function holdFocus(event) {
+	if (nativeKeyboard.value) event.preventDefault();
+}
+
+function onQuantityInput(event) {
+	// Typed text is cut at the site precision, never rounded, so the field
+	// shows exactly the quantity the confirm will send.
+	const limited = limitQuantityText(event.target.value, getPrecision().float);
+	if (limited !== event.target.value) event.target.value = limited;
+	quantity.value = limited;
+}
+
+function onQuantityBlur() {
+	nativeKeyboard.value = false;
+	validateQuantity();
+}
+
+// The field is plain text, so the arrows drive the same step functions as the
+// counter buttons instead of the browser's native number stepper.
+function onQuantityKeydown(event) {
+	if (event.key === "Enter") {
+		event.preventDefault();
+		onKeypadDone();
+	} else if (event.key === "ArrowUp") {
+		event.preventDefault();
+		incrementQuantity();
+	} else if (event.key === "ArrowDown") {
+		event.preventDefault();
+		decrementQuantity();
+	}
 }
 
 // Total shown on the phone confirm button (the body total box is hidden there).
@@ -571,7 +696,8 @@ const totalAmount = computed(() => {
 		props.mode === "uom"
 			? selectedOption.value?.rate || options.value[0]?.rate || 0
 			: props.item?.rate || props.item?.price_list_rate || 0;
-	return Number(rate) * Number(quantity.value || 0);
+	const typed = parseQuantity(quantity.value, getPrecision().float);
+	return Number(rate) * (Number.isFinite(typed) ? typed : 0);
 });
 
 // Computed properties for dialog customization
@@ -593,13 +719,20 @@ const confirmButtonText = computed(() => {
 	return props.mode === "variant" ? __("Add to Cart") : __("Add to Cart");
 });
 
+// The field keeps the seller's typed text, so anything that needs a number
+// reads it through the same parser the confirm uses.
+const numericQuantity = computed(() => {
+	const value = parseQuantity(quantity.value, getPrecision().float);
+	return Number.isFinite(value) ? value : 0;
+});
+
 // Computed: Stock warning when quantity exceeds available stock
 const stockWarning = computed(() => {
 	if (props.mode === "simple" || props.mode === "cart-edit") {
 		const availableStock = props.item?.actual_qty ?? props.item?.stock_qty ?? null;
-		if (availableStock !== null && quantity.value > availableStock) {
+		if (availableStock !== null && numericQuantity.value > availableStock) {
 			return __("Requested quantity ({0}) exceeds available stock ({1})", [
-				quantity.value,
+				numericQuantity.value,
 				Math.floor(availableStock),
 			]);
 		}
@@ -612,9 +745,9 @@ const stockWarning = computed(() => {
 		selectedOption.value.stock_qty ?? selectedOption.value.actual_qty ?? null;
 	if (availableStock === null) return null;
 
-	if (quantity.value > availableStock) {
+	if (numericQuantity.value > availableStock) {
 		return __("Requested quantity ({0}) exceeds available stock ({1})", [
-			quantity.value,
+			numericQuantity.value,
 			Math.floor(availableStock),
 		]);
 	}
@@ -624,24 +757,73 @@ const stockWarning = computed(() => {
 /**
  * Validates quantity input ensuring it's a valid positive integer
  */
-function validateQuantity() {
-	// Handle invalid, negative, or decimal values
-	if (!quantity.value || isNaN(quantity.value) || quantity.value < 1) {
-		quantity.value = 1;
-	} else {
-		// Round to nearest integer for UOM quantities
-		quantity.value = Math.max(1, Math.round(quantity.value));
-	}
+const wholeNumberWarning = ref("");
+
+function isValidQuantity(value) {
+	return Number.isFinite(value) && value > 0 && (allowsFraction.value || Number.isInteger(value));
 }
 
-// Quantity counter functions
+/**
+ * True when the current quantity may be confirmed. A fraction on a whole unit
+ * keeps the seller's typed value on screen and only raises the warning.
+ */
+function validateQuantity() {
+	const value = parseQuantity(quantity.value, getPrecision().float);
+	if (!Number.isFinite(value) || value <= 0) return false;
+	if (!allowsFraction.value && !Number.isInteger(value)) {
+		wholeNumberWarning.value = __("This item is sold in whole numbers only");
+		return false;
+	}
+	wholeNumberWarning.value = "";
+	quantity.value = value;
+	return true;
+}
+
+// The warning disappears as soon as the value is usable again.
+watch(quantity, (typed) => {
+	const value = parseQuantity(typed, getPrecision().float);
+	if (wholeNumberWarning.value && isValidQuantity(value)) wholeNumberWarning.value = "";
+});
+
+// A unit that allows fractions has no whole-number warning to show.
+watch(allowsFraction, (allow) => {
+	if (allow) wholeNumberWarning.value = "";
+});
+
+// A freshly opened dialog starts without a warning from the previous item.
+watch(
+	() => props.modelValue,
+	(open) => {
+		if (open) wholeNumberWarning.value = "";
+	},
+);
+
+// Quantity counter functions. The field holds typed text, so the step reads the
+// number first; an empty or invalid field counts as zero.
 function incrementQuantity() {
-	quantity.value = Math.max(1, quantity.value + 1);
+	const value = parseQuantity(quantity.value, getPrecision().float);
+	const current = Number.isFinite(value) ? value : 0;
+	// A fraction on a whole unit steps up to the next whole number, never below 1.
+	const next =
+		!allowsFraction.value && !Number.isInteger(current)
+			? Math.floor(current) + 1
+			: current + 1;
+	quantity.value = Math.max(1, next);
 }
 
 function decrementQuantity() {
-	if (quantity.value > 1) {
-		quantity.value = quantity.value - 1;
+	const value = parseQuantity(quantity.value, getPrecision().float);
+	const current = Number.isFinite(value) ? value : 0;
+	if (!allowsFraction.value) {
+		// Whole units step down to the next whole number, never below 1.
+		const floor = Math.floor(current);
+		quantity.value = Math.max(1, floor < current ? floor : current - 1);
+		return;
+	}
+	// Fractions keep the quarter step and stop at the smallest quarter.
+	const next = Math.round((current - 0.25) * 10000) / 10000;
+	if (next >= 0.25) {
+		quantity.value = next;
 	}
 }
 
@@ -729,6 +911,8 @@ const variantsResource = createResource({
 	auto: false,
 	async onSuccess(data) {
 		const variants = data?.message || data || [];
+		// Fresh server data teaches the whole-number rule; cached data must not.
+		variants.forEach((variant) => rememberUomRules(variant?.uom_whole_map));
 		options.value = mapVariantsToOptions(variants);
 		loading.value = false;
 
@@ -924,7 +1108,7 @@ function formatCurrency(amount) {
 
 useDialogSubmit({
 	isOpen,
-	onSubmit: confirm,
+	onSubmit: submitQuantity,
 	canSubmit: () => !!selectedOption.value,
 });
 </script>
@@ -942,8 +1126,8 @@ useDialogSubmit({
 	:global(.dialog-content:has(.pos-item-selection-dialog)) {
 		display: flex;
 		flex-direction: column;
-		height: 100dvh;
-		max-height: 100dvh;
+		height: calc(100dvh - var(--pos-keyboard-inset, 0px));
+		max-height: calc(100dvh - var(--pos-keyboard-inset, 0px));
 		margin: 0 !important;
 		border-radius: 0;
 	}
@@ -953,7 +1137,7 @@ useDialogSubmit({
 		flex-direction: column;
 		flex: 1 1 auto;
 		min-height: 0;
-		max-height: 100dvh;
+		max-height: calc(100dvh - var(--pos-keyboard-inset, 0px));
 		padding: 0.5rem 0.75rem 0;
 	}
 

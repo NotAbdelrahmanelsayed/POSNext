@@ -2,6 +2,7 @@ import { isOffline } from "@/utils/offline";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { createResource } from "frappe-ui";
 import { computed, ref, toValue, watch } from "vue";
+import { rememberUomRules } from "@/utils/quantity";
 
 export function useItems(posProfile, cartItems = ref([])) {
 	const items = ref([]);
@@ -25,6 +26,7 @@ export function useItems(posProfile, cartItems = ref([])) {
 		auto: false,
 		onSuccess(data) {
 			items.value = data?.message || data || [];
+			items.value.forEach((item) => rememberUomRules(item?.uom_whole_map));
 		},
 		onError(error) {
 			console.error("Error fetching items:", error);
@@ -125,7 +127,9 @@ export function useItems(posProfile, cartItems = ref([])) {
 				barcode,
 				pos_profile: posProfile,
 			});
-			return result?.message || result;
+			const item = result?.message || result;
+			rememberUomRules(item?.uom_whole_map);
+			return item;
 		} catch (error) {
 			console.error("Error searching by barcode:", error);
 			return null;

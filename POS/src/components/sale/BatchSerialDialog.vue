@@ -313,6 +313,7 @@ import { getCachedBatchData, getCachedSerialData } from "@/utils/offline/items";
 import { isOffline } from "@/utils/offline";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
 import { getAvailableSerials, getAutoSelectedSerial } from "@/utils/serialPick";
+import { rememberUomRules } from "@/utils/quantity";
 
 const props = defineProps({
 	modelValue: Boolean,
@@ -372,6 +373,7 @@ const batchesResource = createResource({
 	},
 	auto: false,
 	async onSuccess(data) {
+		rememberUomRules(data?.uom_whole_map);
 		if (data && data.batch_no_data && Array.isArray(data.batch_no_data)) {
 			// Store raw warehouse batch data
 			warehouseBatches.value = data.batch_no_data.map((batch) => ({

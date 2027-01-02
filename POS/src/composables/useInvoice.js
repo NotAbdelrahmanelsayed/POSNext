@@ -7,6 +7,7 @@ import { CoalescingMutex } from "@/utils/mutex"
 import { logger } from "@/utils/logger"
 import { roundCurrency } from "@/utils/currency"
 import { createSaleIdentity } from "@/utils/offline/identity"
+import { rememberUomRules } from "@/utils/quantity"
 
 const log = logger.create("Invoice")
 
@@ -137,6 +138,7 @@ export function useInvoice() {
 					qty,
 					uom,
 				})
+				rememberUomRules(itemDetails?.uom_whole_map)
 				return {
 					rate: itemDetails.price_list_rate || itemDetails.rate,
 					price_list_rate: itemDetails.price_list_rate,
@@ -307,6 +309,7 @@ export function useInvoice() {
 				batch_no: item.batch_no,
 				serial_no: item.serial_no,
 				item_uoms: item.item_uoms || [], // Available UOMs for this item
+				uom_whole_map: item.uom_whole_map || undefined, // Whole-number rule per UOM
 				// Add item_group and brand for offer eligibility checking
 				item_group: item.item_group,
 				brand: item.brand,
@@ -331,6 +334,7 @@ export function useInvoice() {
 					pos_profile: posProfile.value,
 				})
 					.then((r) => {
+						rememberUomRules((r?.uom_whole_map) ?? r?.message?.uom_whole_map)
 						const vr = r?.valuation_rate ?? r?.message?.valuation_rate
 						if (vr) cartItem.valuation_rate = vr
 					})

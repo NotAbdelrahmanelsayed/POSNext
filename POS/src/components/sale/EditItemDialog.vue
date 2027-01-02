@@ -535,6 +535,7 @@ import SelectInput from "@/components/common/SelectInput.vue";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
 import { call } from "@/utils/apiWrapper";
 import { isOffline } from "@/utils/offline";
+import { rememberUomRules } from "@/utils/quantity";
 
 const { showSuccess, showError, showWarning } = useToast();
 const settingsStore = usePOSSettingsStore();
@@ -852,6 +853,7 @@ async function getRateForUom(uom) {
 				qty: localQuantity.value || 1,
 				uom,
 			});
+			rememberUomRules(itemDetails?.uom_whole_map);
 			const serverRate = Number(itemDetails?.price_list_rate ?? itemDetails?.rate);
 			if (!isNaN(serverRate) && serverRate > 0) {
 				return serverRate;

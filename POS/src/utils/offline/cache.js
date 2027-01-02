@@ -1,6 +1,7 @@
 import { call } from "@/utils/apiWrapper";
 import { db, getSetting, setSetting } from "./db";
 import { offlineState } from "./offlineState";
+import { rememberUomRules } from "@/utils/quantity";
 
 // Cache structure definition - modify this when cache structure changes
 const CACHE_STRUCTURE = {
@@ -155,6 +156,7 @@ export const cacheItemsFromServer = async (posProfile) => {
 
 		if (response.message && Array.isArray(response.message)) {
 			const items = response.message;
+			items.forEach((item) => rememberUomRules(item?.uom_whole_map));
 
 			// Process items to add searchable fields
 			const processedItems = items.map((item) => ({
