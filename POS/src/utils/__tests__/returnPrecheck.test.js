@@ -87,7 +87,7 @@ describe("returnPrecheck", () => {
 		expect(getStartingReturnQty({ remaining_qty: 0 })).toBe(0);
 	});
 
-	it("keeps a return quantity between one unit (or what is left) and what is left", () => {
+	it("keeps a return quantity above zero and at most what is left", () => {
 		expect(clampReturnQty(5, 2)).toBe(2);
 		expect(clampReturnQty(0, 2)).toBe(1);
 		expect(clampReturnQty(-3, 2)).toBe(1);
@@ -95,5 +95,14 @@ describe("returnPrecheck", () => {
 		expect(clampReturnQty(1, 0.5)).toBe(0.5);
 		expect(clampReturnQty(3, 2.5)).toBe(2.5);
 		expect(clampReturnQty(1.5, 2.5)).toBe(1.5);
+	});
+
+	it("keeps a typed half metre instead of turning it into a whole metre", () => {
+		expect(clampReturnQty(0.5, 2.5)).toBe(0.5);
+		expect(clampReturnQty(0.25, 3)).toBe(0.25);
+	});
+
+	it("rounds away float noise", () => {
+		expect(clampReturnQty(2.3 - 1, 2.3)).toBe(1.3);
 	});
 });

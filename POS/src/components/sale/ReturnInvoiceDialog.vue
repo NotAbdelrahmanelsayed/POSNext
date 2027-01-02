@@ -464,8 +464,8 @@
 											:max="item.quantity"
 											:disabled="!item.selected"
 											type="number"
-											min="1"
-											step="1"
+											min="0"
+											step="any"
 											@change="normalizeItemQuantity(item)"
 											@blur="normalizeItemQuantity(item)"
 											class="w-12 px-1 py-1 border border-gray-300 rounded-lg text-sm text-center font-bold focus:ring-2 focus:ring-blue-500 focus:border-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
@@ -587,8 +587,8 @@
 											:max="item.quantity"
 											:disabled="!item.selected"
 											type="number"
-											min="1"
-											step="1"
+											min="0"
+											step="any"
 											@change="normalizeItemQuantity(item)"
 											@blur="normalizeItemQuantity(item)"
 											class="w-16 h-11 px-2 border-2 border-gray-300 rounded-lg text-lg text-center font-bold focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -1374,7 +1374,7 @@ const fetchInvoiceResource = createResource({
 				availableItems.map((item) => ({
 					...item,
 					name: item.sales_invoice_item,
-					quantity: item.remaining_qty,
+					quantity: getReturnableQty(item),
 					original_qty: item.original_qty,
 				}))
 			);
@@ -2000,7 +2000,9 @@ function incrementReturnQuantity(item) {
 
 function decrementReturnQuantity(item) {
 	if (item.return_qty > 1) {
-		item.return_qty = clampReturnQty(Number(item.return_qty) - 1, item.quantity);
+		// The minus button stops at one unit; a smaller amount is typed.
+		const floor = Math.min(1, Number(item.quantity) || 1);
+		item.return_qty = clampReturnQty(Math.max(Number(item.return_qty) - 1, floor), item.quantity);
 	}
 }
 

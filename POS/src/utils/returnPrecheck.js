@@ -42,18 +42,21 @@ export function getStartingReturnQty(item) {
 	return returnableQty > 0 ? Math.min(1, returnableQty) : 0;
 }
 
+// Float steps like 2.3 - 1 must not show 1.2999999999999998.
+const roundQty = (qty) => Math.round(qty * 1e6) / 1e6;
+
 /**
- * Keep a return quantity between the smallest allowed amount (one unit, or
- * what is left when less than one unit is left) and the returnable amount.
- * A missing or broken value becomes the starting amount.
+ * Keep a return quantity above zero and at most the returnable amount.
+ * A typed fraction (0.5 of a 2.5 m line) is kept as typed; a whole-number
+ * unit is checked by the server. A missing, zero or broken value becomes
+ * the starting amount.
  */
 export function clampReturnQty(value, maxQuantity) {
 	const max = Number(maxQuantity) || 0;
 	const qty = Number(value);
-	if (max <= 0) return Number.isFinite(qty) && qty > 0 ? qty : 1;
-	const min = Math.min(1, max);
-	if (!Number.isFinite(qty)) return min;
-	return Math.max(min, Math.min(qty, max));
+	if (max <= 0) return Number.isFinite(qty) && qty > 0 ? roundQty(qty) : 1;
+	if (!Number.isFinite(qty) || qty <= 0) return Math.min(1, max);
+	return roundQty(Math.min(qty, max));
 }
 
 export function applyReturnPrecheck(items) {

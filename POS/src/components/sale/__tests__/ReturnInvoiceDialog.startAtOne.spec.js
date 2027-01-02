@@ -39,13 +39,29 @@ describe("return quantity", () => {
 		wrapper.unmount()
 	})
 
-	it("keeps a quantity the cashier already set when the line is selected again", () => {
+	it("keeps a typed half metre when the field loses focus", async () => {
 		const wrapper = mountDialog()
 		const state = wrapper.vm.$.setupState
-		state.returnItems = [{ item_code: "CASE", quantity: 5, return_qty: 3, selected: false }]
+		state.returnItems = [{ item_code: "CABLE-M", quantity: 2.5, return_qty: 1, selected: true }]
 		const [line] = state.returnItems
-		state.toggleItemSelection(line)
-		expect(line.return_qty).toBe(3)
+		line.return_qty = 0.5
+		state.normalizeItemQuantity(line)
+		expect(line.return_qty).toBe(0.5)
+		line.return_qty = 7
+		state.normalizeItemQuantity(line)
+		expect(line.return_qty).toBe(2.5)
+		wrapper.unmount()
+	})
+
+	it("steps down 2.3 to 1.3 without float noise", () => {
+		const wrapper = mountDialog()
+		const state = wrapper.vm.$.setupState
+		state.returnItems = [{ item_code: "CABLE-M", quantity: 2.3, return_qty: 2.3, selected: true }]
+		const [line] = state.returnItems
+		state.decrementReturnQuantity(line)
+		expect(line.return_qty).toBe(1.3)
+		state.decrementReturnQuantity(line)
+		expect(line.return_qty).toBe(1)
 		wrapper.unmount()
 	})
 
