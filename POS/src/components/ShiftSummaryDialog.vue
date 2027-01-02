@@ -166,7 +166,7 @@ watch(open, (isOpen) => {
 		load();
 	} else {
 		request++;
-		if (mine === request) loading.value = false;
+		loading.value = false;
 	}
 }, { immediate: true });
 </script>
