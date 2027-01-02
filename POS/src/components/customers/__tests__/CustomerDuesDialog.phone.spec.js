@@ -139,7 +139,8 @@ describe("customer dues filter counts on a phone", () => {
 	})
 
 	// Every status ERPNext gives a shop invoice lands in exactly one chip, so
-	// the status chips always add up to «All».
+	// the status chips add up to «All». Not covered: the "... and Discounted"
+	// statuses of invoice discounting, which shops do not use.
 	it("puts every invoice in exactly one status chip, so the chips add up to All", async () => {
 		const state = await open(statement({
 			due_invoices: [
