@@ -44,6 +44,7 @@ const line = (overrides = {}) => ({
 	item_name: "Item One",
 	uom: "Nos",
 	stock_uom: "Nos",
+	uom_whole_map: { Nos: 0, Box: 0 },
 	quantity: 2,
 	rate: 100,
 	price_list_rate: 100,

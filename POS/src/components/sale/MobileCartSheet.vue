@@ -17,7 +17,7 @@
 		</button>
 
 		<Teleport to="body" :disabled="isDesktop">
-			<div v-show="isDesktop || isOpen" :class="isDesktop ? 'h-full min-h-0 min-w-0 overflow-hidden' : 'fixed inset-0 z-[200]'" :role="isDesktop ? undefined : 'presentation'">
+			<div v-show="isDesktop || isOpen" :class="isDesktop ? 'h-full min-h-0 min-w-0 flex-1 overflow-hidden' : 'fixed inset-0 z-[200]'" :role="isDesktop ? undefined : 'presentation'">
 				<template v-if="!isDesktop">
 					<button class="absolute inset-0 h-full w-full bg-black/40" :aria-label="__('Close cart')" @click="close" />
 				</template>

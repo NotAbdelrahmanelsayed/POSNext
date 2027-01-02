@@ -170,6 +170,7 @@ describe('MobileCartSheet', () => {
 		const wrapper = render({ isDesktop: true });
 		expect(wrapper.find('button').exists()).toBe(false);
 		expect(wrapper.get('[data-testid="cart-content"]').exists()).toBe(true);
+		expect(wrapper.get('[data-mobile-cart-sheet]').element.parentElement.classList.contains('flex-1')).toBe(true);
 	});
 
 	it('keeps one stateful slot mounted through collapse and breakpoint changes', async () => {

@@ -857,6 +857,7 @@ import { call, Dialog } from "frappe-ui";
 import { useDialogSubmit } from "@/composables/useDialogSubmit";
 import { __ } from "@/utils/translation";
 import { canAutoFocus } from "@/utils/phoneLayout";
+import { rememberUomRules } from "@/utils/quantity";
 
 const props = defineProps({
 	modelValue: Boolean,
@@ -1002,6 +1003,7 @@ watch(
 						start: 0,
 						limit: 1,
 					});
+					(itemResponse || []).forEach((row) => rememberUomRules(row?.uom_whole_map));
 					const item = itemResponse?.[0];
 					if (item && item.has_variants) {
 						selectedItemCode.value = props.itemCode;
@@ -1101,6 +1103,7 @@ async function performSearch() {
 		});
 
 		searchResults.value = response || [];
+		searchResults.value.forEach((row) => rememberUomRules(row?.uom_whole_map));
 
 		// Auto-select first result for quick enter
 		if (searchResults.value.length > 0) {
@@ -1248,6 +1251,7 @@ async function loadVariants() {
 		});
 
 		variants.value = response || [];
+		variants.value.forEach((variant) => rememberUomRules(variant?.uom_whole_map));
 
 		// If no variants found, load availability for the template item itself
 		if (variants.value.length === 0) {
