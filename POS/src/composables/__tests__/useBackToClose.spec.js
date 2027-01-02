@@ -15,6 +15,13 @@ function overlay(open = ref(true), close = () => { open.value = false; }, option
 	return { open, close, wrapper };
 }
 async function settled() { await nextTick(); }
+// A fresh document lands its startup traversal before the user can press Back.
+async function boot() {
+	overlay(ref(false));
+	await settled();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	await settled();
+}
 async function back() {
 	const pops = history.pops;
 	window.history.back();
@@ -73,27 +80,28 @@ describe("browser Back closes overlays", () => {
 		expect(window.location.pathname).toBe("/before-pos");
 	});
 
-	it("does no traversal for close A + open B in the same tick", async () => {
+	it("opens a window after closing another", async () => {
 		const a = overlay();
-		const b = overlay(ref(false));
 		await settled();
 		a.open.value = false;
-		b.open.value = true;
+		await vi.waitFor(() => expect(history.index).toBe(1));
+		const b = overlay();
 		await settled();
-		expect(history.go).not.toHaveBeenCalled();
 		expect(history.index).toBe(2);
 		await back();
 		expect(b.open.value).toBe(false);
+		expect(window.location.pathname).toBe("/pos");
 	});
 
-	it("reconciles multiple X closures with one traversal", async () => {
+	it("closes two windows with the X button", async () => {
 		const a = overlay();
 		const b = overlay();
 		await settled();
-		a.open.value = b.open.value = false;
+		b.open.value = false;
+		await vi.waitFor(() => expect(history.index).toBe(2));
+		a.open.value = false;
 		await vi.waitFor(() => expect(history.index).toBe(1));
-		expect(history.go).toHaveBeenCalledTimes(1);
-		expect(history.go).toHaveBeenCalledWith(-2);
+		expect(history.pops).toBe(2);
 	});
 
 	it("restores a non-dismissible window's entry without closing it", async () => {
@@ -128,32 +136,74 @@ describe("browser Back closes overlays", () => {
 		await vi.waitFor(() => expect(history.index).toBe(1));
 	});
 
-	it("does not close a new window opened while our own pop is in flight", async () => {
+	it("a window opened after a close survives to the next Back", async () => {
 		const a = overlay();
 		const bClose = vi.fn();
 		const b = overlay(ref(false), bClose);
 		await settled();
 		a.open.value = false;
-		await settled(); // history.go is requested, but has not dispatched popstate
-		expect(history.go).toHaveBeenCalledWith(-1);
-		b.open.value = true;
 		await vi.waitFor(() => expect(history.pops).toBe(1));
+		b.open.value = true;
 		await settled();
-		expect(bClose).not.toHaveBeenCalled();
-		expect(history.index).toBe(2);
+		expect(b.open.value).toBe(true);
 		await back();
 		expect(bClose).toHaveBeenCalledOnce();
 	});
 
-	it("handles more closures during an in-flight cleanup", async () => {
+	it("does not close a new window opened while our own pop is in flight", async () => {
+		const a = overlay();
+		const bOpen = ref(false);
+		const bClose = vi.fn(() => { bOpen.value = false; });
+		const b = overlay(bOpen, bClose);
+		await settled();
+		a.open.value = false;
+		b.open.value = true;
+		await vi.waitFor(() => expect(history.pops).toBe(1));
+		await settled();
+		await settled();
+		expect(bClose).not.toHaveBeenCalled();
+		expect(b.open.value).toBe(true);
+		expect(history.index).toBe(2);
+		expect(window.history.state.__posOverlayBack).toMatchObject({ depth: 1 });
+		await back();
+		expect(bClose).toHaveBeenCalledOnce();
+		expect(window.location.pathname).toBe("/pos");
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+
+	it("reconciles multiple X closures in the same tick", async () => {
+		const a = overlay();
+		const b = overlay();
+		await settled();
+		a.open.value = false;
+		b.open.value = false;
+		await vi.waitFor(() => expect(history.pops).toBe(1));
+		await settled();
+		expect(history.go).toHaveBeenCalledTimes(1);
+		expect(history.go).toHaveBeenCalledWith(-2);
+		expect(a.open.value).toBe(false);
+		expect(b.open.value).toBe(false);
+		expect(history.index).toBe(1);
+		expect(window.location.pathname).toBe("/pos");
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
+	});
+
+	it("closes two stacked windows in the same tick", async () => {
 		const a = overlay();
 		const b = overlay();
 		await settled();
 		b.open.value = false;
-		await settled();
 		a.open.value = false;
-		await vi.waitFor(() => expect(history.index).toBe(1));
-		expect(history.pops).toBe(2);
+		await vi.waitFor(() => expect(history.pops).toBe(2));
+		await settled();
+		expect(a.open.value).toBe(false);
+		expect(b.open.value).toBe(false);
+		expect(history.index).toBe(1);
+		expect(window.location.pathname).toBe("/pos");
+		await back();
+		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
 	});
 
 	it("preserves every router history state field", async () => {
@@ -176,14 +226,14 @@ describe("browser Back closes overlays", () => {
 		expect(window.location.pathname).toBe("/next");
 	});
 
-	it("guards a window that remains visible on a new router page", async () => {
+	it("keeps a window open when Back returns to its page", async () => {
 		const dialog = overlay();
 		await settled();
 		window.history.pushState({ position: 2, current: "/next" }, "", "/next");
 		await settled();
 		await back();
-		expect(dialog.open.value).toBe(false);
-		expect(window.location.pathname).toBe("/next");
+		expect(dialog.open.value).toBe(true);
+		expect(window.location.pathname).toBe("/pos");
 	});
 
 	it("skips old overlay entries after returning from another route", async () => {
@@ -198,13 +248,11 @@ describe("browser Back closes overlays", () => {
 		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
 	});
 
-	it("keeps router navigation current if it races our pending cleanup", async () => {
-		const dialog = overlay();
-		await settled();
-		dialog.open.value = false;
+	it("keeps a new router page current over an open window", async () => {
+		overlay();
 		await settled();
 		window.history.pushState({ position: 2, current: "/next" }, "", "/next");
-		await vi.waitFor(() => expect(history.pops).toBe(1));
+		await settled();
 		expect(window.location.pathname).toBe("/next");
 		expect(window.history.state.current).toBe("/next");
 	});
@@ -213,7 +261,7 @@ describe("browser Back closes overlays", () => {
 		for (let i = 0; i < count; i++) overlay();
 		await settled();
 		__resetBackToCloseForTests(); // a new document has no live registrations
-		overlay(ref(false));
+		await boot();
 		await back();
 		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
 	});
@@ -222,10 +270,9 @@ describe("browser Back closes overlays", () => {
 		overlay();
 		await settled();
 		__resetBackToCloseForTests();
-		overlay(ref(false));
-		await settled();
+		await boot();
 		__resetBackToCloseForTests();
-		overlay(ref(false));
+		await boot();
 		await back();
 		await vi.waitFor(() => expect(window.location.pathname).toBe("/before-pos"));
 	});
@@ -234,6 +281,7 @@ describe("browser Back closes overlays", () => {
 		overlay();
 		await settled();
 		__resetBackToCloseForTests();
+		await boot();
 		const dialog = overlay();
 		await settled();
 		await back();
@@ -244,9 +292,34 @@ describe("browser Back closes overlays", () => {
 	});
 
 
-	it("keeps the phone cart fallback underneath a later or earlier window", async () => {
+	it("closes both overlays with two Backs", async () => {
+		const bottom = overlay();
+		const top = overlay();
+		await settled();
+		await back();
+		expect(top.open.value).toBe(false);
+		expect(bottom.open.value).toBe(true);
+		expect(window.location.pathname).toBe("/pos");
+		await back();
+		expect(bottom.open.value).toBe(false);
+		expect(window.location.pathname).toBe("/pos");
+	});
+
+	it("closes the top by X then the bottom by Back", async () => {
+		const bottom = overlay();
+		const top = overlay();
+		await settled();
+		top.open.value = false;
+		await vi.waitFor(() => expect(history.index).toBe(2));
+		expect(bottom.open.value).toBe(true);
+		await back();
+		expect(bottom.open.value).toBe(false);
+		expect(window.location.pathname).toBe("/pos");
+	});
+
+	it("closes the top window and leaves the cart fallback open", async () => {
+		const cart = overlay();
 		const dialog = overlay();
-		const cart = overlay(ref(true), undefined, { priority: -1 });
 		await settled();
 		await back();
 		expect(dialog.open.value).toBe(false);

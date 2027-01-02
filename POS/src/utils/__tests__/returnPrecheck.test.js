@@ -97,6 +97,12 @@ describe("returnPrecheck", () => {
 		expect(clampReturnQty(1.5, 2.5)).toBe(1.5);
 	});
 
+	it("starts a line with IMEIs in full, because the screen cannot pick an IMEI", () => {
+		expect(getStartingReturnQty({ remaining_qty: 2, serial_no: "350136201757869\n359990000000001" })).toBe(2);
+		expect(getStartingReturnQty({ remaining_qty: 2, has_serial_no: 1 })).toBe(2);
+		expect(getStartingReturnQty({ remaining_qty: 2, serial_no: "" })).toBe(1);
+	});
+
 	it("keeps a typed half metre instead of turning it into a whole metre", () => {
 		expect(clampReturnQty(0.5, 2.5)).toBe(0.5);
 		expect(clampReturnQty(0.25, 3)).toBe(0.25);

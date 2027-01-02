@@ -44,7 +44,11 @@ export function shouldPrecheckReturnItems(items) {
 
 export function getStartingReturnQty(item) {
 	const returnableQty = getReturnableQty(item);
-	return returnableQty > 0 ? Math.min(1, returnableQty) : 0;
+	if (returnableQty <= 0) return 0;
+	// A line with IMEIs starts in full: this screen cannot pick which IMEI
+	// comes back, so a part return would leave that choice to the server.
+	if (item?.has_serial_no || String(item?.serial_no || "").trim()) return returnableQty;
+	return Math.min(1, returnableQty);
 }
 
 /**
